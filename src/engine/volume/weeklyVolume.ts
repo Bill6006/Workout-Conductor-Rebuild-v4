@@ -8,6 +8,7 @@ import {
 import type { UserProfile } from '../../core/validation/profile';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import { CATCH_UP_TEMPLATE_IDS, type MusclePriority } from '../workout/types';
+import { physiqueEmphasis, withPhysique } from './physique';
 
 const OFF_ROTATION: ReadonlySet<string> = new Set(Object.values(CATCH_UP_TEMPLATE_IDS));
 
@@ -103,7 +104,13 @@ export function computeExposure(history: readonly WorkoutRecord[], nowIso: strin
   };
 }
 
-/** Goal emphasis per muscle: 1.0 is normal, priority muscles go up to 1.6. */
+/**
+ * Emphasis per muscle: 1.0 is normal, and the goals take a priority muscle up to 1.75. The Physique
+ * Goal's layer goes on top (`physique.ts`, docs/research/physique-goal.md): a muscle it names takes
+ * its share over what the goals give it, never past its cap. This is the one place the engines read
+ * a muscle's priority from, so the layer reaches each of them from here and none has rules of its
+ * own for it.
+ */
 export function goalWeights(profile: UserProfile): Record<MuscleId, number> {
   const weights = Object.fromEntries(MUSCLE_IDS.map((muscle) => [muscle, 1])) as Record<
     MuscleId,
@@ -138,7 +145,10 @@ export function goalWeights(profile: UserProfile): Record<MuscleId, number> {
   };
   apply(profile.goals.primary, 0.6);
   apply(profile.goals.secondary, 0.3);
-  // Small muscles that recover fast still deserve a floor, not a spotlight.
+  const emphasis = physiqueEmphasis(profile);
+  // Small muscles that recover fast still deserve a floor, not a spotlight. One the Physique Goal
+  // names is given the spotlight by the lifter's own choice: it keeps the limit on what the goals
+  // give it and sheds the discount, so its emphasis counts from a full muscle's weight.
   for (const muscle of [
     'calves',
     'forearms',
@@ -147,9 +157,10 @@ export function goalWeights(profile: UserProfile): Record<MuscleId, number> {
     'traps',
     'lower-back',
   ] as MuscleId[]) {
-    weights[muscle] = Math.min(weights[muscle], 1.2) * 0.75;
+    const named = (emphasis[muscle] ?? 0) > 0;
+    weights[muscle] = Math.min(weights[muscle], 1.2) * (named ? 1 : 0.75);
   }
-  return weights;
+  return withPhysique(weights, emphasis);
 }
 
 /** Weekly direct-set targets: 10 per muscle scaled by goal weight, smaller muscles lower. */
@@ -179,6 +190,9 @@ export function computeMusclePriorities(
 ): MusclePriority[] {
   const weights = goalWeights(profile);
   const targets = weeklyTargets(profile);
+  // What the goals alone weight up: a muscle only the Physique Goal lifts over the line says so.
+  const emphasis = physiqueEmphasis(profile);
+  const fromGoals = goalWeights({ ...profile, physique: undefined });
   return MUSCLE_IDS.map((muscle) => {
     const done = volume[muscle].direct + volume[muscle].indirect;
     const target = targets[muscle];
@@ -186,7 +200,10 @@ export function computeMusclePriorities(
     const daysSince = exposure.daysSinceMuscle[muscle] ?? null;
     const weight = Math.round((weights[muscle] * freshnessFactor(daysSince) + deficit) * 100) / 100;
     const reasons: string[] = [];
-    if (weights[muscle] > 1.05) reasons.push('goal priority');
+    if (weights[muscle] > 1.05) {
+      const physique = (emphasis[muscle] ?? 0) > 0 && fromGoals[muscle] <= 1.05;
+      reasons.push(physique ? 'physique priority' : 'goal priority');
+    }
     if (daysSince !== null && daysSince < 1.5) reasons.push('trained in the last day');
     else if (daysSince === null) reasons.push('not trained yet this cycle');
     else if (daysSince >= 4) reasons.push(`${Math.floor(daysSince)} days since trained`);

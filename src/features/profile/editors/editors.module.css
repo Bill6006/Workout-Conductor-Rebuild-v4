@@ -151,3 +151,36 @@
   color: var(--color-text-muted);
   overflow-wrap: anywhere;
 }
+
+/* The Physique Goal: what it asks of the week in sets, and what it never changes. */
+.physiqueWhy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.physiqueWhy .summary {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.physiqueTargets {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.physiquePicked {
+  margin: 8px 0 0;
+}

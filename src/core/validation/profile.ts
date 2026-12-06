@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MUSCLE_IDS } from '../../catalog/muscles/muscles';
 
 /**
  * User profile: goals, schedule, preferences, limitations, techniques, units.
@@ -20,6 +21,20 @@ export type PrimaryGoal = (typeof PRIMARY_GOALS)[number];
 
 export const SECONDARY_GOALS = [...PRIMARY_GOALS, 'none'] as const;
 export type SecondaryGoal = (typeof SECONDARY_GOALS)[number];
+
+/**
+ * The Physique Goal: the proportions the lifter is building toward, a layer over the goals
+ * (`src/engine/volume/physique.ts`, docs/research/physique-goal.md). One list for the engine and
+ * the stored profile, never a copy.
+ */
+export const PHYSIQUE_GOALS = [
+  'balanced',
+  'v-taper',
+  'upper-body',
+  'lower-body',
+  'custom',
+] as const;
+export type PhysiqueGoal = (typeof PHYSIQUE_GOALS)[number];
 
 export const EXPERIENCE_LEVELS = ['beginner', 'intermediate', 'advanced'] as const;
 export type ExperienceLevel = (typeof EXPERIENCE_LEVELS)[number];
@@ -145,6 +160,19 @@ export const UserProfileSchema = z.looseObject({
       units: z.enum(UNIT_SYSTEMS),
       by: isoDate.optional().catch(undefined),
       since: isoDate,
+    })
+    .optional()
+    .catch(undefined),
+  /**
+   * The Physique Goal. Absent on a profile from before it, which reads as Balanced. One this copy
+   * cannot read (a goal a newer copy added) is dropped, never the profile, and reads as Balanced
+   * too. `emphasis` is what Custom emphasis picked, kept while another goal is chosen so it is
+   * there on the way back; a list this copy cannot read is dropped alone.
+   */
+  physique: z
+    .looseObject({
+      goal: z.enum(PHYSIQUE_GOALS),
+      emphasis: z.array(z.enum(MUSCLE_IDS)).max(MUSCLE_IDS.length).optional().catch(undefined),
     })
     .optional()
     .catch(undefined),

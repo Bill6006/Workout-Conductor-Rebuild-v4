@@ -184,6 +184,7 @@ import {
 } from '../../engine/planning/timeAnswers';
 import { dayRecovery, hoursSince, recoveryWindows } from '../../engine/recovery/recovery';
 import { interpretFatigue } from '../../engine/recovery/fatigue';
+import { physiqueEmphasis } from '../../engine/volume/physique';
 import {
   TIME_OFFERS_ID,
   emptyTimeOffers,
@@ -838,6 +839,9 @@ export function profileTrigger(
       profile.pushLift ?? null,
       // Reserve checks (item 43): the switch decides how the plan reads logged reserve.
       profile.reserveCheck ?? null,
+      // The Physique Goal, as the emphasis it comes to: muscles picked for Custom while another
+      // goal is chosen change nothing the plan is built from.
+      MUSCLE_IDS.map((muscle) => physiqueEmphasis(profile)[muscle] ?? 0),
     ]);
   return relevant(previous) !== relevant(next) ? { type: 'profile' } : null;
 }
@@ -1903,13 +1907,39 @@ export class AppStore {
     return next;
   }
 
+  /**
+   * Today's plan not yet begun, with the week's need read again (Maintenance 34, `weekNeed`) for
+   * the offer and the split's order just read: what today owes each muscle on the targets the
+   * profile gives now. None on a day off the plan or in a deload week, as a fresh plan carries
+   * none; a plan begun, or a copy loaded, keeps what it has.
+   */
+  private needReadAgain(
+    session: WorkoutSession,
+    profile: UserProfile,
+    constraints: WorkoutSession['constraints'],
+  ): WorkoutSession['constraints'] {
+    if (session.status !== 'preview' || this.fromEarlierDay(session) || constraints.dayChoices) {
+      return constraints;
+    }
+    const next = { ...constraints };
+    delete next.carry;
+    const onPlan = (next.catchUp ?? null) === null && next.deload === null;
+    const owed = onPlan ? this.weekNeed(profile, this.now(), next.splitOrder ?? null) : null;
+    if (owed) next.carry = owed;
+    return next;
+  }
+
   /** The day's offer read again for a save, and whether it changed (the third review of round M). */
   private offerOverrides(
     session: WorkoutSession,
     profile: UserProfile,
     trigger: RecalibrationTrigger['type'],
   ): Pick<RecalibrationRequest, 'constraints' | 'offerChanged'> {
-    const constraints = this.offerReadAgain(session, profile);
+    const offer = this.offerReadAgain(session, profile);
+    // A profile saved can move the week's targets (the goals, the Physique Goal) and its sessions:
+    // the need today's plan carries is read again with them, as a fresh plan of the day reads it.
+    // Kept as it was, the plan went on adding sets for what the week was short of before the save.
+    const constraints = trigger === 'profile' ? this.needReadAgain(session, profile, offer) : offer;
     // A catch-up with no lift where today's plan was made, which was the split's own session
     // there: another place, or new equipment, may have one, and the plan is made again whole, as
     // a fresh one would be (the fifth review of round M: Today said nothing could be caught up at

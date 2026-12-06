@@ -67,7 +67,7 @@ import {
   type PushDay,
   type WorkAhead,
 } from '../planning/pushLift';
-import { addLocalDays, localDayKey } from '../../core/time/localDate';
+import { addLocalDays, localDayKey, localWeekKey } from '../../core/time/localDate';
 import { PACE, personalPace, type PersonalPace } from '../duration/trainingTime';
 import {
   BODYWEIGHT_VERSION,
@@ -111,6 +111,7 @@ import { dayRecovery, hoursSince, recoveryWindows } from '../recovery/recovery';
 import { illnessOf } from '../readiness/checkIn';
 import { RULES } from '../rules/ruleTable';
 import { precedingWorkToday, type EarlierWork } from '../recovery/sessionContext';
+import { physiqueEmphasis, type PhysiqueEmphasis } from '../volume/physique';
 import {
   INDIRECT_SET_WEIGHT,
   computeExposure,
@@ -1221,6 +1222,81 @@ export interface Picker {
    * its pick works one of them directly, one that works more of them first.
    */
   trains?: ReadonlySet<MuscleId>;
+  /**
+   * The Physique Goal's emphasis (`physiqueEmphasis`): a lift that works an emphasised muscle
+   * directly scores higher in its slot. None where the profile has no physique to build toward.
+   */
+  emphasis?: PhysiqueEmphasis;
+}
+
+/**
+ * What the Physique Goal adds to a lift's score in its slot (docs/research/physique-goal.md): the
+ * work one set of it gives the muscles the physique emphasises, counted as the week counts a set,
+ * in full for a muscle the lift works directly and at half for one it works secondarily
+ * (`indirectShare`). Where a slot's lifts give those muscles the same it moves nothing; where they
+ * differ, the one that trains more of what the physique asks for leads, among lifts otherwise near
+ * equal. It stays under the continuity a lift done in the last three weeks has, so the physique
+ * changes no lift already in the rotation, and its progression carries on.
+ */
+/**
+ * Each muscle's sets done so far this week on the device, Monday to now, a synergist's at half, as
+ * the week counts them (`weekModel`): what the Physique Goal's set-move reads a lift's muscles as
+ * covered from. The calendar week, not the last seven days, so a muscle trained once a week on this
+ * day reads the same at any hour.
+ */
+export function weekSetsDone(
+  history: readonly WorkoutRecord[],
+  now: string,
+): Map<MuscleId, number> {
+  const week = localWeekKey(now);
+  const done = new Map<MuscleId, number>();
+  const add = (muscle: MuscleId, amount: number) =>
+    done.set(muscle, (done.get(muscle) ?? 0) + amount);
+  for (const record of history) {
+    if (record.startedAt > now || localWeekKey(record.startedAt) !== week) continue;
+    for (const logged of record.entries) {
+      const exercise = getExercise(logged.exerciseId);
+      if (!exercise) continue;
+      const sets = logged.sets.filter((set) => set.completed && set.kind !== 'warmup').length;
+      for (const muscle of exercise.primaryMuscles) add(muscle, sets);
+      for (const muscle of exercise.secondaryMuscles) add(muscle, sets * INDIRECT_SET_WEIGHT);
+    }
+  }
+  return done;
+}
+
+/** The fitting step a set moved for the Physique Goal says (`physiqueMoveLine`). */
+const PHYSIQUE_MOVE = { start: 'A set moved from ', end: ' covered.' } as const;
+
+/**
+ * What "Why this workout" says of a set the Physique Goal moved: the lift that gave it, the lift
+ * that took it, and why the week could spare it.
+ */
+export function physiqueMoveLine(
+  from: string,
+  to: string,
+  spared: readonly MuscleId[],
+  wanted: MuscleId,
+): string {
+  return `${PHYSIQUE_MOVE.start}${from} to ${to}: your physique goal asks the week for more ${muscleName(wanted).toLowerCase()}, and it already has the ${musclesInWords(spared)}${PHYSIQUE_MOVE.end}`;
+}
+
+/** Whether a fitting step is one the Physique Goal's set-move wrote. */
+export function isPhysiqueMoveLine(line: string): boolean {
+  return line.startsWith(PHYSIQUE_MOVE.start) && line.endsWith(PHYSIQUE_MOVE.end);
+}
+
+export function physiqueFit(
+  exercise: CatalogExercise,
+  emphasis: PhysiqueEmphasis | undefined,
+): number {
+  if (!emphasis) return 0;
+  const direct = exercise.primaryMuscles.reduce((sum, muscle) => sum + (emphasis[muscle] ?? 0), 0);
+  const indirect = exercise.secondaryMuscles.reduce(
+    (sum, muscle) => sum + (emphasis[muscle] ?? 0) * indirectShare(exercise, muscle),
+    0,
+  );
+  return RULES.physiqueSelection.value * (direct + indirect);
 }
 
 /** Whether an exercise works a muscle that rests today directly. */
@@ -1292,6 +1368,7 @@ function pickForSlot(
       familiarity +
       behind +
       focus +
+      physiqueFit(exercise, picker.emphasis) +
       loadedRule -
       stressPenalty(exercise) * 2 -
       exercise.setupSeconds / 60
@@ -1452,6 +1529,7 @@ export function accessoryPicker(input: {
     // The lift to push is never the coach's offer: it adds nothing for the pushed lift's muscles.
     chosen: chosenBy(input.swaps ?? [], null),
     ...(input.resting ? { resting: input.resting } : {}),
+    emphasis: physiqueEmphasis(input.profile),
   };
 }
 
@@ -2186,6 +2264,9 @@ export function generateWorkout(input: GenerationInput): GeneratedWorkout {
     // fourth re-check). The lift to push stands while its push runs today.
     chosen: chosenBy([], push),
     ...(resting.size > 0 ? { resting } : {}),
+    // The Physique Goal's emphasis (docs/research/physique-goal.md): among a slot's lifts, one
+    // that works an emphasised muscle directly leads.
+    emphasis: physiqueEmphasis(profile),
   };
   const fatigue = interpretFatigue(history, now);
   // Where the week's need may put a set today (Maintenance 34), read once it is asked.
@@ -3692,6 +3773,96 @@ export function generateWorkout(input: GenerationInput): GeneratedWorkout {
         }
         lift.carried = (lift.carried ?? 0) + 1;
         lift.carriedFor = [...new Set([...(lift.carriedFor ?? []), muscle])];
+      }
+    }
+    // 6b. The Physique Goal's sets where the length leaves no room (docs/research/physique-goal.md).
+    // The need above goes only into spare minutes, so in a session that fills its length a muscle
+    // the lifter chose to build took nothing more: at three and at five sessions a week the
+    // physique moved no set at all. For a muscle it emphasises, still owed a set and outside its
+    // recovery window, a set moves to its lift from an isolation lift whose muscles the week
+    // already covers (`covered`), so no muscle is taken under what its week asks: more sets bring
+    // less the more a muscle already has (Pelland et al. 2026). Two sets a session at most, one
+    // from any lift, never from a lift begun, kept, pinned, pushed or leading, never under two
+    // sets, and only where the session still fits its length. The set moved is one the week's need
+    // gave (`carried`): every rule that holds those back, or takes them off first, holds it too.
+    const emphasis = picker.emphasis ?? {};
+    const wanted = (Object.keys(carry) as MuscleId[])
+      .filter((muscle) => (emphasis[muscle] ?? 0) > 0 && !held(muscle))
+      .sort(
+        (a, b) =>
+          (emphasis[b] ?? 0) - (emphasis[a] ?? 0) ||
+          owed(b) - owed(a) ||
+          MUSCLE_IDS.indexOf(a) - MUSCLE_IDS.indexOf(b),
+      );
+    if (wanted.length > 0) {
+      const done = weekSetsDone(history, now);
+      const targetOf = new Map(
+        priorities.map((priority) => [priority.muscle, priority.weeklyTarget]),
+      );
+      // The week has a muscle's sets with one to spare: done this week and planned today, a set
+      // over its target at least, so it keeps its week with a set gone.
+      const covered = (muscle: MuscleId) =>
+        (done.get(muscle) ?? 0) + setsToday(muscle) >= (targetOf.get(muscle) ?? Infinity) + 1;
+      const gives = (entry: WorkoutEntry) =>
+        restCategory(entry.role) === 'isolation' &&
+        !untouchable(entry) &&
+        !isStopped(entry) &&
+        !entry.dropSet &&
+        entry.push === undefined &&
+        (entry.carried ?? 0) === 0 &&
+        !blocks.some((block) => block.kind === 'circuit' && block.entries.includes(entry)) &&
+        remainingWorking(entry).length > Math.max(2, plannedSets.get(entry.id) ?? 0) &&
+        exerciseOf(entry.exerciseId).primaryMuscles.every(covered);
+      let moved = 0;
+      // A muscle whose lift's set does not fit gives way to the next; the passes end with the two
+      // sets moved, or with a pass that moved none.
+      let again = true;
+      while (again && moved < RULES.physiqueMoves.value) {
+        again = false;
+        for (const muscle of wanted) {
+          if (moved >= RULES.physiqueMoves.value || owed(muscle) < 1) continue;
+          const lift = blocks
+            .flatMap((block) => block.entries.filter((entry) => takes(block, entry, muscle)))
+            .sort(
+              (a, b) =>
+                Number(a.role === 'primary-strength') - Number(b.role === 'primary-strength') ||
+                (a.carried ?? 0) - (b.carried ?? 0),
+            )[0];
+          const last = lift && [...lift.sets].reverse().find((set) => set.kind === 'working');
+          const donor = allEntries(blocks)
+            .filter((entry) => entry !== lift && gives(entry))
+            .sort(
+              (a, b) =>
+                entryValue(a, weightOf, preferredIds) - entryValue(b, weightOf, preferredIds),
+            )[0];
+          const gone = donor && [...remainingWorking(donor)].pop();
+          if (!lift || !last || !donor || !gone) continue;
+          const at = donor.sets.indexOf(gone);
+          donor.sets = donor.sets.filter((set) => set !== gone);
+          syncRoundsOf(donor);
+          lift.sets.push({ ...last, index: Math.max(...lift.sets.map((set) => set.index)) + 1 });
+          syncRoundsOf(lift);
+          if (estimate().totalMinutes > limit) {
+            // This lift's set costs more minutes than the one given up frees: both go back.
+            lift.sets.pop();
+            syncRoundsOf(lift);
+            donor.sets = [...donor.sets.slice(0, at), gone, ...donor.sets.slice(at)];
+            syncRoundsOf(donor);
+            continue;
+          }
+          lift.carried = (lift.carried ?? 0) + 1;
+          lift.carriedFor = [...new Set([...(lift.carriedFor ?? []), muscle])];
+          moved += 1;
+          again = true;
+          fitLog.add(
+            physiqueMoveLine(
+              exerciseOf(donor.exerciseId).name,
+              exerciseOf(lift.exerciseId).name,
+              exerciseOf(donor.exerciseId).primaryMuscles,
+              muscle,
+            ),
+          );
+        }
       }
     }
   }

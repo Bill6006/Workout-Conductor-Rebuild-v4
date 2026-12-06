@@ -15,10 +15,12 @@ import { hasGymAccess, setGymAccess } from '../profile/draft';
 import { ExercisePreferencesEditor } from '../profile/editors/ExercisePreferencesEditor';
 import { GoalsEditor } from '../profile/editors/GoalsEditor';
 import { LimitationsEditor } from '../profile/editors/LimitationsEditor';
+import { PhysiqueEditor } from '../profile/editors/PhysiqueEditor';
 import { PushLiftEditor } from '../profile/editors/PushLiftEditor';
 import { ScheduleEditor } from '../profile/editors/ScheduleEditor';
 import { StyleEditor } from '../profile/editors/StyleEditor';
 import { UnitsEditor } from '../profile/editors/UnitsEditor';
+import { physiqueSummary } from '../profile/physiqueText';
 import { useProfileEditor } from '../profile/useProfileEditor';
 import { AlertsCard } from './AlertsCard';
 import { BackupCard } from './BackupCard';
@@ -96,6 +98,15 @@ export function SettingsScreen() {
                 linked={section === 'goals'}
               >
                 <GoalsEditor draft={draft} onChange={editor.update} />
+              </DisclosureRow>
+              {/* The Physique Goal: a layer over the goals (docs/research/physique-goal.md). */}
+              <DisclosureRow
+                name="physique"
+                title="Physique goal"
+                summary={physiqueSummary(draft.profile)}
+                linked={section === 'physique'}
+              >
+                <PhysiqueEditor draft={draft} onChange={editor.update} />
               </DisclosureRow>
               <DisclosureRow
                 name="push"
