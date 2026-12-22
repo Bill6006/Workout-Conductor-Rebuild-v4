@@ -112,6 +112,13 @@ import { dayRecovery, hoursSince, recoveryWindows } from '../recovery/recovery';
 import { illnessOf } from '../readiness/checkIn';
 import { RULES } from '../rules/ruleTable';
 import { precedingWorkToday, type EarlierWork } from '../recovery/sessionContext';
+import {
+  LEG_WEEK_MUSCLES,
+  legWeekSoFar,
+  passesLegWeek,
+  type LegSets,
+  type SessionLegs,
+} from '../volume/legWeek';
 import { physiqueEmphasis, type PhysiqueEmphasis } from '../volume/physique';
 import {
   INDIRECT_SET_WEIGHT,
@@ -201,27 +208,16 @@ export function closeAtLogged(
   // A set moved for the Physique Goal still to come goes back to the lift that gave it, as when the
   // lift that took it goes before it begins (`settleGiven`): what stands in owes the lift's own sets
   // (the second pass of the re-check: a stand-in took the set as one of its own, past every hold).
-  const moved = movedToCome(entry, isDone);
-  if (moved > 0) {
-    const from = entry.carriedFrom ?? [];
-    const kept = from.slice(0, from.length - moved);
-    if (kept.length > 0) entry.carriedFrom = kept;
-    else delete entry.carriedFrom;
-    entry.carried = (entry.carried ?? 0) - moved;
-    if (entry.carried <= 0) {
-      delete entry.carried;
-      delete entry.carriedFor;
-    }
-  }
+  dropMoved(entry, isDone);
   // A lift owes what it shows still to come: under a hard start's ease, the sets the ease left, as
   // a lift under way keeps the ease for good, and what stands in for it takes no set more
   // (Maintenance 26, the ninth pass of item 42: owed the plan's sets, a stand-in gave back the set
   // the ease took, and a lift done under the ease owed one). The ease's record goes with the sets it
   // was for: kept on a lift picked up again, it gave a copy the plan's sets on top of a stand-in's,
   // at the weights of a place left (the eleventh pass took back the tenth's keeping).
-  const owed =
-    entry.sets.filter((set) => set.kind === 'working' && !isDone(entry.id, set.index)).length -
-    moved;
+  const owed = entry.sets.filter(
+    (set) => set.kind === 'working' && !isDone(entry.id, set.index),
+  ).length;
   // The plan its record kept stays with what stopped it, for a swap back alone (the third review of
   // Maintenance 33: swapped back after "Lighter", a saved copy kept the bench's top set alone).
   const was = entry.eased;
@@ -239,20 +235,39 @@ export function closeAtLogged(
 }
 
 /**
- * The sets moved for the Physique Goal a lift holds still to come: its last working sets, as many as
- * the lifts that gave them and never more than it holds from the week's need, read from its end
- * while still to do, as the day's hold reads them (`dropCarried`): one done out of order is done.
+ * The working sets of a lift still to do that may stand for those the week's need gave it: a lift's
+ * straight sets are alike, whichever is done first, so any still to do (one logged out of order, the
+ * last set first, held none of them back). Never the top set its back-offs are read from.
+ */
+const givenToDo = (entry: WorkoutEntry, isDone: SetDonePredicate): SetPrescription[] =>
+  entry.sets.filter(
+    (set) => set.kind === 'working' && set.tier !== 'top' && !isDone(entry.id, set.index),
+  );
+
+/**
+ * The sets moved for the Physique Goal a lift holds still to come: as many as the lifts that gave
+ * them, never more than it holds from the week's need nor than it has still to do, as the day's hold
+ * reads them (`dropCarried`).
  */
 export function movedToCome(entry: WorkoutEntry, isDone: SetDonePredicate): number {
-  const most = Math.min(entry.carriedFrom?.length ?? 0, entry.carried ?? 0);
-  const working = entry.sets.filter((set) => set.kind === 'working');
-  let count = 0;
-  while (count < most && count < working.length) {
-    const set = working[working.length - 1 - count] as WorkoutEntry['sets'][number];
-    if (isDone(entry.id, set.index)) break;
-    count += 1;
-  }
-  return count;
+  return Math.min(
+    entry.carriedFrom?.length ?? 0,
+    entry.carried ?? 0,
+    givenToDo(entry, isDone).length,
+  );
+}
+
+/**
+ * The sets moved to a lift still to come, off it for good: the lifts that gave them take them back
+ * (`settleGiven`). Returns how many went.
+ */
+export function dropMoved(entry: WorkoutEntry, isDone: SetDonePredicate): number {
+  const went = dropCarried(entry, isDone, movedToCome(entry, isDone));
+  const from = entry.carriedFrom ?? [];
+  const kept = from.slice(0, from.length - went);
+  if (kept.length > 0) entry.carriedFrom = kept;
+  else delete entry.carriedFrom;
+  return went;
 }
 
 /** What the warm-up says, for its general minutes and the session's length. */
@@ -441,6 +456,13 @@ export interface GenerationInput {
   location: LocationProfile | undefined;
   history: readonly WorkoutRecord[];
   now: string;
+  /**
+   * An instant of the calendar day the plan is for, where that is not `now`'s: a workout begun before
+   * midnight and changed after it (docs/research/week-reading-and-leg-weeks.md). The week, how many
+   * days ago a muscle was trained, the day of the split's order and the days since the lift to push
+   * are read from it; recovery is read in hours, from `now`.
+   */
+  day?: string;
   duration: DurationChoice;
   constraints?: GenerationConstraints;
   /** Maxes the lifter entered by hand, for lifts without their own history. */
@@ -653,6 +675,32 @@ export function templateDose(
 ): number {
   const template = TEMPLATES.find((candidate) => candidate.id === templateId);
   return template ? setsIn(profile, template, muscle) : sessionDose(profile, muscle);
+}
+
+/**
+ * The leg sets of the split's sessions for this lifter, by template: what a session counts for in a
+ * leg week (`legWeek.ts`).
+ */
+export function sessionLegs(profile: UserProfile): SessionLegs {
+  return (templateId) => ({
+    quads: templateDose(profile, templateId, 'quads'),
+    hamstrings: templateDose(profile, templateId, 'hamstrings'),
+    glutes: templateDose(profile, templateId, 'glutes'),
+  });
+}
+
+/**
+ * The most sets the split's sessions give a leg muscle in any seven days: the rule's, where the split
+ * has more than one session without the legs to give instead, else no most at all. Of full body, upper
+ * and lower only the upper day has none: a most there gave it on two days running, and more came back
+ * too soon (docs/research/week-reading-and-leg-weeks.md).
+ */
+export function legWeekMost(profile: UserProfile): number {
+  const legs = sessionLegs(profile);
+  const without = splitFor(profile).filter((template) =>
+    LEG_WEEK_MUSCLES.every((muscle) => legs(template.id)[muscle] === 0),
+  );
+  return without.length > 1 ? RULES.legWeekSets.value : Infinity;
 }
 
 /**
@@ -982,17 +1030,36 @@ function catchUpLines(spec: CatchUpSpec, blocks: readonly WorkoutBlock[]): strin
 }
 
 /** A lift's line for the sets the week's need gave it (Maintenance 34). */
-const CARRIED_LINE = /^(?:A set|\d+ sets) more for the .+, which this week is short of\.$/;
+const CARRIED_LINE = /^(?:A set|\d+ sets) more for the .*, which this week is short of\.$/;
 /** The plan's line for them in "Why this workout" (Maintenance 34). */
 const CARRY_REASON =
-  /^This week is short of the .+: (?:a set|\d+ sets) more for (?:it|them), in the room \d+ min leaves\.$/;
+  /^This week is short of the .*: (?:a set|\d+ sets) more for (?:it|them), in the room \d+ min leaves\.$/;
+/** The line it follows there: how rested today's muscles are, or that there is no history yet. */
+const BEFORE_CARRY = /^No history yet, |(?: days to recover| are the freshest available)[;:]/;
+
+/**
+ * The muscles the week's need gave a lift sets for, of those it works directly. What comes in for a
+ * lift keeps the sets and may work none of them: a glute bridge in for a squat said "a set more for
+ * the quads".
+ */
+function carriedMuscles(entry: WorkoutEntry): MuscleId[] {
+  const works = requireExercise(entry.exerciseId).primaryMuscles;
+  return (entry.carriedFor ?? []).filter((muscle) => works.includes(muscle));
+}
+
+/**
+ * The lifts with sets the week's need gave that name the muscles they are for. One whose muscles
+ * could not be read says nothing of them ("2 sets more for the , which this week is short of").
+ */
+const sayingCarried = (entry: WorkoutEntry) =>
+  (entry.carried ?? 0) > 0 && carriedMuscles(entry).length > 0;
 
 /** The plan's line for the sets the week's need gave its lifts; null with none. */
 function carryReason(entries: readonly WorkoutEntry[], minutes: number): string | null {
-  const lifts = entries.filter((entry) => (entry.carried ?? 0) > 0);
+  const lifts = entries.filter(sayingCarried);
   if (lifts.length === 0) return null;
   const sets = lifts.reduce((sum, entry) => sum + (entry.carried ?? 0), 0);
-  const muscles = [...new Set(lifts.flatMap((entry) => entry.carriedFor ?? []))];
+  const muscles = [...new Set(lifts.flatMap(carriedMuscles))];
   return `This week is short of the ${musclesInWords(muscles)}: ${sets === 1 ? 'a set' : `${sets} sets`} more for ${muscles.length === 1 ? 'it' : 'them'}, in the room ${minutes} min leaves.`;
 }
 
@@ -1001,9 +1068,9 @@ function sayLiftsCarried(entries: readonly WorkoutEntry[]): void {
   for (const entry of entries) {
     if (!entry.progression) continue;
     const others = entry.progression.evidence.filter((one) => !CARRIED_LINE.test(one));
-    const count = entry.carried ?? 0;
+    const count = sayingCarried(entry) ? (entry.carried ?? 0) : 0;
     if (count === 0 && others.length === entry.progression.evidence.length) continue;
-    const line = `${count === 1 ? 'A set' : `${count} sets`} more for the ${musclesInWords(entry.carriedFor ?? [])}, which this week is short of.`;
+    const line = `${count === 1 ? 'A set' : `${count} sets`} more for the ${musclesInWords(carriedMuscles(entry))}, which this week is short of.`;
     entry.progression = {
       ...entry.progression,
       evidence: count > 0 ? [line, ...others] : others,
@@ -1013,23 +1080,28 @@ function sayLiftsCarried(entries: readonly WorkoutEntry[]): void {
 
 /**
  * The lines the sets the week's need gave say (Maintenance 34), from what each lift holds now:
- * each lift's, and the plan's in "Why this workout", in its place; none where none is left.
+ * each lift's, and the plan's in "Why this workout", in its place, where a plan built today says it
+ * if it said none (sets a hard start held back, come back with the plan); none where none is left.
+ * True where the plan's line is another than it was.
  */
-export function sayCarried(workout: GeneratedWorkout): void {
+export function sayCarried(workout: GeneratedWorkout): boolean {
   sayLiftsCarried(allEntries(workout.blocks));
   const at = workout.explanation.reasons.findIndex((one) => CARRY_REASON.test(one));
   const reasons = workout.explanation.reasons.filter((one) => !CARRY_REASON.test(one));
   const line = carryReason(allEntries(workout.blocks), workout.duration.targetMinutes);
-  if (line) reasons.splice(at >= 0 ? at : reasons.length, 0, line);
+  const after = reasons.findIndex((one) => BEFORE_CARRY.test(one));
+  if (line) reasons.splice(at >= 0 ? at : after >= 0 ? after + 1 : reasons.length, 0, line);
+  const was = at >= 0 ? workout.explanation.reasons[at] : null;
   workout.explanation = { ...workout.explanation, reasons };
+  return line !== was;
 }
 
 /**
  * Where the week's need may put a set today (Maintenance 34): nowhere on a day `closed` to it (the
- * caller's: off the plan, a deload week, a hard start, fewer sets), of an illness (Maintenance
- * 33's gate) or of high fatigue; and on no lift a `held` muscle moves, one inside its recovery
- * window or gone lighter (the review of Maintenance 34: a set for the chest on the bench press
- * worked the triceps resting).
+ * caller's: off the plan, a deload week, fewer sets), of an illness (Maintenance 33's gate) or of high
+ * fatigue; and on no lift a `held` muscle moves, one inside its recovery window or gone lighter (the
+ * review of Maintenance 34: a set for the chest on the bench press worked the triceps resting). What a
+ * hard start holds back is laid over the plan, no part of the gate (`easeLaid`).
  */
 export interface CarryGate {
   closed: boolean;
@@ -1074,8 +1146,8 @@ export function holdsCarry(gate: CarryGate, exerciseId: string): boolean {
 }
 
 /**
- * The sets the week's need gave a lift, still to do, taken off its end (Maintenance 34): at most
- * `most`, never one logged; its count goes with them. Returns how many went.
+ * The sets the week's need gave a lift, taken off its sets still to do, the last first (Maintenance
+ * 34): at most `most`, never one logged; its count goes with them. Returns how many went.
  */
 export function dropCarried(
   entry: WorkoutEntry,
@@ -1083,9 +1155,10 @@ export function dropCarried(
   most = Infinity,
 ): number {
   let gone = 0;
+  const toDo = givenToDo(entry, isDone);
   while ((entry.carried ?? 0) > 0 && gone < most) {
-    const last = [...entry.sets].reverse().find((set) => set.kind === 'working');
-    if (!last || isDone(entry.id, last.index)) break;
+    const last = toDo.pop();
+    if (!last) break;
     entry.sets = entry.sets.filter((set) => set !== last);
     entry.carried = (entry.carried ?? 0) - 1;
     gone += 1;
@@ -1162,18 +1235,32 @@ export function withCatchUpLines(
   return [...catchUpLines(spec, blocks), ...reasons.filter((line) => !CATCH_UP_LINE.test(line))];
 }
 
+/**
+ * Whether a muscle was trained in the last two days on the calendar: yesterday, or today. Read in
+ * hours, one trained two days ago at this hour was in or out by the minute
+ * (docs/research/week-reading-and-leg-weeks.md).
+ */
+const inTwoDays = (exposure: Exposure, muscle: MuscleId) =>
+  (exposure.daysAgoMuscle[muscle] ?? Infinity) < 2;
+
 function chooseTemplate(
   profile: UserProfile,
   priorities: MusclePriority[],
   exposure: Exposure,
   loads: Readonly<Record<MuscleId, MuscleLoad>>,
+  legWeek: LegSets,
   focus: MuscleId | null = null,
   unshared: readonly MusclePriority[] | null = null,
 ): Template {
   const style = resolveStyle(profile);
   const strengthGoal = profile.goals.primary === 'strength' || style === 'strength-focus';
   // The split by the sessions a week (item 46).
-  const pool = splitFor(profile);
+  const split = splitFor(profile);
+  // A session that takes the legs past the most of a week waits: there are others, with no leg sets,
+  // to give in its place (`legWeekMost`).
+  const legs = sessionLegs(profile);
+  const most = legWeekMost(profile);
+  const pool = split.filter((template) => !passesLegWeek(legWeek, legs(template.id), most));
   const recent = exposure.recentTemplates.slice(0, 2);
   const byMuscle = new Map(priorities.map((priority) => [priority.muscle, priority]));
   const unsharedOf = new Map(
@@ -1215,14 +1302,13 @@ function chooseTemplate(
     // Week awareness: muscles trained in the last two days count against a template,
     // muscles behind their weekly target count for it.
     const weekTerm =
-      template.muscles.reduce((sum, muscle) => {
-        const days = exposure.daysSinceMuscle[muscle];
-        return (
+      template.muscles.reduce(
+        (sum, muscle) =>
           sum +
-          (days !== undefined && days < 2 ? -0.25 : 0) +
-          (loads[muscle] === 'behind' ? 0.15 : 0)
-        );
-      }, 0) / template.muscles.length;
+          (inTwoDays(exposure, muscle) ? -0.25 : 0) +
+          (loads[muscle] === 'behind' ? 0.15 : 0),
+        0,
+      ) / template.muscles.length;
     // A coach focus tips the choice toward a template that trains the muscle.
     const focusTerm = focus !== null && template.muscles.includes(focus) ? 0.4 : 0;
     const score = average + rotation + strengthBonus + weekTerm + focusTerm;
@@ -1389,8 +1475,9 @@ function pickForSlot(
     // A bodyweight move or its loaded version, as the lifter has outgrown it (item 31).
     const loadedRule = loadedVersionShift(exercise, candidateIds, outgrown, picker.swappedAway);
     const preferred = picker.preferredIds.has(exercise.id) ? 15 : 0;
-    const days = picker.exposure.daysSinceExercise[exercise.id];
-    const familiarity = days === undefined ? 0 : days < 1.5 ? -8 : days <= 21 ? 6 : 0;
+    // Done yesterday or today, or in the last three weeks.
+    const ago = picker.exposure.daysAgoExercise[exercise.id];
+    const familiarity = ago === undefined || ago > 21 ? 0 : ago < 2 ? -8 : 6;
     const behind = exercise.primaryMuscles.some((muscle) => picker.loads[muscle] === 'behind')
       ? 3
       : 0;
@@ -1865,7 +1952,7 @@ export function withoutOrderLinesIn(workout: GeneratedWorkout): GeneratedWorkout
 const OFF_ROTATION_IDS: ReadonlySet<string> = new Set(Object.values(CATCH_UP_TEMPLATE_IDS));
 
 /** Whether a record is a catch-up or a second workout. */
-const offRotation = (record: WorkoutRecord) =>
+export const offRotation = (record: WorkoutRecord) =>
   typeof record.templateId === 'string' && OFF_ROTATION_IDS.has(record.templateId);
 
 /**
@@ -1874,7 +1961,9 @@ const offRotation = (record: WorkoutRecord) =>
  * changes which day a session falls on, never which sessions the weeks after hold. Read as trained,
  * an order changed the sessions of the weeks after, and over sixteen weeks a muscle lost up to five
  * sessions. A week not trained through in its order is read as trained. Only the choice of the day's
- * session reads this; recovery, the loads and the lifts read what was done, when it was done.
+ * session reads this; recovery, the loads and the lifts read what was done, when it was done, and so
+ * do the legs' sets of a week, which on the fullest weeks still let an order change a later session
+ * (`legWeek.ts`).
  */
 function inRotationPlace(records: readonly WorkoutRecord[]): WorkoutRecord[] {
   const dayOf = (record: WorkoutRecord) => {
@@ -1943,6 +2032,13 @@ function templateFor(
     priorities,
     exposure,
     muscleLoads(rotation, profile, now),
+    // The legs' sets on the days they were trained, in an order of the split or not: read in the
+    // rotation's own days, weeks of 30 stayed.
+    legWeekSoFar(
+      history.filter((record) => !offRotation(record)),
+      now,
+      sessionLegs(profile),
+    ),
     focus,
     unsharedFor(profile, volume, exposure),
   );
@@ -2143,11 +2239,12 @@ export function generateWorkout(input: GenerationInput): GeneratedWorkout {
   const exerciseOf = (id: string) => requireExercise(id);
   const context = sessionConflictContext(profile, location, constraints);
   const preferredIds = preferredIdsOf(profile);
-  const volume = computeWeeklyVolume(history, now);
-  const exposure = computeExposure(history, now);
+  const day = input.day ?? now;
+  const volume = computeWeeklyVolume(history, day);
+  const exposure = computeExposure(history, now, day);
   const priorities = computeMusclePriorities(profile, volume, exposure);
   const weightOf = new Map(priorities.map((priority) => [priority.muscle, priority.weight]));
-  const loads = muscleLoads(history, profile, now);
+  const loads = muscleLoads(history, profile, day);
   const focus = constraints.focusMuscle ?? null;
   const spec = constraints.catchUp ?? null;
   const catchUp = spec && spec.muscles.length > 0 ? spec : null;
@@ -2164,7 +2261,7 @@ export function generateWorkout(input: GenerationInput): GeneratedWorkout {
   const adjust = withDeload(constraints.adjust, deload);
   // A lift to push (Maintenance 27, item 44): it takes the place the plan has for it, or the week's
   // extra exposure when one is due, and leads. A deload week pauses it.
-  const push = pushDay({ profile, history, now, deload: deload !== null });
+  const push = pushDay({ profile, history, now: day, deload: deload !== null });
   // Swapped out for weeks where the swap-in fits here: out of the whole plan, every slot.
   const swappedOut = swappedOutIds(constraints.swaps ?? [], context, preferredIds);
   // Swapped away today by the lifter: no slot picks one by itself (the eighteenth review of round M:
@@ -2206,17 +2303,18 @@ export function generateWorkout(input: GenerationInput): GeneratedWorkout {
     (constraints.templateId
       ? TEMPLATES.find((candidate) => candidate.id === constraints.templateId)
       : undefined) ??
-    orderedTemplate(profile, constraints.splitOrder, now) ??
+    orderedTemplate(profile, constraints.splitOrder, day) ??
     // The split's rotation reads no catch-up or second workout, and a week trained in the split's
     // order in its own days (`templateFor`); with neither in the history the choice is the one made
     // from today's own reading.
     (history.some((record) => offRotation(record) || record.splitOrder !== undefined)
-      ? templateFor(profile, history, now, focus)
+      ? templateFor(profile, history, day, focus)
       : chooseTemplate(
           profile,
           priorities,
           exposure,
           loads,
+          legWeekSoFar(history, day, sessionLegs(profile)),
           focus,
           unsharedFor(profile, volume, exposure),
         ));
@@ -2248,11 +2346,11 @@ export function generateWorkout(input: GenerationInput): GeneratedWorkout {
     const waits = (why: string) =>
       withReason(plain, `No extra ${push.exercise.name} today: ${why}.`);
     const today = keepingOrder(
-      plannedRecord(plain, now, { exerciseId: push.exercise.id, sets: push.extraSets }),
+      plannedRecord(plain, day, { exerciseId: push.exercise.id, sets: push.extraSets }),
       constraints.splitOrder,
     );
-    if (daysToNextSession(profile, now) < PUSH_LIFT.NEXT_SESSION_DAYS) {
-      const next = addLocalDays(now, 1);
+    if (daysToNextSession(profile, day) < PUSH_LIFT.NEXT_SESSION_DAYS) {
+      const next = addLocalDays(day, 1);
       // Tomorrow's session as the split's order has it, where the order moves it (the review of
       // Maintenance 38: the rotation's push day there had moved to Thursday, Tuesday's lower day
       // had no place for the bench press).
@@ -2263,7 +2361,7 @@ export function generateWorkout(input: GenerationInput): GeneratedWorkout {
         return waits('the next session has its own place for it');
       }
     }
-    ahead = sessionsAhead(input, [...history, today]);
+    ahead = sessionsAhead({ ...input, now: day }, [...history, today]);
     const kept = new Set((constraints.keep ?? []).map((item) => item.entry.id));
     const { over } = pushCap({
       lift: push.exercise,
@@ -2274,7 +2372,7 @@ export function generateWorkout(input: GenerationInput): GeneratedWorkout {
         sharesPrimary(exerciseOf(work.exerciseId), push.exercise) ? { ...work, dropSets: 0 } : work,
       ),
       history,
-      now,
+      now: day,
       ahead,
     });
     if (over.length > 0) {
@@ -2307,7 +2405,7 @@ export function generateWorkout(input: GenerationInput): GeneratedWorkout {
     // press's sets (the review).
     loads:
       Object.keys(physiqueEmphasis(profile)).length > 0
-        ? muscleLoads(history, { ...profile, physique: undefined }, now)
+        ? muscleLoads(history, { ...profile, physique: undefined }, day)
         : loads,
     focus,
     excluded: new Set([...swappedOut, ...away]),
@@ -3174,7 +3272,7 @@ export function generateWorkout(input: GenerationInput): GeneratedWorkout {
   const capTrims: { id: string; count: number }[] = [];
   if (push && dayExtra !== null) {
     // A rebuild keeping the day's extra weighed nothing before: it plans the days after now.
-    ahead ??= sessionsAhead(input, [
+    ahead ??= sessionsAhead({ ...input, now: day }, [
       ...history,
       keepingOrder(
         plannedRecord(
@@ -3183,7 +3281,7 @@ export function generateWorkout(input: GenerationInput): GeneratedWorkout {
             templateId: template.id,
             blocks: entries.map((entry) => straightBlock(entry, exerciseOf)),
           },
-          now,
+          day,
           null,
         ),
         constraints.splitOrder,
@@ -3198,7 +3296,7 @@ export function generateWorkout(input: GenerationInput): GeneratedWorkout {
           : extras.reduce((sum, entry) => sum + workingCount(entry), 0),
       planned: plannedWork(entries, keptIds),
       history,
-      now,
+      now: day,
       ahead,
     });
     for (const [id, count] of trims) {
@@ -3908,7 +4006,7 @@ export function generateWorkout(input: GenerationInput): GeneratedWorkout {
   const reasons: string[] = [
     ...(spec && (catchUp !== null || spec.kind === 'second') ? catchUpLines(spec, blocks) : []),
     `Goal ${goalLabel(profile.goals.primary)}${profile.goals.secondary !== 'none' ? ` with ${goalLabel(profile.goals.secondary)}` : ''}: ${template.title.toLowerCase()} session, ${styleLine(profile)}.`,
-    ...orderedLines(constraints.splitOrder, now, template),
+    ...orderedLines(constraints.splitOrder, day, template),
     ...(prioritiesLine ? [prioritiesLine] : []),
     `Built for ${location?.name ?? 'your place'} from the equipment saved there, every pick checked by the conflict engine.`,
   ];
@@ -3965,16 +4063,15 @@ export function generateWorkout(input: GenerationInput): GeneratedWorkout {
   if (exposure.sessionsLast14Days === 0)
     reasons.push('No history yet, so weekly volume starts from the plan defaults.');
   if (exposure.sessionsLast14Days > 0) {
-    const ready = template.muscles.filter((muscle) => {
-      const days = exposure.daysSinceMuscle[muscle];
-      return days === undefined || days >= 2;
-    });
+    const ready = template.muscles.filter((muscle) => !inTwoDays(exposure, muscle));
     const resting = MUSCLE_IDS.filter(
-      (muscle) =>
-        !template.muscles.includes(muscle) && (exposure.daysSinceMuscle[muscle] ?? 99) < 2,
+      (muscle) => !template.muscles.includes(muscle) && inTwoDays(exposure, muscle),
     );
+    // Whole days since their last workout ended, one within three hours of being whole with them: an
+    // hour's workout two days ago at this time left two days to recover, one two evenings ago left
+    // one for a morning.
     const readyDays = Math.floor(
-      Math.min(...ready.map((muscle) => exposure.daysSinceMuscle[muscle] ?? 7)),
+      Math.min(...ready.map((muscle) => exposure.daysSinceMuscle[muscle] ?? 7)) + 3 / 24,
     );
     reasons.push(
       `${

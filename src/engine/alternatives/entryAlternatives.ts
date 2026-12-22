@@ -8,6 +8,7 @@ import { startRatio } from '../progression/startingLoad';
 import { contextFor, swapsOffered } from '../recalibration/recalibrate';
 import type { CompletedWork, SessionConstraints } from '../recalibration/types';
 import type { CoachRoutes } from '../strategy/plateau';
+import { workoutDay } from '../volume/lastDays';
 import {
   allEntries,
   stoppedBefore,
@@ -34,7 +35,7 @@ export interface EntryAlternativesInput {
   block: WorkoutBlock;
   entry: WorkoutEntry;
   constraints: SessionConstraints;
-  completed: Pick<CompletedWork, 'sets'>;
+  completed: Pick<CompletedWork, 'sets'> & Partial<Pick<CompletedWork, 'startedAt'>>;
   /**
    * The log: what was done and when, the week's load and the last pain report. The ranking reads
    * no reserve, so the log as kept and as the rules read it give the same list.
@@ -78,6 +79,7 @@ export function entryAlternatives(input: EntryAlternativesInput): AlternativeRes
           profile: input.profile,
           history: input.history,
           now: input.now,
+          day: workoutDay(input.completed.startedAt, input.history, input.now),
           sessionPainJoints: input.constraints.painJoints,
           ...(input.coachRoutes ? { coachRoutes: input.coachRoutes } : {}),
           currentExerciseId: current.id,

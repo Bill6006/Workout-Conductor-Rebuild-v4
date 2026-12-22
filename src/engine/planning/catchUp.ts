@@ -2,7 +2,10 @@ import { MUSCLE_IDS, type MuscleId } from '../../catalog/muscles/muscles';
 import type { UserProfile } from '../../core/validation/profile';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import { localDayKey, localWeekday } from '../../core/time/localDate';
+import { inLastDays, trainedIn } from '../volume/lastDays';
 import { shortfallOf, type WeekModel } from './weekModel';
+
+export { trainedIn };
 
 /**
  * A catch-up on a day the lifter did not tick, and a second workout on a day already trained
@@ -97,17 +100,6 @@ export function restingMuscles(
 }
 
 /**
- * Whether a workout counts as one trained: a set of it done past the warm-ups. One ended with
- * nothing logged is no first workout of the day (the review of round M), nor the session a second
- * workout reads what is left of (the second review).
- */
-export function trainedIn(record: Pick<WorkoutRecord, 'entries'>): boolean {
-  return record.entries.some((entry) =>
-    entry.sets.some((set) => set.completed && set.kind !== 'warmup'),
-  );
-}
-
-/**
  * Which the day offers: a second workout on a day already trained (a workout begun today is in the
  * log), a catch-up on a day not ticked for a lifter in training, and neither otherwise.
  */
@@ -123,13 +115,11 @@ export function catchUpKind(
   );
   if (trainedToday) return 'second';
   if (profile.schedule.availableDays.includes(localWeekday(now))) return null;
-  // A lifter in training has trained in the last two weeks: a workout saved with nothing logged is
-  // no training (the twenty-second review of round M: it offered a catch-up after a break).
-  const recent = history.some(
-    (record) =>
-      record.startedAt <= now &&
-      Date.parse(now) - Date.parse(record.startedAt) <= CATCH_UP.ACTIVE_DAYS * 86_400_000 &&
-      trainedIn(record),
+  // A lifter in training has trained in the last two weeks, by the calendar as every reading of them:
+  // a workout saved with nothing logged is no training (the twenty-second review of round M: it
+  // offered a catch-up after a break).
+  const recent = inLastDays(history, now, CATCH_UP.ACTIVE_DAYS).some(
+    (record) => record.startedAt <= now && trainedIn(record),
   );
   return recent ? 'catch-up' : null;
 }

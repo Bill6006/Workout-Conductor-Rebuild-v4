@@ -723,53 +723,86 @@ describe('a set moved, when the day later holds it back', () => {
     expect(stopped(moved)).toBe(stopped(unmovedDay));
   });
 
-  it('a moved set done out of order counts as done when the lift that took it is swapped', () => {
-    // As the day's hold reads the week's sets (from the lift's end, while still to do): the set in
-    // the moved set's place is done, so the move stands, and what stands in owes the rest.
-    const raise = allEntries(shaped.plan.blocks).find(
-      (entry) => entry.exerciseId === 'lateral-raise',
-    )!;
-    const working = raise.sets.filter((set) => set.kind === 'working');
-    const last = working[working.length - 1]!;
-    const completed = {
-      ...emptyCompleted(),
-      startedAt: wednesday,
-      currentEntryId: raise.id,
-      sets: [
-        {
-          entryId: raise.id,
-          exerciseId: raise.exerciseId,
-          setIndex: last.index,
-          kind: 'working' as const,
-          reps: 12,
-          weight: last.targetWeight ?? null,
-          rir: 2,
-          completedAt: wednesday,
-        },
-      ],
+  it('a moved set is still to come while its lift has another to do, whichever was done first', () => {
+    // The third pass read the set in the moved set's place as the moved one: done out of order, the
+    // move stood, past every hold. A lift's sets are alike: with one of the raise's four done, the
+    // moved set is among the three to come and goes home with the swap, and what stands in owes the
+    // two left of the lift's own.
+    const chain = (x: typeof shaped, profile: UserProfile) => {
+      const raise = allEntries(x.plan.blocks).find(
+        (entry) => entry.exerciseId === 'lateral-raise',
+      )!;
+      const working = raise.sets.filter((set) => set.kind === 'working');
+      const last = working[working.length - 1]!;
+      const completed = {
+        ...emptyCompleted(),
+        startedAt: wednesday,
+        currentEntryId: raise.id,
+        sets: [
+          {
+            entryId: raise.id,
+            exerciseId: raise.exerciseId,
+            setIndex: last.index,
+            kind: 'working' as const,
+            reps: 12,
+            weight: last.targetWeight ?? null,
+            rir: 2,
+            completedAt: wednesday,
+          },
+        ],
+      };
+      const result = recalibrate({
+        trigger: { type: 'replace', entryId: raise.id, exerciseId: 'cable-lateral-raise' },
+        workout: x.plan,
+        completed,
+        lockedEntryIds: [],
+        currentEntryId: raise.id,
+        duration: 'default',
+        profile,
+        location: GYM,
+        loading: { missingPlates: [] },
+        history: log,
+        constraints: x.start.constraints,
+        reason: 'review',
+        timestamp: wednesday,
+      });
+      if (!result.ok) throw new Error(result.error);
+      return { workout: result.workout, planned: working.length };
     };
-    const result = recalibrate({
-      trigger: { type: 'replace', entryId: raise.id, exerciseId: 'cable-lateral-raise' },
-      workout: shaped.plan,
-      completed,
-      lockedEntryIds: [],
-      currentEntryId: raise.id,
-      duration: 'default',
-      profile: threeDays,
-      location: GYM,
-      loading: { missingPlates: [] },
-      history: log,
-      constraints: shaped.start.constraints,
-      reason: 'review',
-      timestamp: wednesday,
+    const moved = chain(shaped, threeDays);
+    const unmovedDay = chain(plain, plainDays);
+    expect(moved.planned).toBe(4);
+    expect(
+      allEntries(moved.workout.blocks).filter((entry) => entry.gave || entry.carriedFrom),
+    ).toEqual([]);
+    for (const [exerciseId, sets] of [
+      ['cable-lateral-raise', 2],
+      ['cable-triceps-pushdown', 3],
+    ] as const) {
+      expect(workingSetsOf(moved.workout, exerciseId), exerciseId).toBe(sets);
+      expect(workingSetsOf(unmovedDay.workout, exerciseId), exerciseId).toBe(sets);
+    }
+    expect(moved.workout.explanation.fittingSteps.filter(isPhysiqueMoveLine)).toEqual([]);
+  });
+
+  it('a moved set the lifter takes off by hand is off for good, and goes home to no lift', () => {
+    const { start, step, idOf } = shaped;
+    const count = (state: typeof start, id: string) =>
+      allEntries(state.workout.blocks)
+        .find((entry) => entry.exerciseId === id)!
+        .sets.filter((set) => set.kind === 'working').length;
+    const fewer = step(start, {
+      type: 'sets',
+      entryId: idOf('lateral-raise'),
+      workingDelta: -1,
     });
-    if (!result.ok) throw new Error(result.error);
-    const after = allEntries(result.workout.blocks);
-    const pushdown = after.find((entry) => entry.exerciseId === 'cable-triceps-pushdown');
-    expect(after.find((entry) => entry.id === raise.id)?.carriedFrom).toEqual([pushdown?.id]);
-    expect(pushdown?.gave?.to).toBe(raise.id);
-    expect(workingSetsOf(result.workout, 'cable-triceps-pushdown')).toBe(2);
-    expect(workingSetsOf(result.workout, 'cable-lateral-raise')).toBe(working.length - 1);
+    expect(count(fewer, 'lateral-raise')).toBe(count(start, 'lateral-raise') - 1);
+    // The lifter asked for one set less today, so the pushdown stays as it was planned.
+    expect(count(fewer, 'cable-triceps-pushdown')).toBe(count(start, 'cable-triceps-pushdown'));
+    expect(
+      allEntries(fewer.workout.blocks).filter((entry) => entry.gave || entry.carriedFrom),
+    ).toEqual([]);
+    expect(moves(fewer.workout)).toEqual([]);
   });
 
   it('keeps the moved set held back through a change made under a hard start', () => {

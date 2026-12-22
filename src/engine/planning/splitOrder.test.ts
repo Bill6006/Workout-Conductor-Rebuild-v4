@@ -10,16 +10,17 @@ import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import { RECORD_NOW, record } from '../../test/records';
 import { requireExercise } from '../../catalog/exercises/catalog';
 import { MUSCLE_IDS } from '../../catalog/muscles/muscles';
-import { INDIRECT_SET_WEIGHT } from '../volume/weeklyVolume';
+import { legWeekSoFar } from '../volume/legWeek';
+import { INDIRECT_SET_WEIGHT, weeklyTargets } from '../volume/weeklyVolume';
 import { learnedWindows } from '../recovery/recovery';
-import { generateWorkout } from '../workoutGenerator/generate';
+import { generateWorkout, sessionLegs } from '../workoutGenerator/generate';
 import { createFocus } from './focus';
 import { keepingOrder, scheduleOf } from './orderKept';
 import { readWeek, splitOrder, splitOrderLine } from './splitOrder';
 import { orderWords, withoutOrderLines } from '../workoutGenerator/generate';
 import { liftedAsPlanned, plannedWorkouts, tooSoonAhead } from './weeklyPlan';
 import { weekModel } from './weekModel';
-import { allEntries, type GeneratedWorkout } from '../workout/types';
+import { CATCH_UP_TEMPLATE_IDS, allEntries, type GeneratedWorkout } from '../workout/types';
 
 // RECORD_NOW is a Thursday at noon; the Monday three days before it.
 const THURSDAY = RECORD_NOW;
@@ -313,32 +314,111 @@ describe('the split’s order across the days (Maintenance 38)', () => {
   });
 
   it('takes no order that spares one muscle by bringing another back more often', () => {
-    // A strength lifter on Monday, Tuesday, Thursday and Saturday after two weeks as planned, on
-    // Monday: the rotation's push, lower, pull, full body brings the upper back and the biceps back
-    // on Saturday. Pull, lower, push, full body has one "too soon" day for two, but it is the chest's,
+    // A strength lifter on five days but Wednesday and Sunday, on Monday: the rotation's full body,
+    // lower, pull, push, upper brings ten muscles back too soon, the biceps and triceps twice. Pull,
+    // full body, upper, lower, push has four "too soon" days for those twelve, but one is the lats',
     // which the rotation's week spares: a trade, refused.
-    const profile = strength(['mon', 'tue', 'thu', 'sat']);
-    const history = followed(profile, MONDAY);
-    const planned = plannedWorkouts(profile, gym, history, MONDAY);
-    expect(kindsOf(planned)).toEqual(['push-arms', 'lower', 'pull-arms', 'full-body']);
-    expect(perMuscle(tooSoonAhead(planned, history))).toEqual(
-      new Map([
-        ['upper-back', 1],
-        ['biceps', 1],
-      ]),
-    );
+    const profile = strength(['mon', 'tue', 'thu', 'fri', 'sat']);
+    const planned = plannedWorkouts(profile, gym, [], MONDAY);
+    expect(kindsOf(planned)).toEqual(['full-body', 'lower', 'pull-arms', 'push-arms', 'upper']);
+    const rotation = perMuscle(tooSoonAhead(planned, []));
+    expect([...rotation.values()].reduce((sum, days) => sum + days, 0)).toBe(12);
+    expect(rotation.has('lats')).toBe(false);
     const order = {
       days: planned.map((day, at) => ({
         day: localDayKey(day.date),
-        templateId: ['pull-arms', 'lower', 'push-arms', 'full-body'][at] as string,
+        templateId: ['pull-arms', 'full-body', 'upper', 'lower', 'push-arms'][at] as string,
         was: day.workout.templateId,
       })),
       spared: [],
       fewer: [],
     };
-    const built = plannedWorkouts(profile, gym, history, MONDAY, null, 'default', { order });
-    expect(perMuscle(tooSoonAhead(built, history))).toEqual(new Map([['chest', 1]]));
+    const built = plannedWorkouts(profile, gym, [], MONDAY, null, 'default', { order });
+    expect(perMuscle(tooSoonAhead(built, []))).toEqual(
+      new Map([
+        ['lats', 1],
+        ['upper-back', 1],
+        ['biceps', 1],
+        ['triceps', 1],
+      ]),
+    );
+    expect(splitOrder({ profile, location: gym, history: [], now: MONDAY })).toBeNull();
+  });
+
+  it('takes no order that crowds a leg week past its most sets, where the rotation’s does not', () => {
+    // Five days a week but Wednesday and Saturday after two weeks as planned, on Monday: the
+    // rotation's lower, pull, push, lower, pull brings the biceps back too soon, and its first lower
+    // day on Thursday instead spares them. But last week's second lower day was on Friday: three of
+    // them would fall in the seven days to Thursday, 30 sets of the quads for the rotation's 20.
+    const profile = onDays(['mon', 'tue', 'thu', 'fri', 'sun']);
+    const history = trained(profile, addLocalDays(MONDAY, -14), 14);
+    const planned = plannedWorkouts(profile, gym, history, MONDAY);
+    expect(kindsOf(planned)).toEqual(['lower', 'pull-arms', 'push-arms', 'lower', 'pull-arms']);
+    const moved = plannedWorkouts(profile, gym, history, MONDAY, null, 'default', {
+      order: {
+        days: planned.map((day, at) => ({
+          day: localDayKey(day.date),
+          templateId: ['lower', 'pull-arms', 'lower', 'push-arms', 'pull-arms'][at] as string,
+          was: day.workout.templateId,
+        })),
+        spared: [],
+        fewer: [],
+      },
+    });
+    const soon = (days: typeof planned) =>
+      [...perMuscle(tooSoonAhead(days, history)).values()].reduce((sum, one) => sum + one, 0);
+    expect(soon(moved)).toBeLessThan(soon(planned));
+    /** The most quad sets of any seven days that end in the week ahead. */
+    const quads = (days: typeof planned) =>
+      Math.max(
+        ...days.map(
+          (day, at) =>
+            legWeekSoFar(
+              [
+                ...history,
+                ...days.slice(0, at + 1).map((one) => liftedAsPlanned(one.date, one.workout)),
+              ],
+              day.date,
+              sessionLegs(profile),
+            ).quads,
+        ),
+      );
+    expect([quads(planned), quads(moved)]).toEqual([20, 30]);
     expect(splitOrder({ profile, location: gym, history, now: MONDAY })).toBeNull();
+  });
+
+  it('reads no leg sets of a catch-up in that week, as the choice of a session does not', () => {
+    // A strength lifter on Monday, Wednesday, Thursday and Saturday, on Monday: Saturday's session
+    // missed, and leg extensions in Sunday's catch-up. Counted in the leg week, their three sets took
+    // the order past its most, and the rotation stood.
+    const profile = strength(['mon', 'wed', 'thu', 'sat']);
+    const history = trained(profile, addLocalDays(MONDAY, -14), 14, [12]);
+    const order = splitOrder({ profile, location: gym, history, now: MONDAY });
+    expect(templatesOf(order)).toEqual(['pull-arms', 'lower', 'push-arms', 'full-body']);
+    const sunday = addLocalDays(MONDAY, -1);
+    const catchUp: WorkoutRecord = {
+      ...record(
+        0,
+        'leg-extension',
+        [
+          [10, 100, 3],
+          [10, 100, 3],
+          [10, 100, 3],
+        ],
+        [8, 12],
+      ),
+      id: 'catch-up',
+      templateId: CATCH_UP_TEMPLATE_IDS['catch-up'],
+      startedAt: sunday,
+      completedAt: sunday,
+    };
+    const after = splitOrder({
+      profile,
+      location: gym,
+      history: [...history, catchUp],
+      now: MONDAY,
+    });
+    expect(templatesOf(after)).toEqual(templatesOf(order));
   });
 
   it('of two orders as good, takes the one that moves fewer days', () => {
@@ -445,33 +525,47 @@ describe('the split’s order across the days (Maintenance 38)', () => {
   });
 
   it('takes an order that gives a muscle fewer sets where it keeps it over its target', () => {
-    // A strength lifter on five days but Thursday and Saturday, on Monday: pull, lower, push, full
-    // body, full body spares the quads and hamstrings. Built in it, the upper back has 14.5 sets
-    // where the rotation's week gives it 16.5: its target is 13, so the goal loses nothing.
-    const profile = strength(['mon', 'tue', 'wed', 'fri', 'sun']);
+    // A strength lifter on every day but Thursday, on Monday: the rotation's full body, lower, pull,
+    // push, pull, upper with the upper day moved to Wednesday spares the chest and lats. Built in it,
+    // the rear delts have 13 sets where the rotation's week gives them 14.5, and the upper back 26.5
+    // for 28: their targets are 10 and 13, so the goal loses nothing.
+    const profile = strength(['mon', 'tue', 'wed', 'fri', 'sat', 'sun']);
     const planned = plannedWorkouts(profile, gym, [], MONDAY);
     const order = splitOrder({ profile, location: gym, history: [], now: MONDAY });
     expect(templatesOf(order)).toEqual([
-      'pull-arms',
+      'full-body',
       'lower',
+      'upper',
+      'pull-arms',
       'push-arms',
-      'full-body',
-      'full-body',
+      'pull-arms',
     ]);
     const built = plannedWorkouts(profile, gym, [], MONDAY, null, 'default', { order });
-    expect(setsOf(planned, 'upper-back')).toBe(16.5);
-    expect(setsOf(built, 'upper-back')).toBe(14.5);
+    expect(setsOf(planned, 'rear-delts')).toBe(14.5);
+    expect(setsOf(built, 'rear-delts')).toBe(13);
+    expect(setsOf(planned, 'upper-back')).toBe(28);
+    expect(setsOf(built, 'upper-back')).toBe(26.5);
+    const targets = weeklyTargets(profile);
+    expect([targets['rear-delts'], targets['upper-back']]).toEqual([10, 13]);
   });
 
   it('says apart the muscles it spares the whole week and those on fewer days', () => {
-    // A strength lifter on Monday, Tuesday, Thursday and Saturday after two weeks as planned, on
-    // Thursday: the order spares the chest, front delts and triceps, and the biceps, too soon on
-    // Thursday and Tuesday in the rotation's week, on fewer days.
-    const profile = strength(['mon', 'tue', 'thu', 'sat']);
-    const history = followed(profile, THURSDAY);
-    const order = splitOrder({ profile, location: gym, history, now: THURSDAY });
-    expect(order?.spared).toEqual(['chest', 'front-delts', 'triceps']);
-    expect(order?.fewer).toEqual(['biceps']);
+    // A strength lifter on Monday, Tuesday, Wednesday and Saturday after two weeks as planned, on
+    // Monday: the rotation's full body, push, pull, lower brings the chest and front delts back on
+    // Tuesday, and the biceps and triceps on Tuesday and Wednesday. Lower, push, pull, full body
+    // spares the first two the whole week and the other two on one of their days.
+    const profile = strength(['mon', 'tue', 'wed', 'sat']);
+    const history = followed(profile, MONDAY);
+    expect(kindsOf(plannedWorkouts(profile, gym, history, MONDAY))).toEqual([
+      'full-body',
+      'push-arms',
+      'pull-arms',
+      'lower',
+    ]);
+    const order = splitOrder({ profile, location: gym, history, now: MONDAY });
+    expect(templatesOf(order)).toEqual(['lower', 'push-arms', 'pull-arms', 'full-body']);
+    expect(order?.spared).toEqual(['chest', 'front-delts']);
+    expect(order?.fewer).toEqual(['biceps', 'triceps']);
   });
 
   it('builds in full only orders better session by session', () => {

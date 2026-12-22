@@ -90,6 +90,39 @@ describe('coverage that acts or stays quiet', () => {
     expect(coverage(gatherSignals(input(early)))).toEqual([]);
   });
 
+  it('counts last week’s session of this weekday at any minute of the day', () => {
+    // Half of four days a week is two sessions: last week's of this weekday, and one since. Counted
+    // back in hours, the first was in the week until its very minute and out of it after.
+    const sinceLastWeek = [
+      record(3, 'barbell-bench-press', [[5, 185, 2]]),
+      record(7, 'barbell-bench-press', [[5, 185, 2]]),
+    ];
+    for (const minutes of [-10, 0, 10]) {
+      const now = new Date(Date.parse(NOW) + minutes * 60_000).toISOString();
+      const signals = gatherSignals(withRoom(input(sinceLastWeek, { now }), 10));
+      expect(coverage(signals), `${minutes} min`).toHaveLength(1);
+    }
+  });
+
+  it('counts the sessions of the week a workout under way was begun in', () => {
+    // The day after, the first of them is out of its week, or of the two the coach waits for.
+    const tomorrow = new Date(Date.parse(NOW) + 24 * 3_600_000).toISOString();
+    const bench = (days: number) => record(days, 'barbell-bench-press', [[5, 185, 2]]);
+    const twice = { ...profile, schedule: { ...profile.schedule, weeklyFrequency: 2 } };
+    for (const [name, history, lifter] of [
+      ['two of the week’s four', [bench(7), bench(3)], profile],
+      ['two in two weeks', [bench(14), bench(3)], twice],
+    ] as const) {
+      const card = (now: string, day?: string) =>
+        coverage(
+          gatherSignals(withRoom(input([...history], { now, day, profile: lifter }), 10)),
+        ).map(({ headline, why, action }) => ({ headline, why, action }));
+      expect(card(NOW), name).toHaveLength(1);
+      expect(card(tomorrow), name).toEqual([]);
+      expect(card(tomorrow, NOW), name).toEqual(card(NOW));
+    }
+  });
+
   it('adds two sets of an accessory when today has room, with the grammar right', () => {
     const [signal] = coverage(gatherSignals(withRoom(input(halfWeek), 10)));
     expect(signal).toBeDefined();

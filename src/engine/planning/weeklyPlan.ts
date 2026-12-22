@@ -93,6 +93,13 @@ export interface PlannedWorkout {
 
 /** What the plans of the week ahead read besides the history, as today's plan does. */
 export interface PlannedOptions {
+  /**
+   * What today owes each muscle for its week, kept with today's plan (Maintenance 34): today is
+   * planned with those sets on it, as it stands, so the days after it are read from the workout it is.
+   * Without them, Plan showed a session on Monday that never came. A later day's need is read when it
+   * comes.
+   */
+  carry?: Partial<Record<MuscleId, number>> | null;
   /** The split's order for these days (Maintenance 38): each day planned with its template. */
   order?: SplitOrder | null;
   /** The coach focus, held until a planned session trains its muscle, as a saved session clears it. */
@@ -143,6 +150,7 @@ export function plannedWorkouts(
           : expectedLength(history, weekday, now, profile.schedule.typicalDurationMinutes),
       resets,
       constraints: {
+        ...(offset === 0 && options.carry ? { carry: { ...options.carry } } : {}),
         ...(options.order ? { splitOrder: options.order } : {}),
         ...(options.swaps && options.swaps.length > 0 ? { swaps: options.swaps } : {}),
         ...(focus ? { focusMuscle: focus.muscle } : {}),

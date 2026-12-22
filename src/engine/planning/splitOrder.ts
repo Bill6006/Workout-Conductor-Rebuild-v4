@@ -12,14 +12,23 @@ import {
   windowsOfEach,
   type RecoveryWindow,
 } from '../recovery/recovery';
-import { goalWeights, INDIRECT_SET_WEIGHT, weeklyTargets } from '../volume/weeklyVolume';
-import { generateWorkout, orderWords, splitFor } from '../workoutGenerator/generate';
 import {
-  allEntries,
-  CATCH_UP_TEMPLATE_IDS,
-  type DurationChoice,
-  type SplitOrder,
-} from '../workout/types';
+  legDay,
+  legDaysTo,
+  setsPastLegWeek,
+  type LegDay,
+  type SessionLegs,
+} from '../volume/legWeek';
+import { goalWeights, INDIRECT_SET_WEIGHT, weeklyTargets } from '../volume/weeklyVolume';
+import {
+  generateWorkout,
+  legWeekMost,
+  offRotation,
+  orderWords,
+  sessionLegs,
+  splitFor,
+} from '../workoutGenerator/generate';
+import { allEntries, type DurationChoice, type SplitOrder } from '../workout/types';
 import { expectedLength } from './expectedLengths';
 import { copyOrder, keepingOrder, scheduleOf } from './orderKept';
 import type { CoachFocus } from './focus';
@@ -41,7 +50,8 @@ import { liftedAsPlanned, plannedWorkouts, type PlannedWorkout } from './weeklyP
  *   33): on each day, a muscle the plan would work hard well inside its window, where its
  *   performance is still down (recovery, performance). The first day after the week, with the
  *   session the rotation gives it, only guards: no order crowds it to spare the week.
- * - **Meaningfully better:** no muscle comes back too soon more often, and at least one less often.
+ * - **Meaningfully better:** no muscle comes back too soon more often, and at least one less often;
+ *   and the legs go no further past a week's most sets than in the rotation's order (`legWeek.ts`).
  *   Of several, the one that spares the goal's muscles most (goals), then the one that moves fewest
  *   days.
  * - **Confirmed** on the week built in that order: it must read better too, give every muscle at
@@ -51,8 +61,9 @@ import { liftedAsPlanned, plannedWorkouts, type PlannedWorkout } from './weeklyP
  * - **Held for its week:** once a session of it is trained, the order holds through its days, so each
  *   session it moves is trained on the day it gives it (`heldOrder`).
  * - **The rotation keeps its own days:** a week trained through in an order is read by the rotation
- *   with each session on the day it gave it (`inRotationPlace`, generate.ts), so an order never
- *   changes which sessions the weeks after hold.
+ *   with each session on the day it gave it (`inRotationPlace`, generate.ts), so an order does not
+ *   change which sessions the weeks after hold; but where a session is held back for the legs'
+ *   sets, those are read on the days they were trained, and the order can.
  * - **A coach focus holds today's session:** the lifter took it for today.
  */
 
@@ -239,8 +250,16 @@ function keeps(
   });
 }
 
-/** A catch-up's or a second workout's template takes no place in the split's rotation (round M). */
-const OFF_ROTATION: ReadonlySet<string> = new Set(Object.values(CATCH_UP_TEMPLATE_IDS));
+/** A planned day as the leg week counts it. */
+const legsOf = (day: PlannedWorkout, sessionOf: SessionLegs): LegDay =>
+  legDay(
+    day.date,
+    allEntries(day.workout.blocks).map((entry) => ({
+      exerciseId: entry.exerciseId,
+      sets: entry.sets.filter((set) => set.kind === 'working').length,
+    })),
+    sessionOf(day.workout.templateId),
+  );
 
 /**
  * The order the lifter is training in this week (the review of Maintenance 38): once a session of it
@@ -260,9 +279,8 @@ function heldOrder(
 ): SplitOrder | null {
   const latest = history
     .filter(
-      (record) =>
-        record.startedAt <= now &&
-        !(typeof record.templateId === 'string' && OFF_ROTATION.has(record.templateId)),
+      // A catch-up or a second workout takes no place in the split's rotation (round M).
+      (record) => record.startedAt <= now && !offRotation(record),
     )
     .reduce<WorkoutRecord | null>(
       (last, record) => (!last || record.startedAt >= last.startedAt ? record : last),
@@ -367,10 +385,28 @@ export function splitOrder(input: SplitOrderInput): SplitOrder | null {
     [...read.week.entries()].reduce((sum, [muscle, count]) => sum + count * weights[muscle], 0);
   // A coach focus holds today's session; the days after it may still move.
   const kept = options.focus && planned[0]?.offset === 0 ? 1 : 0;
+  // The legs' sets past a week's most, with the days before: a lower day moved to Monday stood in
+  // the same seven days as last week's lower day and full body.
+  const sessionOf = sessionLegs(profile);
+  const mostLegs = legWeekMost(profile);
+  const legs = planned.map((day) => legsOf(day, sessionOf));
+  // A catch-up's or a second workout's apart, as the choice of a session leaves them (`templateFor`).
+  const legsBefore = legDaysTo(
+    history.filter((record) => !offRotation(record)),
+    now,
+    sessionOf,
+  );
+  const pastLegs = setsPastLegWeek(legsBefore, legs, mostLegs);
   const candidates: { order: string[]; weight: number; moved: number }[] = [];
   for (const order of arrangements(templates, kept)) {
-    const days = estimate(sessionsIn(order, templates), planned, own, base, next);
+    const sessions = sessionsIn(order, templates);
+    const days = estimate(sessions, planned, own, base, next);
     if (!better(days, current)) continue;
+    const moved = sessions.map((session, at) => ({
+      day: (legs[at] as LegDay).day,
+      sets: (legs[session] as LegDay).sets,
+    }));
+    if (setsPastLegWeek(legsBefore, moved, mostLegs) > pastLegs) continue;
     candidates.push({
       order,
       weight: weighted(days),

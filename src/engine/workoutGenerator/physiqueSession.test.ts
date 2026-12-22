@@ -24,9 +24,10 @@ import { generateWorkout } from './generate';
  * session"): a muscle's share counts in a session's score only where the session's sets would take
  * it no further past the physique's week than the physique adds to that week, and only once
  * something has been trained in the last seven days. Weeks planned as the store plans them (the
- * split's order, the week's need) and trained as planned; the last six weeks of nine read. Every
- * time is a clock time on this device, nine every morning: a steady week to hold the rules to. What
- * the physiques give a lifter whose times vary is in physiqueRealTimes.test.ts. Synthetic data only.
+ * split's order, the week's need) and trained as planned, each workout as long as planned; the last
+ * six weeks of nine read. Every time is a clock time on this device, nine every morning: a steady week
+ * to hold the rules to. What the physiques give a lifter whose times vary is in
+ * physiqueRealTimes.test.ts. Synthetic data only.
  */
 
 const DEFAULT_DAYS: Weekday[] = ['mon', 'tue', 'thu', 'fri'];
@@ -62,9 +63,9 @@ describe('the V-taper on the default four days, at nine every morning', () => {
     expect(averageSets(plain, 'lats')).toBeCloseTo(10.67, 2);
     expect(averageSets(shaped, 'lats')).toBe(14);
     expect(averageSets(plain, 'side-delts')).toBeCloseTo(6.33, 2);
-    expect(averageSets(shaped, 'side-delts')).toBe(10.5);
+    expect(averageSets(shaped, 'side-delts')).toBeCloseTo(9.83, 2);
     expect(averageSets(plain, 'upper-chest')).toBe(7);
-    expect(averageSets(shaped, 'upper-chest')).toBe(8.5);
+    expect(averageSets(shaped, 'upper-chest')).toBeCloseTo(8.83, 2);
     // The arms keep what they had, and more.
     expect(averageSets(shaped, 'biceps')).toBeGreaterThanOrEqual(averageSets(plain, 'biceps'));
     expect(averageSets(shaped, 'triceps')).toBeGreaterThanOrEqual(averageSets(plain, 'triceps'));
@@ -100,8 +101,8 @@ describe('the V-taper on the default four days, at nine every morning', () => {
       expect(week).toEqual(['lower', 'pull-arms', 'push-arms', 'upper']);
     }
     expect(averageSets(after, 'lats')).toBe(14);
-    expect(averageSets(after, 'side-delts')).toBe(10.5);
-    expect(averageSets(after, 'upper-chest')).toBe(8.5);
+    expect(averageSets(after, 'side-delts')).toBeCloseTo(10.17, 2);
+    expect(averageSets(after, 'upper-chest')).toBeCloseTo(8.83, 2);
   });
 });
 
@@ -162,13 +163,23 @@ describe('a session the physique does not bring forward', () => {
     expect(templatesOf(shaped)).toEqual(templatesOf(plain));
     expect(legsTooSoon(plain)).toEqual([]);
     expect(legsTooSoon(shaped), sessionsOf(shaped)).toEqual([]);
-    for (const sets of weeklySets(shaped, 'quads')) expect(sets).toBeLessThanOrEqual(20);
-    expect(averageSets(shaped, 'quads')).toBeGreaterThan(averageSets(plain, 'quads'));
+    // The quads and the glutes already have the sixteen sets a week the physique asks; the
+    // hamstrings and the calves get what is left to give.
+    for (const muscle of LEGS) {
+      for (const sets of weeklySets(shaped, muscle)) expect(sets, muscle).toBeLessThanOrEqual(20);
+      expect(averageSets(shaped, muscle), muscle).toBeGreaterThanOrEqual(
+        averageSets(plain, muscle),
+      );
+    }
+    expect(averageSets(shaped, 'quads')).toBeGreaterThanOrEqual(16);
+    for (const muscle of ['hamstrings', 'calves'] as const) {
+      expect(averageSets(shaped, muscle), muscle).toBeGreaterThan(averageSets(plain, muscle));
+    }
     // The Strength goal's own muscles keep their sets.
     for (const muscle of ['upper-back', 'chest', 'lats'] as const) {
       expect(averageSets(shaped, muscle), muscle).toBe(averageSets(plain, muscle));
     }
-  });
+  }, 60_000);
 
   it('six days: the legs already have 20 sets a week on Balanced, and get no session more', () => {
     const six = onDays(lifter(), ['mon', 'tue', 'wed', 'thu', 'fri', 'sat']);
@@ -177,8 +188,13 @@ describe('a session the physique does not bring forward', () => {
     const shaped = plannedWeeks(withPhysiqueGoal(six, 'lower-body'), 6, start.history, 3).days;
     expect(templatesOf(shaped)).toEqual(templatesOf(plain));
     expect(weeklySets(shaped, 'quads')).toEqual([20, 20, 20, 20, 20, 20]);
-    expect(legsTooSoon(shaped), sessionsOf(shaped)).toEqual([]);
-  });
+    // One lower day of the twelve comes back too soon, in the first week, as it does on Balanced.
+    expect(
+      legsTooSoon(shaped).map((day) => [day.week, day.day]),
+      sessionsOf(shaped),
+    ).toEqual([[3, 4]]);
+    expect(legsTooSoon(plain).map((day) => [day.week, day.day])).toEqual([[3, 4]]);
+  }, 60_000);
 
   it('a week with nothing trained: the first session is the goals’ own', () => {
     const first = (profile: UserProfile) =>

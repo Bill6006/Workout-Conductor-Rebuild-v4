@@ -37,7 +37,8 @@ async function backUp(page: Page): Promise<void> {
 
 const STALLED_BENCH = Buffer.from(
   JSON.stringify({
-    history: [28, 21, 14, 7].map((daysAgo) => ({
+    // The last eight days ago: seven, and it is still in the week, so today is no push day.
+    history: [29, 22, 15, 8].map((daysAgo) => ({
       date: new Date(Date.now() - daysAgo * 86_400_000).toISOString(),
       unit: 'lb',
       exercises: [

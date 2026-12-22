@@ -1,5 +1,6 @@
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import { oncePerCheckIn } from '../readiness/checkIn';
+import { inLastDays } from '../volume/lastDays';
 import { holdById } from '../workout/setText';
 import { againstEarlier, askedRead, type AskedRead } from './againstAsked';
 import { ratingPainWords } from './painReport';
@@ -41,10 +42,7 @@ export interface FatigueSignal {
   performanceAgainstAsked: boolean;
 }
 
-const DAY_MS = 86_400_000;
-
 export function interpretFatigue(history: readonly WorkoutRecord[], nowIso: string): FatigueSignal {
-  const now = Date.parse(nowIso);
   const qualifying = history
     .filter((record) =>
       record.entries.some((entry) =>
@@ -55,9 +53,7 @@ export function interpretFatigue(history: readonly WorkoutRecord[], nowIso: stri
   const evidence: string[] = [];
   let score = 0;
 
-  const sessionsLast7Days = qualifying.filter(
-    (record) => now - Date.parse(record.completedAt ?? record.startedAt) <= 7 * DAY_MS,
-  ).length;
+  const sessionsLast7Days = inLastDays(qualifying, nowIso, 7).length;
 
   const drifts: number[] = [];
   for (const record of qualifying.slice(0, 2)) {

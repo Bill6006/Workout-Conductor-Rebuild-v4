@@ -618,15 +618,15 @@ describe('the week’s ranking', () => {
 
   it('ranks it as the goals alone do while it is inside the days the rank reads as recovering', () => {
     // The review: the lower session came back 48 hours on, the legs inside their windows.
-    for (const daysAgo of [0.5, 1, 2, 2.4]) {
+    for (const daysAgo of [0.5, 1, 2]) {
       const since = raised(6, daysAgo);
       expect(read(taper, since, 'side-delts').weight, `${daysAgo} days`).toBe(
         read(base(), since, 'side-delts').weight,
       );
     }
-    // From two and a half days it asks again.
-    expect(read(taper, raised(6, 2.5), 'side-delts').weight).toBeGreaterThan(
-      read(base(), raised(6, 2.5), 'side-delts').weight,
+    // From the third day on the calendar it asks again.
+    expect(read(taper, raised(6, 3), 'side-delts').weight).toBeGreaterThan(
+      read(base(), raised(6, 3), 'side-delts').weight,
     );
   });
 

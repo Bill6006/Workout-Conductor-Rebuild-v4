@@ -154,6 +154,12 @@ That is what lets a backup written by a newer app version pass through an older 
     changed the Physique Goal, so Undo reads the week's need on the profile as it stands. Absent
     after any other change; a value this copy cannot read is dropped alone, never the plan kept for
     Undo. An older copy keeps it and puts the need back with the plan, as after any save.
+- The planning-limits round (2026-12-22) added two optional fields to the record a lift keeps under
+  the day's ease (`eased`, and `stopped.record` with it), each dropped alone when unreadable, and
+  extended no stored enum: `carried` and `carriedFor`, how many of the record's sets the week's need
+  gave and for which muscles, as on the lift itself and read through the same schema. A record
+  without them gives its sets back as the lift's own. An older copy keeps the two as they are and
+  gives the sets back unmarked, as it always did.
 
 ## Save safety
 

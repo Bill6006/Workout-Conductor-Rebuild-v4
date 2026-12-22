@@ -64,6 +64,11 @@ and the schedule card read.
   The first day after the week is read too, with the session the rotation gives it, but only as a
   guard: no order may make it worse. The rotation keeps its own place (below), so that session is
   the same in every order, and an order that moves the week round can crowd it.
+- **The legs go no further past a week's most sets than in the rotation's order** (since 2026-12-22,
+  `docs/research/week-reading-and-leg-weeks.md`): on each day of the order the quads, hamstrings and
+  glutes are counted over that day and the six before it, and an order that takes them further past
+  20 sets than the rotation's own is refused. An order that spares the legs by moving a lower day
+  can crowd two weeks' lower days into one seven days, which no "too soon" day shows.
 - **Meaningfully better** (PJ): no muscle comes back too soon more often, and at least one less often.
   Removing one such day is the same threshold the app uses to warn the lifter, so it counts. A
   trade, sparing one muscle by crowding another, never counts.
@@ -84,7 +89,9 @@ and the schedule card read.
 - **The rotation keeps its own days:** a week trained through in an order is read by the rotation as
   if each session had fallen on the day the rotation gave it, so the order changes the day a session
   falls on, never which sessions the weeks after hold. Recovery, the loads and the lifts still read
-  what was done, when it was done. Every reading of the week ahead plans the days of an order as
+  what was done, when it was done, and so do a week's most leg sets: on four to six Strength days,
+  where they hold a session back, an order can change a later session (the numbers are in
+  `docs/research/week-reading-and-leg-weeks.md`). Every reading of the week ahead plans the days of an order as
   trained in it, the week's need, the catch-up offer and the lift to push's weekly cap among them, as
   Plan does (the re-check: the week model planned another Saturday after an order's last day).
 - **What holds:** a coach focus holds today's session, which the lifter took for today. A deload that
@@ -148,7 +155,9 @@ sessions, for the defaults and a strength goal, from a Monday and from a Thursda
   fewer in 121, one fewer in 31, two fewer in 5 and three fewer in 1, the forearms of a strength
   lifter on five days (15 to 12), which have few direct sessions. One fewer is what a session falling
   past the sixteenth week gives. What remains is each plan adapting to the days before it, which
-  changes the lifts and sets a little.
+  changes the lifts and sets a little. (Measured before a week's leg sets had a most. With it, a
+  muscle can have more sessions fewer on four to six Strength days, the week up to a set and a half
+  shorter of its targets than in the rotation's order: `docs/research/week-reading-and-leg-weeks.md`.)
 
 ## Uncertainty
 

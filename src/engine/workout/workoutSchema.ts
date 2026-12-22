@@ -72,6 +72,11 @@ const EntryProgressionSchema = z.looseObject({
   otherRange: z.boolean().optional().catch(undefined),
 });
 
+// The sets the week's need gave a lift, and the muscles they are for (Maintenance 34): optional, and
+// dropped rather than refused, the sets then the lift's own.
+const CarriedSchema = z.number().int().min(1).optional().catch(undefined);
+const CarriedForSchema = z.array(z.enum(MUSCLE_IDS)).optional().catch(undefined);
+
 // The lift as the plan had it under an ease (a hard start's, Maintenance 26, the sixth pass of
 // item 42; the lighter option's, Maintenance 33): dropped when unreadable.
 const EasedRecordSchema = z.looseObject({
@@ -99,6 +104,9 @@ const EasedRecordSchema = z.looseObject({
     })
     .optional()
     .catch(undefined),
+  // The week's sets among them, as on the lift.
+  carried: CarriedSchema,
+  carriedFor: CarriedForSchema,
   // Under way: kept for good (the eighth pass).
   kept: z.boolean().optional().catch(undefined),
   // The lighter option's (Maintenance 33, the fifth review): a record before has none.
@@ -131,10 +139,9 @@ export const WorkoutEntrySchema = z.looseObject({
   // Straight at the back-offs' load after a session on the structure (the fourth review of round
   // N); optional, and dropped rather than refused.
   atBackOffs: z.literal(true).optional().catch(undefined),
-  // The sets the week's need gave the lift (Maintenance 34): optional, and dropped rather than
-  // refused, the sets then the lift's own.
-  carried: z.number().int().min(1).optional().catch(undefined),
-  carriedFor: z.array(z.enum(MUSCLE_IDS)).optional().catch(undefined),
+  // The sets the week's need gave the lift (Maintenance 34).
+  carried: CarriedSchema,
+  carriedFor: CarriedForSchema,
   // A set moved for the Physique Goal: on the lift that took it, the lifts that gave; on the lift
   // that gave, where it went. Optional, each dropped alone rather than refused: the next change
   // then settles the two lifts (`settleGiven`), the set staying where it is or going back.

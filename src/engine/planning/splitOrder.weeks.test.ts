@@ -10,8 +10,12 @@ import {
 } from '../../core/validation/profile';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import { RECORD_NOW } from '../../test/records';
+import { setsFor } from '../../test/physiqueWeeks';
 import { recoveryWindows, tooSoonToday } from '../recovery/recovery';
-import { generateWorkout } from '../workoutGenerator/generate';
+import { RULES } from '../rules/ruleTable';
+import { legWeekSoFar } from '../volume/legWeek';
+import { weeklyTargets } from '../volume/weeklyVolume';
+import { generateWorkout, sessionLegs } from '../workoutGenerator/generate';
 import { splitOrder } from './splitOrder';
 import { liftedAsPlanned } from './weeklyPlan';
 
@@ -22,7 +26,10 @@ import { liftedAsPlanned } from './weeklyPlan';
  * as trained, an order changed which sessions the weeks after held. Held for its week, and the
  * rotation in its own days, the order keeps each muscle's sessions to within one over eight weeks
  * (a session falling past the last day), with fewer days a muscle is worked hard too soon.
- * Synthetic data only.
+ *
+ * On four to six Strength days the most leg sets a week holds a session back now and then
+ * (`legWeek.ts`), read on the days the legs were trained: there an order can change which session
+ * comes later (docs/research/week-reading-and-leg-weeks.md). Synthetic data only.
  */
 
 const [, gym] = createDefaultLocations({ gymAccess: true }, RECORD_NOW);
@@ -34,6 +41,10 @@ interface Weeks {
   sessions: Map<MuscleId, number>;
   tooSoon: number;
   templates: string[];
+  /** The most sets of a leg muscle in any seven days, as trained. */
+  legs: number;
+  /** The sets a week the muscles are short of their targets, all together, the first two weeks apart. */
+  short: number;
 }
 
 function train(profile: UserProfile, ordered: boolean): Weeks {
@@ -41,6 +52,8 @@ function train(profile: UserProfile, ordered: boolean): Weeks {
   const sessions = new Map<MuscleId, number>();
   let tooSoon = 0;
   const templates: string[] = [];
+  let legs = 0;
+  const sets = new Map<MuscleId, number>();
   for (let offset = 0; offset < WEEKS * 7; offset += 1) {
     const now = addLocalDays(MONDAY, offset);
     if (!profile.schedule.availableDays.includes(localWeekday(now))) continue;
@@ -62,6 +75,11 @@ function train(profile: UserProfile, ordered: boolean): Weeks {
         .flatMap((entry) => requireExercise(entry.exerciseId).primaryMuscles),
     );
     for (const muscle of direct) sessions.set(muscle, (sessions.get(muscle) ?? 0) + 1);
+    if (offset >= 14) {
+      for (const muscle of MUSCLE_IDS) {
+        sets.set(muscle, (sets.get(muscle) ?? 0) + setsFor(workout, muscle));
+      }
+    }
     const own = order?.days.find((day) => day.day === localDayKey(now));
     history = [
       ...history,
@@ -70,8 +88,14 @@ function train(profile: UserProfile, ordered: boolean): Weeks {
         ...(order && own?.templateId === workout.templateId ? { splitOrder: order } : {}),
       },
     ];
+    legs = Math.max(legs, ...Object.values(legWeekSoFar(history, now, sessionLegs(profile))));
   }
-  return { sessions, tooSoon, templates };
+  const targets = weeklyTargets(profile);
+  const short = MUSCLE_IDS.reduce(
+    (sum, muscle) => sum + Math.max(0, targets[muscle] - (sets.get(muscle) ?? 0) / (WEEKS - 2)),
+    0,
+  );
+  return { sessions, tooSoon, templates, legs, short };
 }
 
 const onDays = (days: Weekday[], profile: UserProfile = base): UserProfile => ({
@@ -89,8 +113,8 @@ describe('eight weeks trained in the split’s order (Maintenance 38)', () => {
     ['Monday, Tuesday and Thursday', onDays(['mon', 'tue', 'thu'])],
     ['a strength lifter on Monday and Wednesday', onDays(['mon', 'wed'], strength)],
     [
-      'a strength lifter on Monday, Tuesday, Thursday and Saturday',
-      onDays(['mon', 'tue', 'thu', 'sat'], strength),
+      'a strength lifter on Monday, Tuesday, Wednesday and Friday',
+      onDays(['mon', 'tue', 'wed', 'fri'], strength),
     ],
   ] as const) {
     it(`keeps each muscle’s sessions, with fewer days too soon: ${label}`, () => {
@@ -113,4 +137,22 @@ describe('eight weeks trained in the split’s order (Maintenance 38)', () => {
       }
     }, 120_000);
   }
+
+  it('keeps the weeks whole where the most leg sets a week hold a session back', () => {
+    // A strength lifter on Monday, Tuesday, Thursday and Friday: read on the days the legs were
+    // trained, a session of the rotation's comes later after some ordered weeks, and a muscle has up
+    // to two sessions fewer in eight weeks. No seven days go past the most sets, fewer muscles come
+    // back too soon, and the weeks are short of no more sets.
+    const profile = onDays(['mon', 'tue', 'thu', 'fri'], strength);
+    const inOrder = train(profile, true);
+    const rotation = train(profile, false);
+    expect(inOrder.legs).toBeLessThanOrEqual(RULES.legWeekSets.value);
+    expect(rotation.legs).toBeLessThanOrEqual(RULES.legWeekSets.value);
+    expect(inOrder.tooSoon).toBeLessThan(rotation.tooSoon);
+    expect(inOrder.short).toBeLessThanOrEqual(rotation.short);
+    const fewer = MUSCLE_IDS.map(
+      (muscle) => (rotation.sessions.get(muscle) ?? 0) - (inOrder.sessions.get(muscle) ?? 0),
+    );
+    expect(Math.max(...fewer)).toBe(2);
+  }, 120_000);
 });

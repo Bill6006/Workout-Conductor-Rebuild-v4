@@ -72,7 +72,7 @@ describe('weekly volume and exposure', () => {
     expect(exposure.daysSinceMuscle.chest).toBeCloseTo(2, 5);
     expect(exposure.daysSinceMuscle.lats).toBeCloseTo(9, 5);
     expect(exposure.daysSinceMuscle.quads).toBeCloseTo(20, 5);
-    expect(exposure.daysSinceExercise['lat-pulldown']).toBeCloseTo(9, 5);
+    expect(exposure.daysAgoExercise['lat-pulldown']).toBe(9);
     expect(exposure.recentTemplates).toEqual(['push-arms', 'pull-arms']);
     expect(exposure.sessionsLast14Days).toBe(2);
   });
@@ -119,8 +119,39 @@ describe('weekly volume and exposure', () => {
     const by = (muscle: string) => priorities.find((priority) => priority.muscle === muscle)!;
     expect(by('chest').weight).toBeLessThan(by('lats').weight);
     expect(by('biceps').weight).toBeGreaterThan(by('lats').weight);
-    expect(by('chest').reason).toContain('trained in the last day');
+    expect(by('chest').reason).toContain('trained yesterday');
     expect(by('chest').weeklySetsDone).toBe(4);
     expect(priorities[0]!.weight).toBeGreaterThanOrEqual(priorities[1]!.weight);
+  });
+
+  it('says the day a muscle was trained by the calendar, at any hour', () => {
+    const profile = createDefaultProfile(NOW);
+    const at = (daysAgo: number, hour: number) => {
+      const date = new Date(NOW);
+      date.setDate(date.getDate() - daysAgo);
+      date.setHours(hour, 30, 0, 0);
+      return date.toISOString();
+    };
+    const reason = (daysAgo: number, hour: number, now: string) => {
+      const when = at(daysAgo, hour);
+      const history = [
+        { ...record('a', 0, 'barbell-bench-press', 4), startedAt: when, completedAt: when },
+      ];
+      return computeMusclePriorities(
+        profile,
+        computeWeeklyVolume(history, now),
+        computeExposure(history, now),
+      ).find((one) => one.muscle === 'chest')!.reason;
+    };
+    // Two in the morning and eleven at night: from three hours to almost two days on.
+    for (const trained of [2, 21]) {
+      expect(reason(0, trained, at(0, 23)), `at ${trained}, today`).toContain('trained today');
+      for (const now of [0, 12, 23]) {
+        const where = `at ${trained}, now ${now}`;
+        expect(reason(1, trained, at(0, now)), where).toContain('trained yesterday');
+        expect(reason(2, trained, at(0, now)), where).not.toContain('trained');
+        expect(reason(4, trained, at(0, now)), where).toContain('4 days since trained');
+      }
+    }
   });
 });

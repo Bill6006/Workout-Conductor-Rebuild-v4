@@ -92,6 +92,23 @@ describe('which day offers what', () => {
     expect(catchUpKind(profileOf(), [monday, warmUps], at(9, 18))).toBe('catch-up');
     expect(catchUpKind(profileOf(), [monday, begun], at(9, 18))).toBe('second');
   });
+
+  it('offers a catch-up to a lifter trained in the last fourteen days, at any hour of the last', () => {
+    // Wednesday the 23rd, not ticked. Read in hours, the offer of the fourteenth day went at the
+    // very time that workout had begun.
+    const last = (day: number) => [session(at(day, 18), [['back-squat', 3]])];
+    for (const [hour, minute] of [
+      [0, 5],
+      [9, 0],
+      [17, 50],
+      [18, 10],
+      [23, 50],
+    ] as const) {
+      const now = at(23, hour, minute);
+      expect(catchUpKind(profileOf(), last(9), now), now).toBe('catch-up');
+      expect(catchUpKind(profileOf(), last(8), now), now).toBeNull();
+    }
+  });
 });
 
 describe('a muscle trained today', () => {

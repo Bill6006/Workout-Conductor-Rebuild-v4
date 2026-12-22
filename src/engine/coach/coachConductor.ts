@@ -74,6 +74,7 @@ import type { StrategyInsight } from '../strategy/strategy';
 import { coachingPolicy, type CoachingPolicy } from './experience';
 import { adviseStyle, allowsFailure, resolveStyle, undulatingCase } from '../planning/styleAdvice';
 import { leadEvidence, styleInfo } from '../planning/styles';
+import { inLastDays } from '../volume/lastDays';
 import {
   computeExposure,
   computeMusclePriorities,
@@ -368,6 +369,11 @@ export interface CoachInput {
   profile: UserProfile;
   history: readonly WorkoutRecord[];
   now: string;
+  /**
+   * An instant of the day the workout is of (`workoutDay`), which the week is read by: one under way
+   * past midnight reads the week it was begun in. Absent, now's.
+   */
+  day?: string;
   fatigue: FatigueSignal;
   strategy: readonly StrategyInsight[];
   lastExportAt: string | null;
@@ -1896,15 +1902,13 @@ const ROOM_MINUTES = 4;
  */
 function coverageSignals(input: CoachInput): CoachSignal[] {
   if (input.status === 'completed') return [];
-  const exposure = computeExposure(input.history, input.now);
+  const day = input.day ?? input.now;
+  const exposure = computeExposure(input.history, input.now, day);
   if (exposure.sessionsLast14Days < 2) return [];
   const planned = input.profile.schedule.weeklyFrequency;
-  const doneThisWeek = input.history.filter(
-    (record) =>
-      Date.parse(input.now) - Date.parse(record.completedAt ?? record.startedAt) <= 7 * DAY_MS,
-  ).length;
+  const doneThisWeek = inLastDays(input.history, day, 7).length;
   if (doneThisWeek < Math.ceil(planned / 2)) return [];
-  const volume = computeWeeklyVolume(input.history, input.now);
+  const volume = computeWeeklyVolume(input.history, day);
   const priorities = computeMusclePriorities(input.profile, volume, exposure);
   const entries = allEntries(input.workout.blocks);
   const covered = new Set(
@@ -2000,8 +2004,9 @@ function tipSignals(input: CoachInput): CoachSignal[] {
     // refuse (the first review of Maintenance 33).
     !keepsShortOfFailure(input.constraints)
   ) {
-    const volume = computeWeeklyVolume(input.history, input.now);
-    const exposure = computeExposure(input.history, input.now);
+    const day = input.day ?? input.now;
+    const volume = computeWeeklyVolume(input.history, day);
+    const exposure = computeExposure(input.history, input.now, day);
     const priorities = computeMusclePriorities(input.profile, volume, exposure);
     const deficit = new Map(priorities.map((priority) => [priority.muscle, priority]));
     const alreadyPlanned = allEntries(input.workout.blocks).some((entry) => entry.dropSet);

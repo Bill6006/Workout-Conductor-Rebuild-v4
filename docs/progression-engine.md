@@ -88,7 +88,7 @@ the day's reserve as its own (`carriesDayRir`).
 
 ## Fatigue (`src/engine/recovery/fatigue.ts`)
 
-Sessions in the last 7 days, consecutive training days, how far logged reps in reserve drifted
+Sessions in the last seven days (each weekday once), consecutive training days, how far logged reps in reserve drifted
 below the targets over the last two sessions, "too hard" and pain ratings in the last three, and
 today's check-in combine into `fresh`, `normal`, `elevated`, or `high` with evidence lines. High
 fatigue holds loads in the progression engine and puts recovery first on the coach.

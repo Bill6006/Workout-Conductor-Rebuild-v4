@@ -526,10 +526,12 @@ than trusting this list.
   record that fails to parse.
 - **Time zones:** a UTC runner can't see a local-day rule; `test-zones.mjs` exists for that. A
   snapshot of local times breaks on the UTC runner.
-- **Measuring the planner:** the app reads the last seven days, and the days since a muscle trained,
-  to the hour. A test lifter who trains at one same minute every day sits on those edges, and the
-  weeks planned for it are not a real lifter's: vary the times (`aroundFive` in `src/test/physiqueWeeks.ts`)
-  before believing a number, and keep the weeks off a clock change.
+- **Measuring the planner:** recovery is read in hours (the last seven days were too, until the
+  planning-limits round). A test lifter who trains at one same minute every day sits on its edges, and
+  the weeks planned for it are not a real lifter's: vary the times (`aroundFive` in
+  `src/test/physiqueWeeks.ts`) before believing a number, let each workout last as long as it was
+  planned to (`endOf`: a workout that ends as it begins has recovered an hour too soon), and keep the
+  weeks off a clock change.
 - **Undone twins:** to test a rule through the day's changes, run the same chain on the plan and on
   its twin with the rule's effect undone by hand. It found what example tests and reading had not.
 - **`generate.ts`** is not prettier-clean on main: never run `prettier --write` on it. It reflows

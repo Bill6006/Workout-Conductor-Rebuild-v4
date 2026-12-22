@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { judgeableStart, logSet, logger, skipRest } from './hardStart';
 import { ensureProfile, skipWarmupIfShown } from './helpers';
 
 /**
@@ -7,34 +8,10 @@ import { ensureProfile, skipWarmupIfShown } from './helpers';
  * to come, and comes back off after an undo (item 42). Synthetic data only.
  */
 
-const SESSION_KEY = 'wc.v1.session';
-
 async function startWorkout(page: Page): Promise<void> {
   await ensureProfile(page);
   await page.getByTestId('start-workout').click();
   await expect(page.getByTestId('workout-stats')).toBeVisible();
-}
-
-const logger = (page: Page) => page.locator('[data-testid="set-logger"][data-mode="log"]');
-
-async function typeInto(
-  dial: Locator,
-  field: 'weight' | 'reps' | 'rir',
-  label: string,
-  value: string,
-) {
-  await dial.getByTestId(`logger-${field}`).click();
-  const input = dial.getByRole('spinbutton', { name: label });
-  await input.fill(value);
-  await input.press('Enter');
-}
-
-/** A set was just logged with a rest after it: skip the rest and let the next set come in front. */
-async function skipRest(page: Page): Promise<void> {
-  const timer = page.getByTestId('rest-timer');
-  await expect(timer).toBeVisible();
-  await page.getByTestId('skip-rest').click();
-  await expect(timer).toBeHidden();
 }
 
 test.describe('numbers that look like slips (item 40)', () => {
@@ -75,72 +52,6 @@ test.describe('numbers that look like slips (item 40)', () => {
     ).toContainText([/1850 lb/]);
   });
 });
-
-type Entry = Record<string, unknown> & { sets: Record<string, unknown>[] };
-type Session = { workout: { blocks: { kind: string; entries: Entry[] }[] } };
-
-/**
- * Today's first two straight lifts with targets their own logs set: 8-12 reps with nothing in
- * reserve on the weight they have, three working sets, no ramps. The rest of the plan is left as
- * built. A start is read against the smaller of a target's reserve and the plan's (the re-check of
- * item 42), and none is the smaller whatever the style plans, so three short is three short.
- */
-async function judgeableStart(page: Page): Promise<string[]> {
-  const stored = await page.evaluate((key) => window.localStorage.getItem(key), SESSION_KEY);
-  const session = JSON.parse(stored ?? '{}') as Session;
-  const straight = session.workout.blocks.filter((block) => block.kind === 'straight').slice(0, 2);
-  if (straight.length < 2) throw new Error('fewer than two straight lifts');
-  session.workout.blocks = [
-    ...straight,
-    ...session.workout.blocks.filter((block) => !straight.includes(block)),
-  ];
-  const names: string[] = [];
-  for (const block of straight) {
-    const entry = block.entries[0] as Entry;
-    names.push(entry.exerciseId as string);
-    entry.warmupSets = 0;
-    entry.dropSet = false;
-    delete entry.manual;
-    entry.progression = {
-      mode: 'reps',
-      evidence: ['Last: as logged'],
-      sessions: 2,
-      viaFamily: false,
-      confidence: 'medium',
-      setsAdvice: 0,
-    };
-    const working = entry.sets.filter((set) => set.kind === 'working').slice(0, 3);
-    entry.sets = working.map((set, index) => ({
-      ...set,
-      index,
-      targetReps: [8, 12],
-      targetRir: 0,
-    }));
-  }
-  await page.evaluate(({ key, value }) => window.localStorage.setItem(key, value), {
-    key: SESSION_KEY,
-    value: JSON.stringify(session),
-  });
-  await page.reload();
-  await expect(page.getByTestId('start-workout')).toBeVisible();
-  return names;
-}
-
-/** Logs the set in front: 5 reps at 0 in reserve (three short of 8 at 0), or as prefilled. */
-async function logSet(page: Page, short: boolean): Promise<void> {
-  const card = logger(page);
-  if (short) {
-    await typeInto(card, 'reps', 'Reps', '5');
-    await expect(card.getByTestId('logger-reps')).toContainText('5');
-    await typeInto(card, 'rir', 'RIR', '0');
-    await expect(card.getByTestId('logger-rir')).toContainText('0');
-  }
-  await card.getByTestId('log-set').click();
-  // A question would only come from a slip; these are plausible numbers.
-  await expect(card.getByTestId('slip-question')).toHaveCount(0);
-  // Every set here has a rest after it.
-  await skipRest(page);
-}
 
 test.describe('a bad start carries over (item 42)', () => {
   test('two lifts three reps short ease the rest, and an undo brings the plan back', async ({

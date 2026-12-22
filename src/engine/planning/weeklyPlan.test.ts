@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { MUSCLE_IDS, type MuscleId } from '../../catalog/muscles/muscles';
 import { createDefaultLocations } from '../../core/validation/location';
 import { createDefaultProfile } from '../../core/validation/profile';
 import { RECORD_NOW, record } from '../../test/records';
-import { planWeek, recoveryBalance } from './weeklyPlan';
+import { allEntries } from '../workout/types';
+import { planWeek, plannedWorkouts, recoveryBalance } from './weeklyPlan';
 
 // RECORD_NOW is a Thursday; the default profile trains Mon, Tue, Thu, Fri.
 const profile = createDefaultProfile(RECORD_NOW);
@@ -30,6 +32,23 @@ describe('weekly plan', () => {
     );
     expect(plan[0]?.today).toBe(false);
     expect(plan[0]?.weekday).toBe('fri');
+  });
+
+  it('plans today with the sets its week’s need asks of it, and no later day with them', () => {
+    const roomy = {
+      ...profile,
+      schedule: { ...profile.schedule, typicalDurationMinutes: 90 },
+    };
+    const plan = (carry: Partial<Record<MuscleId, number>> | null) =>
+      plannedWorkouts(roomy, gym, [], RECORD_NOW, null, 'default', { carry }).map((day) =>
+        allEntries(day.workout.blocks).reduce((sum, entry) => sum + (entry.carried ?? 0), 0),
+      );
+    expect(plan(null)).toEqual([0, 0, 0, 0]);
+    const owed = Object.fromEntries(MUSCLE_IDS.map((muscle) => [muscle, 20]));
+    const [today, ...later] = plan(owed);
+    expect(today).toBeGreaterThan(0);
+    // A later day's need is read when it comes.
+    expect(later).toEqual([0, 0, 0]);
   });
 
   it('describes recovery balance per muscle', () => {

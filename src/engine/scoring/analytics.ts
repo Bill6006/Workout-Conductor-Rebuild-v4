@@ -32,8 +32,6 @@ export interface Score<T> {
   data: string[];
 }
 
-const DAY_MS = 86_400_000;
-
 export function confidenceFor(samples: number): Confidence {
   if (samples <= 0) return 'none';
   if (samples <= 2) return 'low';
@@ -228,10 +226,7 @@ export function muscleCoverage(
   now: string,
 ): MuscleCoverageRow[] {
   const thisWeek = computeWeeklyVolume(history, now);
-  const lastWeek = computeWeeklyVolume(
-    history,
-    new Date(Date.parse(now) - 7 * DAY_MS).toISOString(),
-  );
+  const lastWeek = computeWeeklyVolume(history, now, 1);
   const targets = weeklyTargets(profile);
   const weights = goalWeights(profile);
   // A muscle the Physique Goal names is a priority muscle, a small one too.

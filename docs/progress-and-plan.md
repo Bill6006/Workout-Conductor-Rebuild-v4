@@ -7,16 +7,16 @@ low or no confidence, never as a precise number.
 
 ## Scores (`src/engine/scoring/analytics.ts`)
 
-| Score                       | Definition                                                                                                                                                                                                   | Samples               |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
-| Consistency                 | Sessions with at least one completed working set per calendar week (Monday to Sunday) against the planned weekly frequency, over eight weeks; average since the first session; streak of weeks with training | sessions              |
-| Muscle coverage             | Completed working sets in the last 7 days per muscle: direct 1, indirect 0.5, against the weekly target from the goals; band is 70 to 130 percent of the target; priority muscles first                      | sessions this week    |
-| Estimated strength          | Epley on the best completed working set per exercise: weight × (1 + reps ÷ 30), reps capped at 12; confidence from the exercise's session count                                                              | sessions per exercise |
-| Exercise progress           | Sessions, best set, latest e1RM, trend (latest against the oldest of the last four), times replaced or skipped                                                                                               | sessions per exercise |
-| Rankings                    | Most productive: largest e1RM trend with at least three sessions; often replaced: swapped or skipped at least twice                                                                                          | derived               |
-| Duration efficiency         | Actual against planned minutes and completed working sets per ten minutes over the last ten timed sessions                                                                                                   | timed sessions        |
-| Technique usage and balance | Sessions using a superset or circuit, completed drop sets, and strength versus hypertrophy working sets by role, over the last twelve sessions                                                               | sessions              |
-| Pain patterns               | Sessions in the last twelve where a joint was reported painful during the workout, in the check-in, or in the rating                                                                                         | sessions              |
+| Score                       | Definition                                                                                                                                                                                                      | Samples               |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| Consistency                 | Sessions with at least one completed working set per calendar week (Monday to Sunday) against the planned weekly frequency, over eight weeks; average since the first session; streak of weeks with training    | sessions              |
+| Muscle coverage             | Completed working sets in the last seven days, each weekday once, per muscle: direct 1, indirect 0.5, against the weekly target from the goals; band is 70 to 130 percent of the target; priority muscles first | sessions this week    |
+| Estimated strength          | Epley on the best completed working set per exercise: weight × (1 + reps ÷ 30), reps capped at 12; confidence from the exercise's session count                                                                 | sessions per exercise |
+| Exercise progress           | Sessions, best set, latest e1RM, trend (latest against the oldest of the last four), times replaced or skipped                                                                                                  | sessions per exercise |
+| Rankings                    | Most productive: largest e1RM trend with at least three sessions; often replaced: swapped or skipped at least twice                                                                                             | derived               |
+| Duration efficiency         | Actual against planned minutes and completed working sets per ten minutes over the last ten timed sessions                                                                                                      | timed sessions        |
+| Technique usage and balance | Sessions using a superset or circuit, completed drop sets, and strength versus hypertrophy working sets by role, over the last twelve sessions                                                                  | sessions              |
+| Pain patterns               | Sessions in the last twelve where a joint was reported painful during the workout, in the check-in, or in the rating                                                                                            | sessions              |
 
 Confidence: none for zero samples, low for one or two, medium for three to five, high for six or
 more.
@@ -46,7 +46,8 @@ priorities.
 
 `planWeek` builds the next planned sessions on the available days: each day is what the
 generator would produce that morning, and each planned session is fed back as if logged so the
-rotation continues. `recoveryBalance` groups muscles into recovering (under 2 days since trained),
+rotation continues. Today is planned with the sets its week's need asks of it (`carry`), as Today shows
+it, so the days after it are read from the same workout. `recoveryBalance` groups muscles into recovering (under 2 days since trained),
 ready (2 to 4 days), and fresh.
 
 ## Saved workouts

@@ -1515,8 +1515,12 @@ REANCHORED = {
         "  return {\n    sets: harder.sets + felt.sets,\n    rir: harder.rir + felt.rir,\n    restFactor: harder.restFactor * felt.restFactor,\n  };",
         "  return harder;", None),
     "34y a change of the day's settings reaches kept lifts not begun": (
-        "rebuild({ ...request, workout: settled.workout }, scope, {\n          choice,\n",
-        "rebuild({ ...request, workout: request.workout }, scope, {\n          choice,\n", None),
+        "      const plan = rebuild({ ...request, workout: settled.workout }, scope, {\n",
+        "      const plan = rebuild({ ...request, workout: request.workout }, scope, {\n", None),
+    # The planning limits count the week's sets beside a pinned lift's own (`weeks`).
+    "34y2d ... a restore never takes a set away": (
+        "          ? Math.max(after.sets - weeks, working)\n",
+        "          ? after.sets - weeks\n", None),
     # The fifth pass of item 42: easeTheRest repeats settleKept's per-lift lines; these stay on
     # settleKept's, the first in the file.
     "34y14 ... keeping the ramps it has": (
@@ -1843,14 +1847,16 @@ REANCHORED = {
         "    const bare = underTheEase(underTheFloor(shown, request.completed), request.completed);",
         "    const bare = underTheFloor(shown, request.completed);", None),
     # Maintenance 33 lays the lighter option with the ease: the hard start's ease alone is not laid.
+    # The planning limits lay the week's sets it holds back with it (`easeLaid`), which stay.
     "42w3 the ease is laid again over what a change leaves": (
-        "          ? easeTheRest(workout, plain, constraints)\n          : withoutMarks(workout),",
-        "          ? easeTheRest(workout, plain, { ...constraints, badStart: undefined })\n          : withoutMarks(workout),",
+        "  const eased = easeTheRest(said ? held : workout, request, constraints);",
+        "  const eased = easeTheRest(said ? held : workout, request, {\n    ...constraints,\n    badStart: undefined,\n  });",
         None),
-    # Maintenance 33 gives a stand-in the slot's floor (a branch the hard start never reaches); the floor goes for it.
+    # Maintenance 33 gives a stand-in the slot's floor (`fewestLeft`, which the planning limits share);
+    # the floor goes for a hard start.
     "42w6 a set comes off only above the floor a check-in keeps": (
-        "      : count - setFloor(entry.role);\n  return kept ? 0 : Math.min(fewer, Math.max(0, room));",
-        "      : count - (hard ? 1 : setFloor(entry.role));\n  return kept ? 0 : Math.min(fewer, Math.max(0, room));",
+        "  const room = count - fewestLeft(entry, blocks);\n",
+        "  const room = count - (hard ? 1 : fewestLeft(entry, blocks));\n",
         None),
     # Maintenance 33 splits the count handed on by the ease (`hard`); none is kept from the hard start.
     "42w7 a count set by hand or offered by the coach stays": (
@@ -1896,10 +1902,10 @@ REANCHORED = {
         "    entry.slot === undefined ||\n    (hard ? handed.length > 0 :",
         "    (entry.slot === undefined && (!hard || entry.locked)) ||\n    (hard ? handed.length > 0 :", None),
     # Maintenance 33 reads the stop's record after the count; the count owes the plan's sets again.
-    # The Physique Goal leaves the sets moved for it still to come out of the count (`moved`).
+    # The planning limits take the sets moved for the Physique Goal off first (`dropMoved`).
     "42z1 a lift stopped at a new place owes what it shows": (
-        "  const owed =\n    entry.sets.filter((set) => set.kind === 'working' && !isDone(entry.id, set.index)).length -\n    moved;",
-        "  const owed =\n    (entry.manual?.sets ? entry.sets : (entry.eased?.sets ?? entry.sets)).filter((set) => set.kind === 'working' && !isDone(entry.id, set.index)).length -\n    moved;",
+        "  const owed = entry.sets.filter(\n    (set) => set.kind === 'working' && !isDone(entry.id, set.index),\n  ).length;",
+        "  const owed = (entry.manual?.sets ? entry.sets : (entry.eased?.sets ?? entry.sets)).filter(\n    (set) => set.kind === 'working' && !isDone(entry.id, set.index),\n  ).length;",
         None),
     "42z2 a stand-in is owed what the lift shows": (
         "  const owed =\n    entry.sets.filter((set) => set.kind === 'working' && !isDone(entry.id, set.index)).length -\n    movedToCome(entry, isDone);",
@@ -1910,8 +1916,12 @@ REANCHORED = {
         "    (hard ? handed.length > 0 : handed.some(", "    (hard ? false : handed.some(", None),
     # Maintenance 33 lays the lighter option there too; with neither in force the marks stay.
     "42z5 with no hard start in force, a mark goes": (
-        "          ? easeTheRest(workout, plain, constraints)\n          : withoutMarks(workout),",
-        "          ? easeTheRest(workout, plain, constraints)\n          : workout,", None),
+        "      ? easeTheRest(workout, request, constraints)\n      : withoutMarks(workout);",
+        "      ? easeTheRest(workout, request, constraints)\n      : workout;", None),
+    # The planning limits hand the marks of the week's sets on with the record (`weeks`).
+    "42z49 ... kept for good, as on the lift": (
+        "    entry.eased = { ...(entry.eased ?? recordOf(entry, block)), ...weeks, kept: true };",
+        "    entry.eased ??= recordOf(entry, block);", None),
     # Round N reads `touched` before the back-offs' refit, which comes first now.
     "42z7 a lift that was under way is fitted in place": (
         "    request.completed.sets.some((set) => set.entryId === entry.id) || keepsTheEase(entry);\n  if (\n    top !== undefined &&",

@@ -477,6 +477,12 @@ Look only. Change no setting, place, weight or schedule, and never touch the tok
    the days the barcode went missing, say so. An exported or automatic backup can put them back.
    (Phase 8 step 19)
 
+### 2G. The planning limits
+
+1. **Progress**, **Weekly coverage against targets**, **How this is calculated**: each muscle's line
+   ends "last week N". N is about one week's sets. Before, this week's sets were counted in it again,
+   so a muscle trained alike in both weeks read about double.
+
 ## Part 3: as it comes up in your training
 
 ### 3A. On a day your schedule ticks
@@ -559,10 +565,19 @@ Before you train (the app chooses the day's workout, and Maintenance 31):
 1. Opened from the background on a new day, Today shows the new day's date and plan straight
    away. (The cross-place report's fix)
 
+### 3G. After a hard start (the planning limits)
+
+1. When your first two lifts both fall well short, a line says "Eased for a hard start (…)" and the
+   lifts you have not begun lose a set or more where they have one to spare, none under 2. Change
+   something after it: pin a lift, skip one, or pick a shorter length. No lift goes back up. Before,
+   any change gave back the sets the app had added for what the week was short of, on some lifts from
+   2 to 4.
+
 ## What closes each gate
 
 | Gate | Closed by |
 |---|---|
+| The planning limits | 2G, 3G |
 | The Physique Goal | 1N |
 | The plate drawing | 1M |
 | The final polish | 1L |

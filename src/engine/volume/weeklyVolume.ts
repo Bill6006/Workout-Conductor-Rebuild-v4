@@ -5,9 +5,11 @@ import {
   muscleName,
   type MuscleId,
 } from '../../catalog/muscles/muscles';
+import { localDaysBetween } from '../../core/time/localDate';
 import type { UserProfile } from '../../core/validation/profile';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import { CATCH_UP_TEMPLATE_IDS, type MusclePriority } from '../workout/types';
+import { inLastDays } from './lastDays';
 import { physiqueEmphasis, withPhysique } from './physique';
 
 const OFF_ROTATION: ReadonlySet<string> = new Set(Object.values(CATCH_UP_TEMPLATE_IDS));
@@ -15,6 +17,11 @@ const OFF_ROTATION: ReadonlySet<string> = new Set(Object.values(CATCH_UP_TEMPLAT
 /**
  * Weekly volume, recent exposure, targets, and the muscle priorities that
  * drive generation. Direct sets count 1, indirect (secondary muscle) 0.5.
+ *
+ * The plan reads all of it by the calendar (docs/research/week-reading-and-leg-weeks.md): the week and
+ * the last two weeks (`inLastDays`), and how many days ago a muscle or a lift was trained. Read in
+ * hours, a session that many days back fell to one side of an edge or the other by the minute. How
+ * long a muscle takes to recover stays elapsed time (`daysSinceMuscle`, `recoveryWindows`).
  */
 
 const DAY_MS = 86_400_000;
@@ -33,10 +40,12 @@ export interface MuscleVolume {
 export type WeeklyVolume = Record<MuscleId, MuscleVolume>;
 
 export interface Exposure {
-  /** Days since the muscle was last trained directly; null when never. */
+  /** The time since each muscle was last trained directly, in days: elapsed, as recovery is. */
   daysSinceMuscle: Partial<Record<MuscleId, number>>;
-  /** Days since each exercise was last performed. */
-  daysSinceExercise: Record<string, number>;
+  /** How many days ago on the calendar that was, 0 for today: what the plan ranks and chooses by. */
+  daysAgoMuscle: Partial<Record<MuscleId, number>>;
+  /** How many days ago on the calendar each exercise was last performed. */
+  daysAgoExercise: Record<string, number>;
   /** Template ids of sessions in the last 14 days, newest first. */
   recentTemplates: string[];
   sessionsLast14Days: number;
@@ -52,14 +61,14 @@ function daysBetween(fromIso: string, toIso: string): number {
   return Math.max(0, (new Date(toIso).getTime() - new Date(fromIso).getTime()) / DAY_MS);
 }
 
+/** Each muscle's sets in the last seven days, or with `back` in as many weeks before them. */
 export function computeWeeklyVolume(
   history: readonly WorkoutRecord[],
   nowIso: string,
+  back = 0,
 ): WeeklyVolume {
   const volume = emptyVolume();
-  for (const record of history) {
-    const when = record.completedAt ?? record.startedAt;
-    if (daysBetween(when, nowIso) > 7) continue;
+  for (const record of inLastDays(history, nowIso, 7, back)) {
     for (const logged of record.entries) {
       const exercise = getExercise(logged.exerciseId);
       if (!exercise) continue;
@@ -72,30 +81,46 @@ export function computeWeeklyVolume(
   return volume;
 }
 
-export function computeExposure(history: readonly WorkoutRecord[], nowIso: string): Exposure {
+/**
+ * How long ago each muscle and lift was trained: elapsed to `nowIso`, and on the calendar to the day
+ * of `dayIso`, the day a workout under way was begun.
+ */
+export function computeExposure(
+  history: readonly WorkoutRecord[],
+  nowIso: string,
+  dayIso = nowIso,
+): Exposure {
   const daysSinceMuscle: Partial<Record<MuscleId, number>> = {};
-  const daysSinceExercise: Record<string, number> = {};
-  const recent: { days: number; templateId: string | null }[] = [];
+  const daysAgoMuscle: Partial<Record<MuscleId, number>> = {};
+  const daysAgoExercise: Record<string, number> = {};
+  const when = (record: WorkoutRecord) => record.completedAt ?? record.startedAt;
+  const recent = inLastDays(history, dayIso, 14).map((record) => ({
+    days: daysBetween(when(record), nowIso),
+    templateId: record.templateId,
+  }));
   for (const record of history) {
-    const when = record.completedAt ?? record.startedAt;
-    const days = daysBetween(when, nowIso);
-    if (days <= 14) recent.push({ days, templateId: record.templateId });
+    const days = daysBetween(when(record), nowIso);
+    // On the day it was begun, as every count of training days.
+    const ago = Math.max(0, localDaysBetween(record.startedAt, dayIso));
     for (const logged of record.entries) {
       const exercise = getExercise(logged.exerciseId);
       if (!exercise) continue;
       if (!logged.sets.some((set) => set.completed && set.kind !== 'warmup')) continue;
-      const previous = daysSinceExercise[logged.exerciseId];
-      if (previous === undefined || days < previous) daysSinceExercise[logged.exerciseId] = days;
+      daysAgoExercise[logged.exerciseId] = Math.min(
+        ago,
+        daysAgoExercise[logged.exerciseId] ?? Infinity,
+      );
       for (const muscle of exercise.primaryMuscles) {
-        const current = daysSinceMuscle[muscle];
-        if (current === undefined || days < current) daysSinceMuscle[muscle] = days;
+        daysSinceMuscle[muscle] = Math.min(days, daysSinceMuscle[muscle] ?? Infinity);
+        daysAgoMuscle[muscle] = Math.min(ago, daysAgoMuscle[muscle] ?? Infinity);
       }
     }
   }
   recent.sort((a, b) => a.days - b.days);
   return {
     daysSinceMuscle,
-    daysSinceExercise,
+    daysAgoMuscle,
+    daysAgoExercise,
     // A catch-up or a second workout takes no place in the rotation (the review of round M).
     recentTemplates: recent
       .map((item) => item.templateId)
@@ -175,11 +200,12 @@ export function weeklyTargets(profile: UserProfile): Record<MuscleId, number> {
   return targets;
 }
 
-function freshnessFactor(daysSince: number | null): number {
-  if (daysSince === null) return 1.1;
-  if (daysSince < 1.5) return 0.4;
-  if (daysSince < 2.5) return 0.85;
-  if (daysSince < 4) return 1;
+/** How rested a muscle ranks, by how many days ago it was trained on the calendar; null for never. */
+function freshnessFactor(daysAgo: number | null): number {
+  if (daysAgo === null) return 1.1;
+  if (daysAgo < 2) return 0.4;
+  if (daysAgo < 3) return 0.85;
+  if (daysAgo < 4) return 1;
   return 1.1;
 }
 
@@ -216,8 +242,8 @@ function rankMuscles(
   const targets = weeklyTargets(profile);
   // The Physique Goal in the rank (docs/research/physique-goal.md). Its share ranks a muscle up
   // only while it asks for more of it: the muscle is short of the weekly sets the physique asks,
-  // and has had the days the rank reads as recovered (`freshnessFactor` at 1 or over: two and a
-  // half days, or never trained). A muscle with its week in, or trained since, ranks exactly as
+  // and has had the days the rank reads as recovered (`freshnessFactor` at 1 or over: three days
+  // on, or never trained). A muscle with its week in, or trained since, ranks exactly as
   // the goals alone rank it. Left to rank every day, Bigger lower body brought the lower session
   // back 48 hours on, the legs still inside their recovery windows, and trained 30 sets of quads
   // a week against the 13 it asks for (the review).
@@ -229,19 +255,21 @@ function rankMuscles(
   return MUSCLE_IDS.map((muscle) => {
     const done = volume[muscle].direct + volume[muscle].indirect;
     const daysSince = exposure.daysSinceMuscle[muscle] ?? null;
+    const daysAgo = exposure.daysAgoMuscle[muscle] ?? null;
     const named = (emphasis[muscle] ?? 0) > 0;
-    const asks = named && done < targets[muscle] && freshnessFactor(daysSince) >= 1;
+    const asks = named && done < targets[muscle] && freshnessFactor(daysAgo) >= 1;
     const rank = asks && share ? weights[muscle] : ownWeights[muscle];
     const target = asks ? targets[muscle] : ownTargets[muscle];
     const deficit = target > 0 ? Math.max(0, Math.min(1, (target - done) / target)) : 0;
-    const weight = Math.round((rank * freshnessFactor(daysSince) + deficit) * 100) / 100;
+    const weight = Math.round((rank * freshnessFactor(daysAgo) + deficit) * 100) / 100;
     const reasons: string[] = [];
     // A muscle the goals weight up says so; one only the Physique Goal names says that.
     if (ownWeights[muscle] > 1.05) reasons.push('goal priority');
     else if (named) reasons.push('physique priority');
-    if (daysSince !== null && daysSince < 1.5) reasons.push('trained in the last day');
-    else if (daysSince === null) reasons.push('not trained yet this cycle');
-    else if (daysSince >= 4) reasons.push(`${Math.floor(daysSince)} days since trained`);
+    if (daysAgo !== null && daysAgo < 2) {
+      reasons.push(daysAgo < 1 ? 'trained today' : 'trained yesterday');
+    } else if (daysAgo === null) reasons.push('not trained yet this cycle');
+    else if (daysAgo >= 4) reasons.push(`${daysAgo} days since trained`);
     if (deficit >= 0.6) reasons.push(`${Math.round(done)} of ${targets[muscle]} weekly sets`);
     return {
       muscle,

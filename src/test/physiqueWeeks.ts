@@ -16,7 +16,7 @@ import { liftedAsPlanned } from '../engine/planning/weeklyPlan';
 import { recoveryWindows, tooSoonToday } from '../engine/recovery/recovery';
 import { INDIRECT_SET_WEIGHT } from '../engine/volume/weeklyVolume';
 import { allEntries, type DurationChoice, type GeneratedWorkout } from '../engine/workout/types';
-import { generateWorkout } from '../engine/workoutGenerator/generate';
+import { generateWorkout, type GenerationConstraints } from '../engine/workoutGenerator/generate';
 
 /**
  * Weeks of training as the app plans them, for the Physique Goal's tests: each ticked day planned as
@@ -80,6 +80,16 @@ export interface TrainedWeek {
   workouts: GeneratedWorkout[];
 }
 
+/**
+ * When a workout begun at this instant ends: as long as it was planned to take. The app's own
+ * forecasts end as they begin, and every reading in hours (recovery) is read from the end.
+ */
+export function endOf(started: string, workout: GeneratedWorkout): string {
+  return new Date(
+    Date.parse(started) + Math.round(workout.duration.estimatedMinutes) * 60_000,
+  ).toISOString();
+}
+
 /** The week's need for today as the store reads it (`weekNeed`): what today owes each muscle. */
 export function needToday(
   profile: UserProfile,
@@ -137,7 +147,14 @@ export function trainWeeks(
           });
         }
       }
-      history = [...history, { ...plannedRecord(now, workout), durationChoice: length }];
+      history = [
+        ...history,
+        {
+          ...plannedRecord(now, workout),
+          completedAt: endOf(now, workout),
+          durationChoice: length,
+        },
+      ];
     }
     out.push(trained);
   }
@@ -160,15 +177,16 @@ export function onDays(profile: UserProfile, days: readonly Weekday[]): UserProf
 /**
  * Where `plannedWeeks` starts: Monday the 6th of July 2026, as a day of September. Nine weeks from it
  * cross no clock change in any zone. From the 7th of September they crossed New York's, on the 1st of
- * November; the app reads the last seven days to the hour, so the week after it differed there from
- * the same week in UTC, and CI failed on numbers this machine passed.
+ * November; the app then read the last seven days to the hour, so the week after it differed there
+ * from the same week in UTC, and CI failed on numbers this machine passed. Recovery is still read in
+ * hours.
  */
 const FIRST_MONDAY = 7 - 9 * 7;
 
 /**
  * Training times as a lifter keeps them: around five in the afternoon, up to an hour and a half
  * either way, the same for the same seed. Sessions at one same minute every day sit exactly on the
- * edges of the app's seven days and of its days since a muscle trained, which no lifter's do.
+ * edges of what the app reads in hours (a muscle's recovery), which no lifter's do.
  */
 export function aroundFive(seed: number): () => number {
   let state = seed * 7919 + 1;
@@ -186,6 +204,8 @@ export interface PlannedDay {
   day: number;
   now: string;
   workout: GeneratedWorkout;
+  /** What the store gave its plan: the week's need, and the split's order. */
+  constraints: Pick<GenerationConstraints, 'carry' | 'splitOrder'>;
   /** The log before this session. */
   before: WorkoutRecord[];
   /** The muscles the plan works hard well inside their recovery windows (`tooSoonToday`). */
@@ -196,7 +216,8 @@ export interface PlannedDay {
  * `weeks` weeks from week `from`, after the log `start`, each ticked day planned as the store plans
  * it (`ensureSession`): the split's order read for the week ahead, the week's need read in that
  * order and carried into the day's plan; then trained as planned, every working set at the reserve
- * its target asks (`liftedAsPlanned`), so the recovery windows read real sets. A lifter who changes
+ * its target asks (`liftedAsPlanned`) and as long as planned, so the recovery windows read real sets
+ * and real hours. A lifter who changes
  * physique runs this twice: the weeks before on one profile, the log they leave as the next start.
  * Each session starts at the minute of its day `minuteOf` gives: nine every morning, unless told.
  */
@@ -221,26 +242,28 @@ export function plannedWeeks(
         const need = todaysNeedOf(model.muscles[muscle]);
         if (need >= 1) owed[muscle] = Math.round(need * 2) / 2;
       }
+      const constraints = {
+        ...(Object.keys(owed).length > 0 ? { carry: owed } : {}),
+        ...(order ? { splitOrder: order } : {}),
+      };
       const workout = generateWorkout({
         profile,
         location: place,
         history,
         now,
         duration: 'default',
-        constraints: {
-          ...(Object.keys(owed).length > 0 ? { carry: owed } : {}),
-          ...(order ? { splitOrder: order } : {}),
-        },
+        constraints,
       });
       const tooSoon = tooSoonToday(workout, recoveryWindows(history, { now }), now).map(
         (item) => item.muscle,
       );
-      days.push({ week, day, now, workout, before: history, tooSoon });
+      days.push({ week, day, now, workout, constraints, before: history, tooSoon });
       const own = order?.days.find((item) => item.day === localDayKey(now));
       history = [
         ...history,
         {
           ...liftedAsPlanned(now, workout),
+          completedAt: endOf(now, workout),
           ...(order && own?.templateId === workout.templateId ? { splitOrder: order } : {}),
         },
       ];

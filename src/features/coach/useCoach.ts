@@ -3,7 +3,7 @@ import type { AppState } from '../../core/state/appStore';
 import { checkInDayOf, elapsedSeconds } from '../../core/state/session';
 import { useAppSelector, useAppStore } from '../../core/state/useAppStore';
 import { useMomentReached, useNow } from '../../core/time/clock';
-import { localDayKey } from '../../core/time/localDate';
+import { localDayKey, localDaysBetween } from '../../core/time/localDate';
 import {
   conductCoach,
   declineKey,
@@ -15,6 +15,7 @@ import { swapIsPast } from '../../engine/planning/lastingSwaps';
 import { planWeek } from '../../engine/planning/weeklyPlan';
 import { interpretFatigue, type FatigueSignal } from '../../engine/recovery/fatigue';
 import { analyzeStrategy, type StrategyInsight } from '../../engine/strategy/strategy';
+import { workoutDay } from '../../engine/volume/lastDays';
 
 export interface CoachContext {
   card: CoachCard | null;
@@ -60,8 +61,15 @@ export function coachContextOf(parts: CoachParts, nowEpoch: number | null): Coac
   const { session, profile, history, locations, cloud } = parts;
   if (!session || !profile) return null;
   const now = nowEpoch ? new Date(nowEpoch).toISOString() : session.createdAt;
+  // The week is read by the day of the workout under way: past midnight, by the clock's, the card
+  // offered sets for a muscle the week before had just let go of. One left for days reads today's, the
+  // week its card calls this week.
+  const underWay = session.status === 'active' || session.status === 'paused';
+  const { startedAt } = session.completed;
+  const overnight = underWay && startedAt !== null && localDaysBetween(startedAt, now) <= 1;
+  const day = overnight ? workoutDay(startedAt, history, now) : now;
   const fatigue = interpretFatigue(history, now);
-  const strategy = analyzeStrategy({ history, profile, now, fatigue });
+  const strategy = analyzeStrategy({ history, profile, now, day, fatigue });
   const policy = coachingPolicy(profile.experience);
   const location = locations.find((candidate) => candidate.id === profile.currentLocationId);
   const card = conductCoach({
@@ -74,6 +82,7 @@ export function coachContextOf(parts: CoachParts, nowEpoch: number | null): Coac
     profile,
     history,
     now,
+    day,
     fatigue,
     strategy,
     lastExportAt: parts.lastExportAt,
@@ -109,13 +118,14 @@ export function coachContextOf(parts: CoachParts, nowEpoch: number | null): Coac
       now,
       parts.learnedResets ?? null,
       localDayKey(session.createdAt) === localDayKey(now) ? session.duration : 'default',
-      // The split's order kept with today's plan (Maintenance 38).
-      {
-        order:
-          localDayKey(session.createdAt) === localDayKey(now)
-            ? (session.constraints.splitOrder ?? null)
-            : null,
-      },
+      // What is kept with today's plan: the split's order (Maintenance 38), and the sets its week's
+      // need asks of today (Maintenance 34).
+      localDayKey(session.createdAt) === localDayKey(now)
+        ? {
+            order: session.constraints.splitOrder ?? null,
+            carry: session.constraints.carry ?? null,
+          }
+        : {},
     ),
     focus: parts.coachFocus?.muscle ?? null,
     swaps: parts.lastingSwaps.filter((swap) => !swapIsPast(swap, now)),

@@ -15,12 +15,14 @@ import {
   withPhysiqueGoal,
   type PlannedDay,
 } from '../../test/physiqueWeeks';
+import { weeklyTargets } from '../volume/weeklyVolume';
 
 /**
  * What the Physique Goal gives a lifter whose training times vary (docs/research/physique-goal.md,
  * Measured): the default four days, Build muscle, 60 minutes, each physique beside Balanced at the
- * same times. The app reads the last seven days to the hour, so a week trained at one same minute
- * every day says more for the V-taper than a real one gives. Synthetic data only.
+ * same times. While the app read the last seven days to the hour, these weeks were not those of a
+ * lifter who trains at one same minute; read by its days, a week is the same at both
+ * (docs/research/week-reading-and-leg-weeks.md). Synthetic data only.
  */
 
 const balanced = onDays(lifter(), ['mon', 'tue', 'thu', 'fri']);
@@ -41,8 +43,7 @@ const tooSoonIn = (runs: Runs) => runs.flat().filter((day) => day.tooSoon.length
 
 describe('the default four days at training times that vary', () => {
   // The doc's first table was read at nine every morning, over weeks that crossed New York's
-  // clock change: CI, in UTC, read other numbers. At times that vary the V-taper's lats gain under
-  // a set a week, not three and a half.
+  // clock change: CI, in UTC, read other numbers. These cross none.
   const real: Record<string, Runs> = {};
   beforeAll(() => {
     real['Balanced'] = atRealTimes(balanced);
@@ -86,25 +87,37 @@ describe('the default four days at training times that vary', () => {
     }
   });
 
-  it('the V-taper gives the side delts clearly more, and the legs and the abs lose nothing', () => {
+  it('the V-taper brings an upper day every week, for the muscles it names, and leaves the legs their own week', () => {
     const plain = runsOf('Balanced');
     const shaped = runsOf('V-taper');
-    expect(meanSets(shaped, 'side-delts')).toBeGreaterThanOrEqual(
-      meanSets(plain, 'side-delts') + 2,
-    );
-    for (const muscle of ['lats', 'upper-chest'] as const) {
-      expect(meanSets(shaped, muscle), muscle).toBeGreaterThan(meanSets(plain, muscle));
+    expect([upperWeeks(plain), upperWeeks(shaped)]).toEqual([0, 48]);
+    for (const [muscle, more] of [
+      ['side-delts', 3],
+      ['lats', 3],
+      ['upper-chest', 1.5],
+    ] as const) {
+      expect(meanSets(shaped, muscle), muscle).toBeGreaterThanOrEqual(
+        meanSets(plain, muscle) + more,
+      );
     }
+    // Balanced gives the legs a third more than their goals ask. Beside an upper day they keep the
+    // week asked, the hamstrings and the calves half a set under it.
+    const asked = weeklyTargets(balanced);
     for (const muscle of [...LEGS, 'calves', 'abs'] as const) {
-      expect(meanSets(shaped, muscle), muscle).toBeGreaterThanOrEqual(meanSets(plain, muscle));
+      expect(meanSets(shaped, muscle), muscle).toBeGreaterThanOrEqual(asked[muscle] - 0.5);
     }
-    expect(upperWeeks(shaped)).toBeGreaterThan(1.5 * upperWeeks(plain));
   });
 
-  it('no physique trains a muscle too soon more often, or a leg muscle past 20 sets in a week', () => {
+  it('no physique trains the legs too soon or past 20 sets in a week, nor the arms too soon in over one session in four', () => {
+    const arms: MuscleId[] = ['biceps', 'triceps'];
     for (const [label, runs] of Object.entries(real)) {
-      // Of 192 sessions: within two of Balanced's.
-      expect(tooSoonIn(runs), label).toBeLessThanOrEqual(tooSoonIn(runsOf('Balanced')) + 2);
+      const soon = runs.flat().flatMap((day) => day.tooSoon);
+      expect(
+        soon.filter((muscle) => !arms.includes(muscle)),
+        label,
+      ).toEqual([]);
+      // Of 192 sessions.
+      expect(tooSoonIn(runs), label).toBeLessThanOrEqual(48);
       for (const muscle of LEGS) {
         const most = Math.max(...runs.flatMap((run) => weeklySets(run, muscle)));
         expect(most, `${label}: ${muscle}`).toBeLessThanOrEqual(20);

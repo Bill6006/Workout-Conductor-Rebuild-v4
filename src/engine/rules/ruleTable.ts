@@ -4,8 +4,9 @@
  * lives in one table with its source and evidence status, later tuned from your logs"). The research
  * is docs/research/recovery-time-course.md and docs/research/readiness-and-soreness.md, and for time
  * (Maintenance 34) docs/research/training-dose-and-time.md and
- * docs/research/coaching-nudges-and-cooldowns.md, and for the Physique Goal
- * docs/research/physique-goal.md; each source below is a PubMed ID from them, or the
+ * docs/research/coaching-nudges-and-cooldowns.md, for the Physique Goal
+ * docs/research/physique-goal.md, and for a week's leg sets
+ * docs/research/week-reading-and-leg-weeks.md; each source below is a PubMed ID from them, or the
  * judgement it rests on. The modules read their numbers from here, never a copy of their own.
  */
 
@@ -516,6 +517,16 @@ export const RULES = {
     'sets a session',
     'direction research, size judgement',
     'In a session that fills its length, at most two sets move to lifts for emphasised muscles the week is short of, each from an isolation lift every muscle of which keeps what today owes it with the set gone: the first sets for a muscle short of its week are worth more than one more for a covered muscle (41343037). Two keeps the session the plan built.',
+  ),
+
+  // The leg week (docs/research/week-reading-and-leg-weeks.md): the most sets the split's sessions,
+  // each at its own, bring the quads, hamstrings or glutes in any seven days, where the split has more
+  // than one session without them to give instead (`legWeekMost`).
+  legWeekSets: rule(
+    20,
+    'sets in seven days',
+    'direction research, size judgement',
+    "Trained lifters' quads grew no more on over 20 sets a week than on 12-20 (35291645), and strength gains level off sooner than size (41343037). Trials past 20 disagree: 24 leg sets went with less squat strength than 18 (32058362) and 30-60% more than a lifter's own did no better (39665246), while 32 beat 16 (31868813) and adding sets every fortnight raised the squat (37796222). So more than 20 is not a default; it is also the cap the lift to push keeps.",
   ),
 } as const satisfies Record<string, Rule>;
 

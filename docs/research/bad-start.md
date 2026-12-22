@@ -128,6 +128,16 @@ Every paper was checked on PubMed (E-utilities) on 2026-10-09.
    Nothing is picked again, added or fitted to the time for the ease itself: the plan under it was
    fitted, and the eased plan only runs shorter. A lift is begun once anything of it is logged,
    its ramps skipped included; a block with one begun keeps its sets.
+   - **The sets the week's need gave wait with the ease** (added for what the week is short of,
+     Maintenance 34; held in the layer since 2026-12-22): they come off every lift not begun while
+     the hard start stands, before the ease, whose own set then comes from the lift's own. The
+     record keeps them marked as the week's, so a change after the hard start is made to the plan
+     with them and holds them back again, and "Back to plan" gives them back with their lines. "Sets
+     for what this week is short of wait for another day." is said once. (Before, they came off the
+     plan after the ease: a lift lost one of its own sets with them, down to one set, and the next
+     change of any kind brought them back as the lift's own.) On a lift that keeps its sets for good,
+     under way as the hard start came or keeping an ease, the week's sets still to do go for good,
+     and a set moved for the Physique Goal goes home for good.
    - **A lift under way keeps the ease for good** (the eighth pass): once a change is made while
      its block is under way, its record is kept and never given back, not by "Back to plan" and not
      after an undo of its sets, while the lift stays in the plan (a check-in or a new length that

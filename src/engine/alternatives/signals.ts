@@ -24,6 +24,8 @@ export interface SignalSources {
   profile: UserProfile;
   history: readonly WorkoutRecord[];
   now: string;
+  /** An instant of the calendar day the week is read by: the one a workout under way was begun on. */
+  day?: string;
   sessionPainJoints?: readonly Joint[];
   coachRoutes?: CoachRoutes;
   currentExerciseId: string;
@@ -96,7 +98,7 @@ export function buildRankingSignals(sources: SignalSources): RankingSignals {
     preferredIds: preferredIdsOf(profile),
     familiarIds,
     lastPerformance,
-    muscleLoad: muscleLoads(history, profile, now),
+    muscleLoad: muscleLoads(history, profile, sources.day ?? now),
     sessionPainJoints: new Set(sources.sessionPainJoints ?? []),
     recentPainJoints: new Set(recentJoint ? [recentJoint] : []),
     routeWantsVariation,

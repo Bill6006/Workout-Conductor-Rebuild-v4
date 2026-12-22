@@ -216,28 +216,28 @@ The weights and weekly targets were already the one place a muscle's priority is
 with no change of its own. Where an engine read the priority in a way the layer would push too
 far, the smallest change was made there, and it is said below.
 
-| Engine                                                                                | How it reads the physique                                                                                                   | Changed?           |
-| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| A muscle's rank for the day                                                           | Its share counts while it is short of the physique's week and has had the days the rank reads as recovered (two and a half) | **Yes:** see 1     |
-| The day's session                                                                     | Scores the split's sessions on the muscles' ranks                                                                           | **Yes:** see 2     |
-| The time fit                                                                          | Trims the lowest-valued lift first, a lift's value read from its muscles' ranks                                             | No                 |
-| The week's need                                                                       | What today owes each muscle: its weekly target less what is done and planned                                                | No                 |
-| The catch-up and the second workout                                                   | Built from muscles short of their weekly target, the largest share short first                                              | No                 |
-| "Longer would help", the goals-and-time card, the coverage card, the coach's insights | Read the muscles the goals weight up; now those the physique names too                                                      | **Yes:** see 4     |
-| The split's order                                                                     | Weighs the muscles it spares by the same weights, and keeps every muscle's sets against its target                          | No                 |
-| The swap sheet                                                                        | Reads a muscle as behind against its weekly target                                                                          | No                 |
-| Recovery, readiness, pain, deload                                                     | Read no weights                                                                                                             | No, and none added |
-| Progression                                                                           | Reads no weights                                                                                                            | No, and none added |
-| A lift for a slot                                                                     | Read a muscle's priority only as "behind" or as a coach focus                                                               | **Yes:** see 3     |
-| A save of the profile, and Undo                                                       | Kept today's plan and its need as they were                                                                                 | **Yes:** see 5     |
-| A full session                                                                        | The week's need went only into spare minutes                                                                                | **Yes:** see 6     |
+| Engine                                                                                | How it reads the physique                                                                                  | Changed?           |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------ |
+| A muscle's rank for the day                                                           | Its share counts while it is short of the physique's week and last trained three calendar days ago or more | **Yes:** see 1     |
+| The day's session                                                                     | Scores the split's sessions on the muscles' ranks                                                          | **Yes:** see 2     |
+| The time fit                                                                          | Trims the lowest-valued lift first, a lift's value read from its muscles' ranks                            | No                 |
+| The week's need                                                                       | What today owes each muscle: its weekly target less what is done and planned                               | No                 |
+| The catch-up and the second workout                                                   | Built from muscles short of their weekly target, the largest share short first                             | No                 |
+| "Longer would help", the goals-and-time card, the coverage card, the coach's insights | Read the muscles the goals weight up; now those the physique names too                                     | **Yes:** see 4     |
+| The split's order                                                                     | Weighs the muscles it spares by the same weights, and keeps every muscle's sets against its target         | No                 |
+| The swap sheet                                                                        | Reads a muscle as behind against its weekly target                                                         | No                 |
+| Recovery, readiness, pain, deload                                                     | Read no weights                                                                                            | No, and none added |
+| Progression                                                                           | Reads no weights                                                                                           | No, and none added |
+| A lift for a slot                                                                     | Read a muscle's priority only as "behind" or as a coach focus                                              | **Yes:** see 3     |
+| A save of the profile, and Undo                                                       | Kept today's plan and its need as they were                                                                | **Yes:** see 5     |
+| A full session                                                                        | The week's need went only into spare minutes                                                               | **Yes:** see 6     |
 
 ### The places changed, and why
 
 1. **The rank** (`computeMusclePriorities`). The share ranks a named muscle up only while the
-   muscle is short of the sets the physique asks of its week and has had two and a half days since
-   it last trained (`freshnessFactor` at 1). A muscle with its week in, or trained since, ranks as
-   the goals alone rank it. Left to rank every day, Bigger lower body brought the lower session
+   muscle is short of the sets the physique asks of its week and last trained three calendar days
+   ago or more (`freshnessFactor` at 1). A muscle with its week in, or trained since, ranks as the
+   goals alone rank it. Left to rank every day, Bigger lower body brought the lower session
    back 48 hours on, the legs still inside their recovery windows, and trained 30 sets of quads a
    week against the 13 it asks (the review).
 2. **The day's session** (`chooseTemplate`). A session moves several sets at once (a lower day
@@ -292,15 +292,16 @@ far, the smallest change was made there, and it is said below.
      (swapped, a place left) sends the set still to come home, and what stands in for it owes its
      own sets (the re-check). The plan's line for it is read from the link, so it is never left
      standing (the review);
-   - it comes back through the day's ease (the second review): a lift under a hard start or
-     "Lighter" takes it into the plan under the ease and is eased again whole, and where an ease it
-     keeps for good held it at its floor, the set stays off, wherever the link is settled (the
-     re-check: a rebuild and the time fit settle it too). A change of the day's settings counts a
-     kept lift's set where it belongs: the lift that gave it counts it as its own, the lift that
-     took it is set from its own sets, and the move is laid again on top; where the day leaves the
-     lift that gave it at its floor, the move is undone at both ends. Held back under an ease, the
-     set leaves that ease's record of the lift that took it, so taking the ease off gives the plan
-     with the move undone at both ends;
+   - it comes back under the day's ease (the second review): the lift that gave it takes it into the
+     plan the ease lies over and is eased again whole, so taking the ease off gives the plan with the
+     move undone at both ends. Where an ease a lift keeps for good held it at its floor, the set
+     stays off, wherever the link is settled (the re-check: a rebuild and the time fit settle it
+     too). A change of the day's settings counts a kept lift's set where it belongs: the lift that
+     gave it counts it as its own, the lift that took it is set from its own sets, and the move is
+     laid again on top; where the day leaves the lift that gave it at its floor, the move is undone
+     at both ends;
+   - one that keeps the lift that took it at its fewest sets stays there through a hard start, as
+     that lift's own;
    - the set is one "the week's need gave", so every rule that holds those back holds it too: a
      muscle inside its window, a day made easier, an illness, high fatigue, a deload week, a day off
      the plan. With no physique chosen nothing moves.
@@ -311,63 +312,75 @@ Weeks planned as the store plans them (the split's order read, the week's need c
 session trained as planned; the last six weeks of nine read, from Monday the 6th of July 2026, so
 that no zone's clock change falls in them. A full gym. Sets a week, a secondary muscle's at half.
 
-**Training times vary, and it matters.** The app reads the last seven days, and the days since a
-muscle trained, to the hour. A lifter who trains at one same minute every day sits exactly on the
-edges of both, which no lifter does. Measured that way first, the V-taper looked better than it is:
-its week was upper, lower, pull and push every week (lats 14.0, side delts 10.5), and Balanced's
-never had an upper day (lats 10.7, side delts 6.3). The numbers below are at times around five in
-the afternoon, up to an hour and a half either way, each physique beside Balanced at the same times.
+**Measured again on 2026-12-22, after two rules under it changed**
+(`docs/research/week-reading-and-leg-weeks.md`). When this work shipped, the app read the last seven
+days to the hour, so the minute a lifter trained could change the session; now the week is read by its
+days. And the split's sessions bring the legs at most twenty sets in any seven days, on four days a week
+and more. The first measurements were also of workouts that ended the moment they began; here each
+lasts as long as it was planned to. The numbers below are at times around five in the afternoon, up to
+an hour and a half either way, each physique beside Balanced at the same times.
 
 **Four days a week (the default schedule), at times that vary.** A lifter on Build muscle alone, 60
 minutes; eight sets of times, 48 weeks read for each:
 
 |                   | Weeks with an upper day | Lats | Side delts | Upper chest | Chest | Upper back | Quads | Hamstrings | Glutes | Calves | Abs |
 | ----------------- | ----------------------- | ---- | ---------- | ----------- | ----- | ---------- | ----- | ---------- | ------ | ------ | --- |
-| Balanced          | 17 of 48                | 12.0 | 6.9        | 7.5         | 10.0  | 13.7       | 11.7  | 11.1       | 11.7   | 5.3    | 6.4 |
-| V-taper           | 35 of 48                | 12.8 | 9.3        | 7.9         | 10.0  | 13.8       | 12.1  | 11.5       | 12.1   | 5.4    | 6.6 |
-| Bigger upper body | 36 of 48                | 13.1 | 9.5        | 7.9         | 10.7  | 16.1       | 11.5  | 10.9       | 11.5   | 5.2    | 6.3 |
-| Bigger lower body | 0 of 48                 | 10.3 | 6.3        | 7.0         | 9.3   | 12.3       | 14.6  | 13.9       | 14.6   | 6.3    | 7.7 |
+| Balanced          | 0 of 48                 | 10.7 | 6.3        | 7.0         | 9.3   | 12.7       | 13.3  | 12.7       | 13.3   | 6.0    | 7.3 |
+| V-taper           | 48 of 48                | 14.0 | 10.1       | 8.9         | 10.6  | 15.0       | 10.0  | 9.5        | 10.0   | 4.5    | 5.5 |
+| Bigger upper body | 48 of 48                | 14.0 | 9.8        | 9.3         | 12.0  | 16.9       | 10.0  | 9.5        | 10.0   | 4.5    | 5.5 |
+| Bigger lower body | 0 of 48                 | 9.7  | 6.3        | 7.0         | 9.3   | 11.6       | 15.5  | 14.8       | 15.5   | 6.8    | 8.3 |
 
-- What the V-taper gives this lifter is side delts, a third more sets, by bringing an upper day in
-  twice as many weeks. The lats were already within a set of the 13 it asks and gain 0.8; the upper
-  chest gains 0.4. The legs and the abs keep their sets.
+- **What the V-taper gives this lifter is an upper day every week,** where Balanced has a second push,
+  lower or pull day: the lats reach the 13 sets it asks, the side delts go from 6.3 to 10.1 and the
+  upper chest from 7.0 to 8.9, each still short of what it asks. Bigger upper body brings the same
+  upper day. Before the two rules changed, the V-taper's upper day came in 24 of these 48 weeks and
+  Balanced's in 7, by the minute each session was begun: the V-taper's lats had 12.1 sets then, its
+  side delts 8.9 and its upper chest 7.4.
+- **The legs pay for that day.** Balanced comes back to the lower day every third session and gives
+  the quads and glutes a third more than the 10 sets the goals ask. With an upper day they get their
+  10, and the hamstrings 9.5 and the calves 4.5, half a set under theirs.
+- **The arms are trained on two days running a little more often,** the pull day and the push day
+  falling on Thursday and Friday every week: one session in four of the V-taper's and of Bigger upper
+  body's works the triceps too soon (48 of 192; the biceps too on the V-taper), against one in six on
+  Balanced (32) and one in eight on Bigger lower body (24). The legs never are.
+- Bigger lower body gives the legs about two sets a week more, and the upper body gives up about one:
+  the lats 9.7 against 10.7, the upper back 11.6 against 12.7.
 - No physique brings a lift for the obliques: no session of any split has one (see Known limits).
-- Bigger lower body gives the legs about three sets a week more, and the upper body gives them up:
-  the lats 10.3 against 12.0, the upper back 12.3 against 13.7.
 
 **Every schedule.** 48 of them (two to six days; 45, 60 and 75 minutes; Build muscle and Strength),
-through the store itself, each at three sets of times: 144 runs of a physique, each against Balanced
-at the same times.
+each at three sets of times: 144 runs of a physique, each against Balanced at the same times.
 
-|                   | Change in sets a week, on average                                                                                     | A named muscle more than 0.3 sets below Balanced while short of its week | Too-soon sessions (Balanced: 957 of 3,456) |
+|                   | Change in sets a week, on average                                                                                     | A named muscle more than 0.3 sets below Balanced while short of its week | Too-soon sessions (Balanced: 979 of 3,456) |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------ |
-| V-taper           | side delts +1.2, lats +0.8, biceps +0.4, upper chest +0.2, triceps -0.3                                               | 29 of 720                                                                | 959                                        |
-| Bigger upper body | upper back +1.9, rear delts +1.8, side delts +0.8, chest +0.5, lats +0.5, upper chest +0.1, triceps -0.1, biceps -1.9 | 89 of 1,152                                                              | 921                                        |
-| Bigger lower body | quads +0.9, hamstrings +0.8, glutes +0.8, calves +0.6                                                                 | 8 of 576                                                                 | 923                                        |
+| V-taper           | side delts +1.1, lats +0.8, biceps +0.3, upper chest +0.2, triceps -0.3                                               | 24 of 720                                                                | 1,022                                      |
+| Bigger upper body | upper back +2.1, rear delts +1.9, side delts +0.7, lats +0.4, chest +0.3, upper chest +0.1, triceps -0.5, biceps -2.0 | 108 of 1,152                                                             | 972                                        |
+| Bigger lower body | quads +0.8, glutes +0.8, hamstrings +0.6, calves +0.5                                                                 | 17 of 576                                                                | 1,015                                      |
 
-- **Recovery:** sessions that come too soon are level with Balanced's or under. Single runs differ
-  both ways: three or more over their Balanced twin in 19 of the 432 (seven at most, in six weeks),
-  three or more under it in 34.
-- At 60 and 75 minutes on four to six days, the V-taper's side delts gain in every run, 0.4 to 3.8
-  sets a week and 2.1 on average. Its lats gain 1.0 a week where Balanced leaves them short of the
-  week the V-taper asks, and 0.3 where it does not.
+- **Recovery:** the V-taper and Bigger lower body have about one session in a hundred more that comes
+  too soon than Balanced, Bigger upper body as good as none. All four have fewer than before the two
+  rules changed (1,060, 1,068, 1,128, and 1,094 on Balanced). Single runs differ more: three or more
+  over their Balanced twin in 30 of the 432 (eight at most, in six weeks), every one on Strength, and
+  three or more under it in 16.
+- At 60 and 75 minutes on four to six days, the V-taper's side delts gain in every run, 0.7 to 3.8
+  sets a week and 2.0 on average. Its lats gain 1.0 a week where Balanced leaves them short of the
+  week the V-taper asks, and 0.1 where it does not.
 - The physique asks three more sets of a muscle at most; a plan can give more, because a session
-  brought forward brings its whole sets. In 56 of the 432 runs a muscle the physique names averaged
-  more than three sets a week over Balanced, at most 5.5 (Bigger lower body, the default schedule at
-  75 minutes).
-- **Weeks heavy on the legs are the rotation's own.** A week past 24 sets of the quads, hamstrings
-  or glutes comes in 15 of Balanced's 144 runs, and in 16, 15 and 16 of the physiques', nearly all on
-  five and six Strength days, where one calendar week can hold three or four leg days (30 sets at
-  most on Balanced, 35 in one run of Bigger upper body). Past 20 sets: 18 runs on Balanced, 17 on
-  the V-taper, 23 on Bigger upper body and 25 on Bigger lower body.
+  brought forward brings its whole sets. In 52 of the 432 runs a muscle the physique names averaged
+  more than three sets a week over Balanced, at most 6.4 (Bigger upper body's upper back on six
+  Strength days, see Known limits).
+- **No week is heavy on the legs on four days and more:** no seven days pass 21 sets of the quads,
+  hamstrings or glutes on Balanced, the V-taper or Bigger upper body, and 22 on Bigger lower body (11
+  of its 90 runs), the split's own twenty and the sets the week's need adds. Before, seven days past 24
+  came in 39 to 51 of the 90 runs of each. On two and three days a week the rule has no say, and seven
+  days can still hold 27, or 28 on Bigger lower body, as before.
 - The rotation of sessions is sensitive: with every session at one same minute, a run with the
   physique reaching no session choice at all still differed from Balanced's split in 11 of 48
-  schedules and moved the too-soon count by about ten. Single weeks vary; the averages are the
-  reading to trust.
+  schedules and moved the too-soon count by about ten (read before the two rules changed). Single
+  weeks vary; the averages are the reading to trust.
 
 **The rule for the day's session, chosen from fourteen variants** by the first sweep, every session
-at nine in the morning (four of them; the rule built was then measured again at times that vary,
-above):
+at nine in the morning, before the leg week had its rule (four of them; the rule built is measured
+again above):
 
 | Rule                                                                | V-taper, default week               | Bigger lower body, default week                  | Strength on five days, Bigger lower body                                                                        | A leg muscle past 20 sets where Balanced was not |
 | ------------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
@@ -378,27 +391,31 @@ above):
 
 ## Known limits
 
-- **The upper chest gains little:** 0.2 sets a week on average over every schedule and 0.4 on the
-  default week, toward the 12 the V-taper asks. Its lift, the incline press, takes a set only where
+- **The upper chest gains little:** 0.2 sets a week on average over every schedule, and 1.9 on the
+  default week, 8.9 of the 12 the V-taper asks. Its lift, the incline press, takes a set only where
   a lift can give one, and the side delts and the lats, the most emphasised, take first; at three
   days the curl works the biceps and forearms the day still owes.
-- **At 45 minutes hardly a set moves** (5 in 3,456 sessions): the V-taper's side delts gain 0.6 sets
-  a week there, its lats and upper chest 0.2 at most. The other physiques still move whole sessions:
-  Bigger lower body on Monday to Thursday gives the quads 15.0 sets a week against Balanced's 11.7.
+- **At 45 minutes no set moves** (none in 3,456 sessions): the V-taper's side delts gain 0.4 sets a
+  week there, its lats and upper chest nothing. The other physiques still move whole sessions:
+  Bigger lower body on Monday to Thursday gives the quads 15.0 sets a week against Balanced's 9.5.
   The targets, the coverage card, the catch-up and "Longer would help" read the physique at every
   length. The time fit's order is unchanged by this work.
-- **Bigger upper body on five and six Strength days** trains the upper back 18.1 sets a week on
-  average (Balanced 16.4; target 15), 21.0 at most (Balanced 20.1): it rides with the sessions the
-  physique's other muscles bring forward.
+- **Bigger upper body on five and six Strength days** trains the upper back 19.2 sets a week on
+  average (Balanced 16.4; target 15): it rides with the sessions the physique's other muscles bring
+  forward. On six days it comes to 22.0 at 45 minutes and 24.3 to 25.3 at 60 and 75 (Balanced 16.4, and
+  17.9 to 20.7; it had 17.9 to 20.7 itself before the leg week's rule): the legs hold to two full
+  sessions in seven days, so four of the six sessions are for the upper body. Half of a pressing or
+  rowing set for a second muscle is in that count, and the upper body has no such most
+  (`docs/research/week-reading-and-leg-weeks.md`).
 - **Bigger upper body takes the pull-up over the chin-up,** for the lats and the upper back: the
-  biceps get fewer sets than on Balanced in 140 of 144 runs, 1.9 fewer a week on average, and at
-  three days 9.9 against Balanced's 10.6, under their own 11.
-- **Bigger lower body on Monday to Thursday alternates weeks of two lower days with weeks of one**:
-  20 quad sets in one week and 10 in another, 14.5 a week on average against Balanced's 12.1. While
-  the legs are short of the physique's 13 sets they keep pulling their session forward, even where
-  their share no longer counts.
+  biceps get fewer sets than on Balanced in 141 of 144 runs, 2.0 fewer a week on average, and at
+  three days 9.8 against Balanced's 10.6, under their own 11.
+- **Bigger lower body on Monday to Thursday mixes weeks of two lower days with weeks of one**: 20
+  quad sets in one week and 11 in another, 14.8 a week on average against Balanced's 9.8. While the
+  legs are short of the physique's 13 sets they keep pulling their session forward, even where their
+  share no longer counts.
 - **A Strength lifter on the V-taper, Monday to Thursday,** trains the upper chest less than on
-  Balanced: 4.3 sets a week on average against 5.9. The push day comes the day after the full-body
+  Balanced: 4.3 sets a week on average against 5.7. The push day comes the day after the full-body
   day there, where Balanced has it at the end of the week.
 - **Muscles with no slot in the lifter's split.** The obliques have none in any session, and the
   rear delts and traps none at three days a week. Picked in Custom emphasis, they reach the plan
@@ -407,8 +424,8 @@ above):
   gives them none directly).
 - **Custom emphasis on a muscle the week already covers** raises its target and its priority, and
   moves no set: there is no set to move it from that it does not already have.
-- **Six Strength days at 60 minutes** bring a few more sessions in too soon on the V-taper, 20 of 36
-  against Balanced's 16 (Bigger upper body 17). A recovery check in the choice of session was tried
+- **Six Strength days at 60 minutes** bring one more session in too soon on the V-taper, 19 of 36
+  against Balanced's 18 (Bigger upper body 15). A recovery check in the choice of session was tried
   on the first sweep and dropped: it brought no total down, and planning took about half as long
   again.
 - **A set moved stays moved only while both lifts hold it.** Held back by a hard start, it is not
@@ -416,11 +433,11 @@ above):
   lift already under way, it does not come back to that lift: the day then has a set fewer than with
   no set moved. Where the lift that gave it is skipped or planned again (a new length or a place
   changed, for example), the lift that took it keeps it, as a set the week's need gave, and from
-  then on it is held as those are (four limits of those sets that predate this work are in the
-  round's report). Skipping the rest of a lift under way that took a set skips that set with the
-  rest: the lift that gave it keeps its count, the day ends a set short, and the plan's line for
-  the move stays. A moved set logged out of order (the lift's last set first) counts as done, as
-  the day's hold reads every set the week's need gave, from the lift's end. Most of the differences
+  then on it is held as those are. Skipping the rest of a lift under way that took a set skips that
+  set with the rest: the lift that gave it keeps its count, the day ends a set short, and the plan's
+  line for the move stays. A lift's sets are alike, so a moved set is still to come while its lift has
+  another to do, whichever was logged first (until 2026-12-22 one logged out of order counted as
+  done). Most of the differences
   a fuzz of the day's changes still finds against the same day with no set moved come this way, or
   from a lift under way, a count set by hand, or a time fit that places the same minutes
   differently.

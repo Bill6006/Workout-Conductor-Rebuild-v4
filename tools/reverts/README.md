@@ -28,6 +28,8 @@ still pass means the rule has no test that guards it.
 | `mutate-cross-place.py` | The cross-place report's fix | 7 |
 | `mutate-final-polish.py` | The final polish: Why this workout after a swap, the learned row | 16 |
 | `mutate-plate-drawing.py` | The plate drawing, as the owner's reference draws it | 22 |
+| `mutate-physique-goal.py` | The Physique Goal | 132 |
+| `mutate-planning-limits.py` | The planning limits: the week by the calendar, the leg week, the week's extra sets | 154 |
 
 The tables are data: each row is `(name, file, old, new, tests, nth)`. From M30 on, a round's table
 is written from its `table_mNN.txt`: edit the `.txt`, then run `python3 table_mNN.py`. Never write a
@@ -55,7 +57,8 @@ python3 tools/reverts/mutate-m30.py --repo="$COPY" | tee m30-reverts.log
 - **Flags:**
   - `--check` only checks that every anchor is found once.
   - Name prefixes (`6a 31b`) run only those entries.
-  - `--utc` (M28 on) runs the tests in UTC and then `scripts/test-zones.mjs`, as CI does.
+  - `--utc` (M28 on) runs the tests in UTC and then `scripts/test-zones.mjs`, as CI does (M31 and M33
+    only where the tests in UTC catch nothing).
   - `--all` (M26) adds the M23 to M25 tables.
   - `--resume=log1,log2` (M26) skips entries those logs already report.
 - **Guard prefix lists.** An empty `$(…)` passes no prefix and runs the whole table: check it with

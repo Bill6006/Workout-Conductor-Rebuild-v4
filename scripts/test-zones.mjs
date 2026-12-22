@@ -32,8 +32,17 @@ const FILES = [
   'src/engine/readiness/lifeMirror.test.ts',
   // Maintenance 36: the schedule watch's easier days, counted on this device's calendar.
   'src/engine/planning/scheduleWatch.test.ts',
-  // The Physique Goal's weeks: the app reads the last seven days to the hour, so nine weeks that
-  // crossed New York's clock change passed there and failed in UTC, on CI.
+  // The week read by its days, and the legs' sets in any seven: calendar days on this device, over a
+  // clock change too.
+  'src/engine/volume/lastDays.test.ts',
+  'src/engine/volume/weekReading.test.ts',
+  'src/engine/volume/legWeek.test.ts',
+  // The coach's week on a workout under way over midnight: the day it was begun.
+  'src/features/coach/coachWeek.test.ts',
+  // The days a catch-up is offered on, the fourteenth after the last workout among them.
+  'src/engine/planning/catchUpDay.test.ts',
+  // The Physique Goal's weeks: read to the hour, as the app then read the last seven days, nine
+  // weeks that crossed New York's clock change passed there and failed in UTC, on CI.
   'src/engine/workoutGenerator/physiqueSession.test.ts',
 ];
 

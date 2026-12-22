@@ -66,8 +66,8 @@ MUTATIONS = [
      "  if (ahead.some((day) => !days.has(day.day) || !split.has(day.templateId))) return null;\n",
      "", [T_ORDER], None),
     ("O19 ... read from the split's latest session, no catch-up", SPLIT,
-     "        !(typeof record.templateId === 'string' && OFF_ROTATION.has(record.templateId)),\n",
-     "        true,\n", [T_ORDER], None),
+     "      (record) => record.startedAt <= now && !offRotation(record),\n",
+     "      (record) => record.startedAt <= now,\n", [T_ORDER], None),
 
     # The recovery model's windows of each planned session.
     ("R1 each moved by what the lifter's own sessions taught", RECOVERY,
@@ -97,13 +97,13 @@ MUTATIONS = [
 
     # The generator.
     ("G1 the day planned in the order", GEN,
-     "    orderedTemplate(profile, constraints.splitOrder, now) ??\n", "", [T_ORDER, T_STORE], None),
+     "    orderedTemplate(profile, constraints.splitOrder, day) ??\n", "", [T_ORDER, T_STORE], None),
     ("G2 ... only a template of the split", GEN,
      "  return day ? splitFor(profile).find((candidate) => candidate.id === day.templateId) : undefined;\n",
      "  return day ? TEMPLATES.find((candidate) => candidate.id === day.templateId) : undefined;\n",
      [T_ORDER], None),
     ("G3 Why this workout says it", GEN,
-     "    ...orderedLines(constraints.splitOrder, now, template),\n", "", [T_ORDER, T_STORE], None),
+     "    ...orderedLines(constraints.splitOrder, day, template),\n", "", [T_ORDER, T_STORE], None),
     ("G4 ... only where the order gave the day another template", GEN,
      "  if (!order || !day || day.templateId !== template.id || day.was === day.templateId) return [];\n",
      "  if (!order || !day) return [];\n", [T_ORDER], None),
@@ -254,19 +254,19 @@ MUTATIONS = [
      "    past = [...past, plannedRecord(workout, at, null)];\n", [T_ORDER], None),
     ("K7 ... with today's", GEN,
      "    const today = keepingOrder(\n"
-     "      plannedRecord(plain, now, { exerciseId: push.exercise.id, sets: push.extraSets }),\n"
+     "      plannedRecord(plain, day, { exerciseId: push.exercise.id, sets: push.extraSets }),\n"
      "      constraints.splitOrder,\n    );\n",
-     "    const today = plannedRecord(plain, now, { exerciseId: push.exercise.id, sets: push.extraSets });\n",
+     "    const today = plannedRecord(plain, day, { exerciseId: push.exercise.id, sets: push.extraSets });\n",
      [T_ORDER], None),
     ("K8 ... and a rebuild's keeping the extra", GEN,
      "      keepingOrder(\n        plannedRecord(\n          {\n"
      "            locationId: location?.id ?? null,\n            templateId: template.id,\n"
      "            blocks: entries.map((entry) => straightBlock(entry, exerciseOf)),\n"
-     "          },\n          now,\n          null,\n        ),\n        constraints.splitOrder,\n      ),\n",
+     "          },\n          day,\n          null,\n        ),\n        constraints.splitOrder,\n      ),\n",
      "      plannedRecord(\n        {\n"
      "          locationId: location?.id ?? null,\n          templateId: template.id,\n"
      "          blocks: entries.map((entry) => straightBlock(entry, exerciseOf)),\n"
-     "        },\n        now,\n        null,\n      ),\n",
+     "        },\n        day,\n        null,\n      ),\n",
      [T_ORDER], None),
 
     # The deload's days.
@@ -287,5 +287,6 @@ MUTATIONS = [
     ("C2 Plan's week in the order", PLANSCREEN, "            order,\n", "", [T_SCREENS], None),
     ("C3 Plan says it", PLANSCREEN, "        {orderLine ? (\n", "        {false ? (\n", [T_SCREENS], None),
     ("C4 the coach's week in the order", USECOACH,
-     "            ? (session.constraints.splitOrder ?? null)\n", "            ? null\n", [T_SCREENS], None),
+     "            order: session.constraints.splitOrder ?? null,\n", "            order: null,\n",
+     [T_SCREENS], None),
 ]

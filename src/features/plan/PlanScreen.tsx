@@ -55,19 +55,23 @@ export function PlanScreen() {
     state.session && localDayKey(state.session.createdAt) === localDayKey(nowIso)
       ? state.session.duration
       : 'default';
-  // The split's order kept with today's plan (Maintenance 38): the week as the plan builds it.
-  const order =
+  // What is kept with today's plan, for the week as the plan builds it: the split's order
+  // (Maintenance 38), and the sets its week's need asks of today (Maintenance 34).
+  const kept =
     state.session && localDayKey(state.session.createdAt) === localDayKey(nowIso)
-      ? (state.session.constraints.splitOrder ?? null)
+      ? state.session.constraints
       : null;
+  const order = kept?.splitOrder ?? null;
+  const carry = kept?.carry ?? null;
   const week = useMemo(
     () =>
       profile
         ? planWeek(profile, location, state.history, nowIso, state.learnedResets, todayLength, {
             order,
+            carry,
           })
         : [],
-    [profile, location, state.history, nowIso, state.learnedResets, todayLength, order],
+    [profile, location, state.history, nowIso, state.learnedResets, todayLength, order, carry],
   );
   const orderLine = order ? splitOrderLine(order, week) : null;
   const coverage = useMemo(

@@ -276,8 +276,10 @@ work was measured, neither in the app:
 No app code changed for either.
 
 **Found in passing, and older than this work.** Mending any of these would change how the app plans
-with no physique chosen, so they are left for the owner's word. Four are of the sets the week's need
-gives a lift (Maintenance 34):
+with no physique chosen, so they are left for the owner's word. (All six were fixed on that word in
+the next round, `docs/reports/planning-limits.md`; the physiques' numbers moved with the last two, and
+`docs/research/physique-goal.md`, Measured, has them as they are now.) Four are of the sets the
+week's need gives a lift (Maintenance 34):
 
 1. A hard start's ease keeps a lift's sets but not which of them the week's need gave (`carried`):
    a change made under a hard start brings those sets back, and the day no longer holds them.

@@ -93,6 +93,7 @@ import {
   type PostponeRefusal,
 } from '../workout/sequence';
 import { precedingWorkToday } from '../recovery/sessionContext';
+import { workoutDay } from '../volume/lastDays';
 import { withOrderLines } from '../workoutGenerator/orderLines';
 import { isPhysiqueMoveLine, settleGiven, withMoveLines } from '../workoutGenerator/physiqueMove';
 import { DELOAD_LOAD_SCALE, DELOAD_RIR_DELTA } from '../planning/deload';
@@ -131,6 +132,7 @@ import {
   type CarryGate,
   movedToCome,
   dropCarried,
+  dropMoved,
   holdsCarry,
   sayCarried,
 } from '../workoutGenerator/generate';
@@ -305,18 +307,17 @@ export function recalibrate(request: RecalibrationRequest): RecalibrationResult 
     const plain = bare === shown ? request : { ...request, workout: bare };
     const layer: Layer = {
       shown,
-      finish: (workout, constraints) =>
-        constraints.badStart || (constraints.lighter?.length ?? 0) > 0
-          ? easeTheRest(workout, plain, constraints)
-          : withoutMarks(workout),
+      finish: (workout, constraints) => {
+        const picked = lighterPickedUp(workout, plain, constraints);
+        const held = heldCarry(picked, plain, constraints);
+        // A set moved for the Physique Goal, as the change leaves the two lifts (`movesSettled`).
+        const settled = movesSettled(held, plain);
+        return easeLaid(settled, plain, constraints);
+      },
     };
     const outcome = execute(plain, scope, layer);
     const constraints = outcome.constraints;
-    const carried = lighterPickedUp(outcome.workout, plain, constraints);
-    const held = heldCarry(carried, plain, constraints);
-    // A set moved for the Physique Goal, as the change leaves the two lifts (`movesSettled`).
-    const settled = movesSettled(held, plain, carried);
-    const next = heldToTheDay(layer.finish(settled, constraints), request, constraints);
+    const next = heldToTheDay(layer.finish(outcome.workout, constraints), request, constraints);
     markEmptied(constraints, request, next);
     // The time and the lines say what the plan now holds, eased or given back.
     if (next !== outcome.workout || bare !== shown) {
@@ -339,7 +340,9 @@ export function recalibrate(request: RecalibrationRequest): RecalibrationResult 
       previous: shown,
       next,
       changes,
-      notes: held === carried ? outcome.notes : [...(outcome.notes ?? []), CARRY_HELD],
+      notes: weeksSetsWait(shown, outcome.workout, next)
+        ? [...(outcome.notes ?? []), CARRY_HELD]
+        : outcome.notes,
     });
     const workout: GeneratedWorkout = {
       ...next,
@@ -412,7 +415,8 @@ interface Outcome {
 
 /**
  * A hard start's ease as a layer over the plan (Maintenance 26, the sixth pass of item 42): the
- * workout as the lifter sees it, and the ease laid over a plan made under it.
+ * workout as the lifter sees it, and what the day lays over a plan made under it. A change returns
+ * the plan, never the plan laid over: one whose words say what was eased reads them off `finish`.
  */
 interface Layer {
   shown: GeneratedWorkout;
@@ -801,6 +805,7 @@ function rebuild(
     location: request.location,
     history: request.history,
     now: request.timestamp,
+    day: dayOfPlan(request),
     duration: choice,
     constraints: generation,
     maxes: request.maxes,
@@ -823,12 +828,17 @@ function rebuild(
   return workout;
 }
 
+/** An instant of the calendar day the plan is of: the one the workout was begun on (`workoutDay`). */
+const dayOfPlan = (
+  request: Pick<RecalibrationRequest, 'completed' | 'history' | 'timestamp'>,
+): string => workoutDay(request.completed.startedAt, request.history, request.timestamp);
+
 /**
  * The week's need the plan carries into a rebuild (Maintenance 34), with the muscles the lifter chose
  * to go lighter on (Maintenance 33, the "too soon" card's option), whose lifts take none of it, so
  * their room goes to the rest (the review of Maintenance 34: a set for the chest stayed on the bench
- * press with the triceps gone lighter). What the day holds back after the change, a hard start among
- * it, comes off in `heldCarry`.
+ * press with the triceps gone lighter). What the day holds back after the change comes off in
+ * `heldCarry`; what a hard start holds back is laid over the plan with its ease (`easeLaid`).
  */
 function carryOf(
   constraints: SessionConstraints,
@@ -852,7 +862,7 @@ function orderHeld(
 ): boolean {
   const order = constraints.splitOrder;
   if (!order) return false;
-  const today = order.days.find((day) => day.day === localDayKey(request.timestamp));
+  const today = order.days.find((day) => day.day === localDayKey(dayOfPlan(request)));
   if (whole || today === undefined || today.templateId === request.workout.templateId) {
     return true;
   }
@@ -895,9 +905,62 @@ function orderAgain(
 const CARRY_HELD = 'Sets for what this week is short of wait for another day.';
 
 /**
+ * Whether a change holds back sets of the week's need the lifter saw on a lift: still on it in the
+ * plan the change left, off it as the day lays that plan. Held back by a hard start already, they
+ * are not said again at every change after it.
+ */
+function weeksSetsWait(
+  shown: GeneratedWorkout,
+  plan: GeneratedWorkout,
+  next: GeneratedWorkout,
+): boolean {
+  const on = (workout: GeneratedWorkout) =>
+    new Map(allEntries(workout.blocks).map((entry) => [entry.id, entry]));
+  const [plans, nexts] = [on(plan), on(next)];
+  return allEntries(shown.blocks).some((entry) => {
+    const [left, now] = [plans.get(entry.id), nexts.get(entry.id)];
+    if (!entry.carried || !left) return false;
+    // One that stays as the lift's own (`heldCarry`) waits for no other day.
+    return (
+      (now?.carried ?? 0) < (left.carried ?? 0) &&
+      (now ? workingSets(now).length : 0) < workingSets(left).length
+    );
+  });
+}
+
+/**
+ * Takes sets the week's need gave off a workout's lifts, in place, as many as `off` takes of each:
+ * their blocks' rounds and the week's lines follow. The lifts that lost any.
+ */
+function weeksSetsOff(
+  workout: GeneratedWorkout,
+  off: (entry: WorkoutEntry, block: WorkoutBlock) => number,
+): Set<string> {
+  const lost = new Set<string>();
+  for (const block of workout.blocks) {
+    const fewer = block.entries.filter((entry) => off(entry, block) > 0);
+    if (fewer.length === 0) continue;
+    for (const entry of fewer) lost.add(entry.id);
+    syncRounds(block);
+    relabel(block);
+  }
+  if (lost.size > 0) sayCarried(workout);
+  return lost;
+}
+
+/**
  * The sets the week's need gave, kept only where the day still allows them after a change (the
- * review of Maintenance 34): "Lighter", a check-in or a hard start can hold a muscle back with
- * nothing built again. Their sets still to do go, never one logged; the lines say what is left.
+ * review of Maintenance 34): "Lighter" or a check-in can hold a muscle back with nothing built
+ * again. Their sets still to do go, never one logged; the lines say what is left.
+ *
+ * What a hard start holds back is laid over the plan with its ease (`easeLaid`), but for what
+ * taking it back could not give again. On a lift that keeps its sets for good, under way as the hard
+ * start came or keeping an ease, the week's sets still to do go for good too. A set moved for the
+ * Physique Goal goes home for good: the lift that gave it may be under way by then.
+ *
+ * A hard start never takes a lift under its fewest sets, as its ease never does (`fewestLeft`). Where
+ * an end time trimmed a lift's own to one and a set moved to it made two, that set is the lift's own
+ * from here: sent home, it left the lift one set (the review of the planning-limits round).
  */
 function heldCarry(
   workout: GeneratedWorkout,
@@ -906,36 +969,26 @@ function heldCarry(
 ): GeneratedWorkout {
   if (!allEntries(workout.blocks).some((entry) => (entry.carried ?? 0) > 0)) return workout;
   const gate = dayGate(workout, request, constraints);
+  const hardStart = constraints.badStart === true;
+  const begun = new Set(request.completed.sets.map((set) => set.entryId));
   const { isDone } = classify(request);
   const held = cloneWorkout(workout);
-  let changed = false;
-  for (const block of held.blocks) {
-    let gone = 0;
-    for (const entry of block.entries) {
-      if ((entry.carried ?? 0) > 0 && !holdsCarry(gate, entry.exerciseId)) {
-        const moved = entry.carriedFrom?.length ?? 0;
-        const went = dropCarried(entry, isDone);
-        gone += went;
-        // A set moved for the Physique Goal and held back goes back to the lift that gave it
-        // (`movesSettled`), so the record a day's ease keeps of this lift loses it too: taking the
-        // ease off gives the plan with the move undone at both ends (the second review: a hard
-        // start taken back gave this lift the set again beside the one given back). The week's own
-        // sets keep to the record as they always have.
-        if (moved > 0) withoutRecordSets(entry, Math.min(went, moved));
-      }
-    }
-    if (gone > 0) {
-      syncRounds(block);
-      relabel(block);
-      changed = true;
-    }
-  }
-  if (!changed) return workout;
-  sayCarried(held);
-  return held;
+  let owned = false;
+  const lost = weeksSetsOff(held, (entry, block) => {
+    if (!holdsCarry(gate, entry.exerciseId)) return dropCarried(entry, isDone);
+    if (!hardStart || isStopped(entry)) return 0;
+    const own = workingSets(entry).length - (entry.carried ?? 0);
+    if (fewerOfTheWeeks(held, entry, fewestLeft(entry, held.blocks) - own)) owned = true;
+    const keeps = entry.eased?.kept === true || block.entries.some((one) => begun.has(one.id));
+    return keeps ? dropCarried(entry, isDone) : dropMoved(entry, isDone);
+  });
+  return owned || lost.size > 0 ? held : workout;
 }
 
-/** Whether the day as it now stands holds the week's sets, for each lift (`heldCarry`). */
+/**
+ * Whether the day as it now stands holds the week's sets, for each lift (`heldCarry`). A hard start
+ * is no part of it: what it holds back lies over the plan (`easeLaid`).
+ */
 function dayGate(
   workout: GeneratedWorkout,
   request: RecalibrationRequest,
@@ -949,25 +1002,52 @@ function dayGate(
     closed:
       offPlanSpec(constraints, workout) !== null ||
       constraints.deload !== null ||
-      constraints.badStart === true ||
       (dayAdjust(constraints)?.sets ?? 0) < 0,
     lighter: constraints.lighter,
   });
 }
 
-/** The last `count` working sets taken off the record a day's ease keeps of a lift, never its last. */
-function withoutRecordSets(entry: WorkoutEntry, count: number): void {
-  const was = entry.eased;
-  if (!was?.sets || was.kept || count <= 0) return;
-  if (was.exerciseId !== undefined && was.exerciseId !== entry.exerciseId) return;
-  let sets = was.sets;
-  for (let gone = 0; gone < count; gone += 1) {
-    const working = sets.filter((set) => set.kind === 'working');
-    if (working.length <= 1) break;
-    const last = working[working.length - 1];
-    sets = sets.filter((set) => set !== last);
+/**
+ * A set added by hand under a hard start is one on what the lifter sees, and the count stays when the
+ * ease comes off (the sixth pass of item 42): the sets of the week's need the hard start holds back
+ * are no part of it, and go from the plan first. A set taken off needs no such step: it takes them
+ * first of itself (`fewerOfTheWeeks`).
+ */
+function withoutHeldSets(
+  workout: GeneratedWorkout,
+  entry: WorkoutEntry,
+  request: RecalibrationRequest,
+): void {
+  if (!request.constraints.badStart) return;
+  if (dropCarried(entry, classify(request).isDone) > 0) sayCarried(workout);
+}
+
+/**
+ * Marks so many fewer of a lift's sets as the week's, its sets as they stand; true where any was. Sets
+ * the lifter takes off by hand come off the week's first: left standing past the sets the lift still
+ * has, the mark had the day hold back the lift's own after them, to none at all. And a set that keeps
+ * a lift at its fewest through a hard start is its own (`heldCarry`). One of them moved for the
+ * Physique Goal is given for good, and goes to no other lift.
+ */
+function fewerOfTheWeeks(workout: GeneratedWorkout, entry: WorkoutEntry, count: number): boolean {
+  const had = entry.carried ?? 0;
+  if (had === 0 || count <= 0) return false;
+  const left = Math.max(0, had - count);
+  if (left > 0) entry.carried = left;
+  else {
+    delete entry.carried;
+    delete entry.carriedFor;
   }
-  entry.eased = { ...was, sets };
+  const from = entry.carriedFrom ?? [];
+  for (const giver of allEntries(workout.blocks)) {
+    if (giver.gave?.to === entry.id && from.indexOf(giver.id) >= left) delete giver.gave;
+  }
+  if (from.length > left) {
+    if (left > 0) entry.carriedFrom = from.slice(0, left);
+    else delete entry.carriedFrom;
+  }
+  sayCarried(workout);
+  return true;
 }
 
 /**
@@ -975,14 +1055,11 @@ function withoutRecordSets(entry: WorkoutEntry, count: number): void {
  * (docs/research/physique-goal.md, `settleGiven`): a set held back, or whose lift was skipped,
  * swapped or stopped, goes back to the lift that gave it, and the plan's lines for the sets moved
  * are read from the plan again. In place, the set held back left the lift that gave it a set short
- * and its line standing (the review). The plan itself where it has no set moved.
+ * and its line standing (the review). The day's ease is laid after it, over the lift with its set
+ * back; one a lift keeps for good is not laid again, and `settleGiven` keeps the set off where it
+ * held the lift at its floor. The plan itself where it has no set moved.
  */
-function movesSettled(
-  workout: GeneratedWorkout,
-  request: RecalibrationRequest,
-  /** The plan before the day's gate held back the week's sets (`heldCarry`). */
-  before: GeneratedWorkout = workout,
-): GeneratedWorkout {
+function movesSettled(workout: GeneratedWorkout, request: RecalibrationRequest): GeneratedWorkout {
   const linked = allEntries(workout.blocks).some(
     (entry) => entry.gave !== undefined || entry.carriedFrom !== undefined,
   );
@@ -990,34 +1067,14 @@ function movesSettled(
   const { isDone } = classify(request);
   const settled = cloneWorkout(workout);
   const changed = new Set<WorkoutBlock>();
-  const floorOf = (entry: WorkoutEntry) => setFloor(entry.role);
   settleGiven(
     allEntries(settled.blocks),
     isDone,
     (entry) => {
       const block = settled.blocks.find((candidate) => candidate.entries.includes(entry));
-      if (!block) return;
-      changed.add(block);
-      // A lift under a day's ease takes its set back through the ease (the second review: laid before
-      // the set came back, the ease passed the lift by as eased, and it kept a set more than with no
-      // set moved): its record, the plan under the ease, takes the set back, less any of the week's
-      // own sets this change held back (`heldCarry`: the record was taken with them), and goes back
-      // on, and the ease is laid again over it whole. An ease the lift keeps for good is not laid
-      // again: `settleGiven` keeps the set off where it held the lift at its floor (`floorOf`).
-      const was = entry.eased;
-      const last = was?.sets && [...was.sets].reverse().find((set) => set.kind === 'working');
-      if (!was?.sets || was.kept || !last) return;
-      if (was.exerciseId !== undefined && was.exerciseId !== entry.exerciseId) return;
-      const at = was.sets.indexOf(last) + 1;
-      const back = { ...cloneSet(last), index: Math.max(...was.sets.map((set) => set.index)) + 1 };
-      entry.eased = { ...was, sets: [...was.sets.slice(0, at), back, ...was.sets.slice(at)] };
-      const had = allEntries(before.blocks).find((other) => other.id === entry.id)?.carried ?? 0;
-      withoutRecordSets(entry, Math.max(0, had - (entry.carried ?? 0)));
-      const record = entry.eased;
-      giveBack(entry, block, record);
-      delete entry.eased;
+      if (block) changed.add(block);
     },
-    floorOf,
+    (entry) => setFloor(entry.role),
   );
   for (const block of changed) {
     syncRounds(block);
@@ -1027,6 +1084,8 @@ function movesSettled(
     ...settled.explanation,
     fittingSteps: withMoveLines(settled.explanation.fittingSteps, settled.blocks, requireExercise),
   };
+  // A lift stopped part done gives up its set still to come with the stop (`closeAtLogged`).
+  sayCarried(settled);
   return settled;
 }
 
@@ -2996,7 +3055,7 @@ function settleKept(
       const push = pushDay({
         profile: request.profile,
         history: request.history,
-        now: request.timestamp,
+        now: dayOfPlan(request),
         deload: settings.deload !== null && settings.deload !== undefined,
       });
       if (!push || (mark === 'extra' && push.extraSets === null)) return null;
@@ -3023,6 +3082,10 @@ function settleKept(
     const before = planned(request.constraints);
     const after = planned(constraints);
     if (before.sets === after.sets && before.rir === after.rir) continue;
+    // The sets the week's need gave are no part of a lift's own count: a day made easier sets it from
+    // its own sets, and the week's lie on top, for the day to hold back once (`heldCarry`). Counted
+    // as its own, a pinned lift lost them to "Make it easier" and then again to the hold, down to
+    // none. On a day made harder they count toward the sets it asks, as they always have.
     // A set moved for the Physique Goal is counted where it belongs: the lift that gave it counts it
     // as its own, and the lift that took it is set from its own sets. The day's settings set each
     // from that count, and the move is laid again on top; where the day now holds it back, it goes
@@ -3035,13 +3098,14 @@ function settleKept(
       ? workout.blocks.flatMap((b) => b.entries).find((other) => other.id === entry.gave?.to)
       : undefined;
     const gives = taker?.carriedFrom?.includes(entry.id) ? 1 : 0;
-    const holds = Math.min(entry.carriedFrom?.length ?? 0, entry.carried ?? 0);
+    const holds = entry.carried ?? 0;
+    const weeks = Math.max(0, holds - (entry.carriedFrom?.length ?? 0));
     const working = entry.sets.filter((set) => set.kind === 'working').length + gives - holds;
     const count =
       after.sets < before.sets
         ? Math.min(after.sets, working)
         : after.sets > before.sets
-          ? Math.max(after.sets, working)
+          ? Math.max(after.sets - weeks, working)
           : working;
     // The lift to push keeps to the push's sets and never goes to failure (Maintenance 27, the
     // review of item 44): a harder day adds no set to it and takes its reserve no lower than one.
@@ -3097,6 +3161,38 @@ function settleKept(
     trimmable.add(entry.id);
   }
   return { workout, trimmable };
+}
+
+/**
+ * The day's ease laid over the plan a change leaves (`easeTheRest`), or the marks of one no longer in
+ * force taken off. A hard start holds back the sets the week's need gave the lifts not begun as well,
+ * laid with its ease and before it, so the ease takes from a lift's own sets alone; the record each
+ * of them keeps is the plan's, those sets still marked, so the next change is made to the plan as it
+ * was and holds them back again. Taken off the plan after the ease, they cost the lift a set of its
+ * own as well, down to one, and came back with the record as its own at the next change.
+ */
+function easeLaid(
+  workout: GeneratedWorkout,
+  request: RecalibrationRequest,
+  constraints: SessionConstraints,
+): GeneratedWorkout {
+  if (!constraints.badStart) {
+    return (constraints.lighter?.length ?? 0) > 0
+      ? easeTheRest(workout, request, constraints)
+      : withoutMarks(workout);
+  }
+  const { isDone } = classify(request);
+  const held = cloneWorkout(workout);
+  const lost = weeksSetsOff(held, (entry) => dropCarried(entry, isDone));
+  // The plan under the ease says its line for them (`underTheEase`). Where the change took the last
+  // lift that held any (a skip, a finish early), none is held back here and the line goes all the same.
+  const said = lost.size > 0 || sayCarried(held);
+  const eased = easeTheRest(said ? held : workout, request, constraints);
+  for (const id of lost) {
+    const plan = findEntry(workout, id);
+    findEntry(eased, id).entry.eased = recordOf(plan.entry, plan.block);
+  }
+  return eased;
 }
 
 /**
@@ -3207,17 +3303,23 @@ function easeTake(
     entry.manual?.sets === true ||
     entry.slot === undefined ||
     (hard ? handed.length > 0 : handed.some((lift) => lift.stopped?.record?.sets !== undefined));
-  // The floor is the slot's: what stands in counts the sets the lift it took over did, and keeps one
-  // of its own, as the lift under way would have kept its sets to the floor.
-  const did = handed.reduce(
+  const room = count - fewestLeft(entry, blocks);
+  return kept ? 0 : Math.min(fewer, Math.max(0, room));
+}
+
+/**
+ * The fewest working sets an ease leaves a lift not begun, and a hard start holds the week's back to
+ * (`heldCarry`): the floor a check-in keeps (`setFloor`). The floor is the slot's: what stands in
+ * counts the sets the lift it took over did, and keeps one of its own, as the lift under way would
+ * have kept its sets to the floor. Read without them, a squat stopped at three of its four sets for a
+ * sore back left the hack squat after it three more under a hard start, two of them the week's.
+ */
+function fewestLeft(entry: WorkoutEntry, blocks: readonly WorkoutBlock[]): number {
+  const did = stoppedBefore(blocks, entry).reduce(
     (sum, lift) => sum + lift.sets.filter((set) => set.kind === 'working').length,
     0,
   );
-  const room =
-    did > 0
-      ? Math.min(count + did - setFloor(entry.role), count - 1)
-      : count - setFloor(entry.role);
-  return kept ? 0 : Math.min(fewer, Math.max(0, room));
+  return Math.max(1, setFloor(entry.role) - did);
 }
 
 /**
@@ -3414,13 +3516,15 @@ function easeOf(constraints: SessionConstraints): { fewer: number; reserve: numb
 }
 
 /**
- * A lift's record as it stands: its sets and reasons, and its own settings with them (its rest, its
- * block's when it has one of its own, its ramps and drop set, and what was set by hand).
+ * A lift's record as it stands: its sets, those the week's need gave among them, and reasons, and its
+ * own settings with them (its rest, its block's when it has one of its own, its ramps and drop set,
+ * and what was set by hand).
  */
 function recordOf(entry: WorkoutEntry, block: WorkoutBlock): NonNullable<WorkoutEntry['eased']> {
   return {
     exerciseId: entry.exerciseId,
     sets: entry.sets.map(cloneSet),
+    ...weeksMarks(entry),
     ...(entry.progression ? { progression: entry.progression } : {}),
     settings: {
       restSeconds: entry.restSeconds,
@@ -3429,6 +3533,16 @@ function recordOf(entry: WorkoutEntry, block: WorkoutBlock): NonNullable<Workout
       ...(entry.manual ? { manual: { ...entry.manual } } : {}),
       ...(block.kind === 'straight' ? { blockRest: block.restBetweenRoundsSeconds } : {}),
     },
+  };
+}
+
+/** How many of a lift's sets the week's need gave, and for which muscles, to lay on its record. */
+function weeksMarks(
+  from: Pick<WorkoutEntry, 'carried' | 'carriedFor'>,
+): Pick<WorkoutEntry, 'carried' | 'carriedFor'> {
+  return {
+    ...(from.carried !== undefined ? { carried: from.carried } : {}),
+    ...(from.carriedFor !== undefined ? { carriedFor: [...from.carriedFor] } : {}),
   };
 }
 
@@ -3632,6 +3746,9 @@ export function planUnderTheEase(workout: GeneratedWorkout): GeneratedWorkout {
     estimatedMinutes: Math.round(time.totalMinutes),
     overByMinutes: overBy,
   };
+  // The line for the week's sets counts those the copy holds, in the room its own length leaves: a
+  // lift stopped is out of it, and the minutes left that day are not its own.
+  sayCarried(plan);
   return withoutEase(plan);
 }
 
@@ -3697,6 +3814,7 @@ function underTheEase(workout: GeneratedWorkout, completed: CompletedWork): Gene
   const held = (entry: WorkoutEntry) => entry.eased !== undefined && !entry.eased.kept;
   if (!kept.blocks.some((block) => block.entries.some(held))) return kept;
   const bare = cloneWorkout(kept);
+  let weeks = false;
   for (const block of bare.blocks) {
     if (!block.entries.some(held)) continue;
     for (const entry of block.entries) {
@@ -3708,11 +3826,13 @@ function underTheEase(workout: GeneratedWorkout, completed: CompletedWork): Gene
         continue;
       }
       giveBack(entry, block, was);
+      weeks ||= was.carried !== undefined;
       delete entry.eased;
     }
     syncRounds(block);
     relabel(block);
   }
+  if (weeks) sayCarried(bare);
   return bare;
 }
 
@@ -3744,16 +3864,22 @@ function keepUnderWay(workout: GeneratedWorkout, begun: ReadonlySet<string>): Ge
 }
 
 /**
- * A lift's record given back: its sets and reasons, and, from a record made since the ninth pass of
- * item 42, its own settings with them (its rest, its block's when it has one of its own, its ramps
- * and drop set, and what was set by hand).
+ * A lift's record given back: its sets, those the week's need gave marked again, and reasons, and,
+ * from a record made since the ninth pass of item 42, its own settings with them (its rest, its
+ * block's when it has one of its own, its ramps and drop set, and what was set by hand). The plan's
+ * own line for the week's sets is the caller's to say again (`sayCarried`).
  */
 function giveBack(
   entry: WorkoutEntry,
   block: WorkoutBlock,
   was: NonNullable<WorkoutEntry['eased']>,
 ): void {
-  entry.sets = (was.sets ?? entry.sets).map(cloneSet);
+  // A record whose sets cannot be read gives back none, nor marks for them: laid on the sets the ease
+  // left, they had the next hold take the lift's own, to none at all.
+  if (was.sets) {
+    entry.sets = was.sets.map(cloneSet);
+    Object.assign(entry, weeksMarks(was));
+  }
   if (was.progression) entry.progression = was.progression;
   else delete entry.progression;
   const settings = was.settings;
@@ -3996,9 +4122,11 @@ function applySubstitution(
   // showed, kept for good as on the lift, the plan kept for a saved copy (the eleventh to fifteenth
   // passes of item 42: it was eased again, took the plan's count unsaid, came in at the plan's
   // reserve, undid an end time's trim, and was half-eased where its own plan asks another reserve).
-  // A count set by hand comes in as set. A lift marked under way before the hard start hands the
-  // mark on, so no ease lands on what comes in.
+  // A count set by hand comes in as set, and none of it is the week's: marked so, a copy of the one
+  // set left held two of the week's. A lift marked under way before the hard start hands the mark
+  // on, so no ease lands on what comes in.
   const plan = keepsTheEase(entry) ? entry.eased?.sets : undefined;
+  const weeks = plan && entry.eased && !entry.manual?.sets ? weeksMarks(entry.eased) : {};
   const marked = entry.eased?.kept === true && entry.eased.sets === undefined;
   const shownWorking = entry.sets.filter((set) => set.kind === 'working');
   // A count set by hand comes in as set, the ease taking no set from it (the fifteenth pass).
@@ -4067,7 +4195,7 @@ function applySubstitution(
     } else {
       easeEntry(entry, block, taken, ease.reserve, exercise, request, said);
     }
-    entry.eased = { ...(entry.eased ?? recordOf(entry, block)), kept: true };
+    entry.eased = { ...(entry.eased ?? recordOf(entry, block)), ...weeks, kept: true };
   } else if (marked) {
     entry.eased = { exerciseId: exercise.id, kept: true };
   }
@@ -5929,16 +6057,13 @@ function execute(request: RecalibrationRequest, scope: RecalibrationScope, layer
         };
       }
       const settled = settleKept(request, constraints);
-      // A hard start's ease is laid over the rebuilt plan here, so the words see it (the sixth
-      // pass of item 42).
-      const workout = layer.finish(
-        rebuild({ ...request, workout: settled.workout }, scope, {
-          choice,
-          constraints,
-          trimmable: settled.trimmable,
-        }),
+      const plan = rebuild({ ...request, workout: settled.workout }, scope, {
+        choice,
         constraints,
-      );
+        trimmable: settled.trimmable,
+      });
+      // The words see a hard start's ease laid over it (the sixth pass of item 42).
+      const workout = layer.finish(plan, constraints);
       // The words say what changed on the lifts still to come, as the lifter sees them: at their
       // fewest sets a cut takes none, and only the reserve moves (Maintenance 24); with the day's
       // floor laid again, as it is after every change (the fourth review of Maintenance 33: told
@@ -6012,7 +6137,7 @@ function execute(request: RecalibrationRequest, scope: RecalibrationScope, layer
       const stays = asShown && diffWorkouts(layer.shown, workout).length === 0;
       return {
         ...base,
-        workout,
+        workout: plan,
         constraints,
         duration: choice,
         ...(stays ? { headline: `${checked}: the rest stays eased for the hard start.` } : {}),
@@ -6155,7 +6280,8 @@ function execute(request: RecalibrationRequest, scope: RecalibrationScope, layer
       const names = trigger.lifts.map((id) => requireExercise(id).name).join(' and ');
       // No check-in eases the day as a hard start does since Maintenance 33 (a head cold's floor
       // takes no set and adds no rep to a lift above it), so the hard start always changes it.
-      // The ease is laid over the plan, or taken off it, as a layer (the sixth pass).
+      // The ease is laid over the plan, or taken off it, as a layer (the sixth pass): the words read
+      // it here, and the plan stays as it was.
       const workout = layer.finish(request.workout, constraints);
       // As a check-in's words: only what changed on the lifts still to come (Maintenance 24). The
       // day's floor never moves them: a hard start taken names what it eased, and one taken back
@@ -6181,7 +6307,6 @@ function execute(request: RecalibrationRequest, scope: RecalibrationScope, layer
       const up = [more ? 'sets' : '', change.harder ? 'effort' : ''].filter(Boolean).join(' and ');
       return {
         ...base,
-        workout,
         constraints,
         prefix: trigger.low
           ? `Eased for a hard start (${names} fell well short${cut ? `; ${cut}` : ''})`
@@ -6216,6 +6341,7 @@ function execute(request: RecalibrationRequest, scope: RecalibrationScope, layer
             headline: `${exercise.name} stays at ${seen} working sets: past that another set adds fatigue, not growth.`,
           };
         }
+        withoutHeldSets(workout, entry, request);
       }
       while (trigger.workingDelta > 0 && working() < want) {
         const last = [...entry.sets].reverse().find((set) => set.kind === 'working');
@@ -6264,11 +6390,13 @@ function execute(request: RecalibrationRequest, scope: RecalibrationScope, layer
         if (!removable() || want < 1) {
           return { ...base, workout, headline: `${exercise.name} keeps its last working set.` };
         }
+        const before = working();
         while (working() > want) {
           const gone = removable();
           if (!gone) break;
           entry.sets = entry.sets.filter((set) => set !== gone);
         }
+        fewerOfTheWeeks(workout, entry, before - working());
       }
       entry.manual = { ...entry.manual, sets: true };
       syncRounds(block);
@@ -6363,6 +6491,7 @@ function execute(request: RecalibrationRequest, scope: RecalibrationScope, layer
         (set) => set.kind === 'working',
       ).length;
       const addSet = trigger.workingDelta === 1 && changed > 0 && seen < MAX_WORKING_SETS;
+      if (addSet) withoutHeldSets(workout, entry, request);
       while (addSet && entry.sets.filter((set) => set.kind === 'working').length <= seen) {
         const last = [...entry.sets].reverse().find((set) => set.kind === 'working');
         const added: SetPrescription = {

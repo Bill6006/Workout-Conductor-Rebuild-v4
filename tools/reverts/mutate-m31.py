@@ -4,8 +4,9 @@ restore. Prints KILLED (a test failed) or SURVIVED (every test still passed).
   python mutate-m31.py --repo=PATH            run every M31 entry in a copy of the repository
   python mutate-m31.py --repo=PATH 6a 31b     run the entries whose names start with these
   python mutate-m31.py --repo=PATH --check    only check that every anchor is found once
-  python mutate-m31.py --repo=PATH --utc ...  as the CI runner: the tests in UTC, then the day
-                                              rules' tests in two zones (scripts/test-zones.mjs)
+  python mutate-m31.py --repo=PATH --utc ...  as the CI runner: the tests in UTC, then, where they
+                                              pass, the day rules' tests in two zones
+                                              (scripts/test-zones.mjs)
 
 The table below is data: nothing in it runs.
 """
@@ -24,6 +25,7 @@ for _flag in sys.argv[1:]:
 
 WEEK = "src/engine/planning/weekModel.ts"
 CATCH = "src/engine/planning/catchUp.ts"
+LAST_DAYS = "src/engine/volume/lastDays.ts"
 GENERATE = "src/engine/workoutGenerator/generate.ts"
 ENGINE = "src/engine/recalibration/recalibrate.ts"
 SESSION = "src/core/state/session.ts"
@@ -265,7 +267,7 @@ MUTATIONS = [
     ("C13b ... once a set of the day's workout is done", CATCH,
      "      record.startedAt <= now && localDayKey(record.startedAt) === today && trainedIn(record),",
      "      record.startedAt <= now && localDayKey(record.startedAt) === today,", [T_STORE, T_DAY], None),
-    ("C13c ... a working set, not a warm-up", CATCH,
+    ("C13c ... a working set, not a warm-up", LAST_DAYS,
      "    entry.sets.some((set) => set.completed && set.kind !== 'warmup'),",
      "    entry.sets.some((set) => set.completed),", [T_DAY], None),
     ("C14 a catch-up only on a day not ticked", CATCH,
@@ -1086,8 +1088,8 @@ MUTATIONS = [
      [T_SAVED_NOTHING], None),
     # The twenty-second review of round M.
     ("H155 a lifter in training has trained: a workout saved with nothing logged is no training", CATCH,
-     "      Date.parse(now) - Date.parse(record.startedAt) <= CATCH_UP.ACTIVE_DAYS * 86_400_000 &&\n      trainedIn(record),\n",
-     "      Date.parse(now) - Date.parse(record.startedAt) <= CATCH_UP.ACTIVE_DAYS * 86_400_000,\n",
+     "    (record) => record.startedAt <= now && trainedIn(record),\n",
+     "    (record) => record.startedAt <= now,\n",
      [T_IN_TRAINING], None),
     ("H156 the pain card's swap fits the joints flagged today", COACH,
      "    painJoints: [...input.constraints.painJoints],\n", "", [T_PAIN_SORE_TODAY], None),
@@ -1283,8 +1285,8 @@ MUTATIONS = [
      "        if (offPlan && missedLift(a) !== missedLift(b)) continue;\n", "",
      [T_SUPERSET_ORDER], None),
     ("F7 the split's rotation reads no catch-up or second workout", GENERATE,
-     "    (history.some((record) => offRotation(record) || record.splitOrder !== undefined)\n      ? templateFor(profile, history, now, focus)\n      : chooseTemplate(\n          profile,\n          priorities,\n          exposure,\n          loads,\n          focus,\n          unsharedFor(profile, volume, exposure),\n        ));",
-     "    chooseTemplate(profile, priorities, exposure, loads, focus, unsharedFor(profile, volume, exposure));",
+     "    (history.some((record) => offRotation(record) || record.splitOrder !== undefined)\n      ? templateFor(profile, history, day, focus)\n      : chooseTemplate(\n          profile,\n          priorities,\n          exposure,\n          loads,\n          legWeekSoFar(history, day, sessionLegs(profile)),\n          focus,\n          unsharedFor(profile, volume, exposure),\n        ));",
+     "    chooseTemplate(profile, priorities, exposure, loads, legWeekSoFar(history, day, sessionLegs(profile)), focus, unsharedFor(profile, volume, exposure));",
      [T_ROTATION], None),
     ("F8 ... and so the template a day would get", GENERATE,
      "  const rotation = inRotationPlace(history.filter((record) => !offRotation(record)));",
@@ -1348,8 +1350,9 @@ for name, rel, old, new, tests, nth in MUTATIONS:
             or (re.search(r"Test timed out", out) is not None and not asserted)
         )
         killed = "failed" in line and not wrong
-        if utc:
-            # As the CI runner: the tests in UTC, then the day rules' tests in two zones.
+        if utc and not killed and not wrong:
+            # As the CI runner: the tests in UTC, then the day rules' tests in two zones. A rule the
+            # tests in UTC caught needs no second catch.
             zones = subprocess.run(
                 "node scripts/test-zones.mjs",
                 shell=True, cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
@@ -1360,7 +1363,7 @@ for name, rel, old, new, tests, nth in MUTATIONS:
             zones_asserted = re.search(
                 r"AssertionError|TestingLibraryElementError|expected .* to ", zones_out
             )
-            if zones.returncode != 0 and not killed and not wrong:
+            if zones.returncode != 0:
                 if zones_asserted:
                     killed = True
                 else:

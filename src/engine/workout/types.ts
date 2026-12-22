@@ -229,8 +229,9 @@ export interface WorkoutEntry {
    */
   atBackOffs?: true;
   /**
-   * The sets the week's need gave this lift beyond the plan's own (Maintenance 34, the need carried
-   * forward): its last sets. Absent on a lift with none.
+   * How many of this lift's sets the week's need gave it, beyond the plan's own (Maintenance 34, the
+   * need carried forward): sets like its others, so any still to do may stand for them, the last
+   * first. Absent on a lift with none.
    */
   carried?: number;
   /** The muscles those sets are for (Maintenance 34): their lines name them. */
@@ -271,6 +272,13 @@ export interface WorkoutEntry {
      * made since.
      */
     settings?: EasedSettings;
+    /**
+     * The sets of those the week's need gave the lift, and the muscles they are for (`carried`): a
+     * hard start holds them back over the plan, never out of it, so they come back with the lift,
+     * still the week's for the day to hold back.
+     */
+    carried?: number;
+    carriedFor?: MuscleId[];
     kept?: boolean;
     /**
      * Laid by the lighter option on a lift under way (Maintenance 33, the fifth review): a copy gives
@@ -502,29 +510,49 @@ export function planOwnExercise(blocks: readonly WorkoutBlock[], entry: WorkoutE
 }
 
 /**
+ * What came in for a stopped lift, on a copy that leaves the stopped one out: of its sets, those over
+ * the slot's own count are the week's (Maintenance 34), marked as on a lift that came in before a set
+ * was done. On the day the marks stay with the lift that stopped.
+ */
+function withWeeksSetsOf(before: readonly WorkoutEntry[], entry: WorkoutEntry): WorkoutEntry {
+  const was = before.find((one) => (one.carried ?? 0) > 0 && one.stopped?.owed !== undefined);
+  if (!was || (entry.carried ?? 0) > 0) return entry;
+  const given = was.carried ?? 0;
+  const own = roundsOf(was) + (was.stopped?.owed ?? 0) - given;
+  const carried = Math.min(given, roundsOf(entry) - own);
+  if (carried <= 0) return entry;
+  return { ...entry, carried, ...(was.carriedFor ? { carriedFor: [...was.carriedFor] } : {}) };
+}
+
+/**
  * A saved workout made fresh to do again (Maintenance 22): each exercise stopped on the day it
  * was saved leaves, and the exercise that took over its sets in a row of its own does them all
- * again, as the plan had them.
+ * again, as the plan had them, those the week's need gave marked among them.
  */
 export function withoutStops(workout: GeneratedWorkout): GeneratedWorkout {
   if (!allEntries(workout.blocks).some(isStopped)) return workout;
   const working = (entry: WorkoutEntry) => entry.sets.filter((set) => set.kind === 'working');
+  const marked = (entry: WorkoutEntry) =>
+    withWeeksSetsOf(stoppedBefore(workout.blocks, entry), entry);
   const blocks = workout.blocks.flatMap((block): WorkoutBlock[] => {
     const live = block.entries.filter((entry) => !isStopped(entry));
     if (live.length === 0) return [];
-    if (block.kind !== 'straight' || live.length !== 1) return [{ ...block, entries: live }];
+    if (block.kind !== 'straight' || live.length !== 1) {
+      return [{ ...block, entries: live.map(marked) }];
+    }
     const entry = live[0] as WorkoutEntry;
     const carried = stoppedBefore(workout.blocks, entry).reduce(
       (sum, stopped) => sum + working(stopped).length,
       0,
     );
     const last = working(entry).at(-1);
-    if (carried === 0 || !last) return [block];
+    if (carried === 0 || !last) return [{ ...block, entries: [marked(entry)] }];
     let index = Math.max(...entry.sets.map((set) => set.index)) + 1;
     const extra = Array.from({ length: carried }, () => ({ ...last, index: index++ }));
     const at = entry.sets.indexOf(last) + 1;
     const sets = [...entry.sets.slice(0, at), ...extra, ...entry.sets.slice(at)];
-    return [{ ...block, entries: [{ ...entry, sets }], rounds: working(entry).length + carried }];
+    const rounds = working(entry).length + carried;
+    return [{ ...block, entries: [marked({ ...entry, sets })], rounds }];
   });
   return { ...workout, blocks };
 }

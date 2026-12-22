@@ -4,8 +4,9 @@ expect a failure, restore. Prints KILLED (a test failed) or SURVIVED (every test
   python mutate-m33.py --repo=PATH            run every M33 entry in a copy of the repository
   python mutate-m33.py --repo=PATH R1 C3      run the entries whose names start with these
   python mutate-m33.py --repo=PATH --check    only check that every anchor is found once
-  python mutate-m33.py --repo=PATH --utc ...  as the CI runner: the tests in UTC, then the day
-                                              rules' tests in two zones (scripts/test-zones.mjs)
+  python mutate-m33.py --repo=PATH --utc ...  as the CI runner: the tests in UTC, then, where they
+                                              pass, the day rules' tests in two zones
+                                              (scripts/test-zones.mjs)
 
 The table below is data: nothing in it runs.
 """
@@ -525,8 +526,8 @@ MUTATIONS = [
      [T_LIGHTER_BEFORE_TOP], None),
     # Z35 re-anchored in Maintenance 34: the carried sets are checked between the two.
     ("Z35 a lift picked up again under \"Lighter\" comes back eased as it went", ENGINE,
-     "    const carried = lighterPickedUp(outcome.workout, plain, constraints);\n",
-     "    const carried = outcome.workout;\n", [T_LIGHTER_PICKED_UP], None),
+     "        const picked = lighterPickedUp(workout, plain, constraints);\n",
+     "        const picked = workout;\n", [T_LIGHTER_PICKED_UP], None),
     ("Z36 ... with the record of the plan its stop kept", ENGINE,
      "      entry.eased = { ...(record?.sets ? record : recordOf(entry, block)), kept: true };\n",
      "", [T_LIGHTER_PICKED_UP], None),
@@ -606,8 +607,8 @@ MUTATIONS = [
      "      const take = easeTake(entry, eased.blocks, fewer, working.length, false);",
      [T_EASE_LAYER, T_LIGHTER_AFTER_SWAP], None),
     ("Z60 ... its floor the slot's", ENGINE,
-     "      ? Math.min(count + did - setFloor(entry.role), count - 1)",
-     "      ? count - setFloor(entry.role)", [T_LIGHTER_AFTER_SWAP], None),
+     "  return Math.max(1, setFloor(entry.role) - did);",
+     "  return Math.max(1, setFloor(entry.role) - 0 * did);", [T_LIGHTER_AFTER_SWAP], None),
     ("Z61 a copy saved on a head-cold preview is the plan without the illness", STORE,
      "      workout: withoutOrderLinesIn(planUnderTheEase(this.planWithoutIllness(session))),",
      "      workout: withoutOrderLinesIn(planUnderTheEase(session.workout)),", [T_HEAD_COLD_PREVIEW], None),
@@ -708,8 +709,9 @@ for name, rel, old, new, tests, nth in MUTATIONS:
             or (re.search(r"Test timed out", out) is not None and not asserted)
         )
         killed = "failed" in line and not wrong
-        if utc:
-            # As the CI runner: the tests in UTC, then the day rules' tests in two zones.
+        if utc and not killed and not wrong:
+            # As the CI runner: the tests in UTC, then the day rules' tests in two zones. A rule the
+            # tests in UTC caught needs no second catch.
             zones = subprocess.run(
                 "node scripts/test-zones.mjs",
                 shell=True, cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
@@ -720,7 +722,7 @@ for name, rel, old, new, tests, nth in MUTATIONS:
             zones_asserted = re.search(
                 r"AssertionError|TestingLibraryElementError|expected .* to ", zones_out
             )
-            if zones.returncode != 0 and not killed and not wrong:
+            if zones.returncode != 0:
                 if zones_asserted:
                     killed = True
                 else:

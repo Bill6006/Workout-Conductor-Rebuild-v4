@@ -20,6 +20,7 @@ import {
 import { amountText, holdById } from '../workout/setText';
 import { MAX_BACK_OFF_DROP } from '../workout/types';
 import type { FatigueSignal } from '../recovery/fatigue';
+import { inLastDays } from '../volume/lastDays';
 import { physiqueMuscles } from '../volume/physique';
 import { computeWeeklyVolume, goalWeights, weeklyTargets } from '../volume/weeklyVolume';
 
@@ -57,6 +58,8 @@ export interface StrategyInput {
   history: readonly WorkoutRecord[];
   profile: UserProfile;
   now: string;
+  /** An instant of the day the workout on the screen is of (`workoutDay`); absent, now's. */
+  day?: string;
   fatigue: FatigueSignal;
 }
 
@@ -253,16 +256,11 @@ function coverageInsights(
   input: StrategyInput,
   sessions: readonly WorkoutRecord[],
 ): StrategyInsight[] {
-  const recent = sessions.filter(
-    (record) =>
-      Date.parse(input.now) - Date.parse(record.completedAt ?? record.startedAt) <= 14 * DAY_MS,
-  );
+  const day = input.day ?? input.now;
+  const recent = inLastDays(sessions, day, 14);
   if (recent.length < 3) return [];
-  const thisWeek = computeWeeklyVolume(input.history, input.now);
-  const lastWeek = computeWeeklyVolume(
-    input.history,
-    new Date(Date.parse(input.now) - 7 * DAY_MS).toISOString(),
-  );
+  const thisWeek = computeWeeklyVolume(input.history, day);
+  const lastWeek = computeWeeklyVolume(input.history, day, 1);
   const weights = goalWeights(input.profile);
   const targets = weeklyTargets(input.profile);
   // A muscle the Physique Goal names is a priority muscle, a small one too.

@@ -182,6 +182,33 @@ under way keeps the deload line it had when new weights or a new place refit its
 weight set by hand or the step between sets does not refresh the plan's line (see the report's known
 limits).
 
+**The sets the week's need gave a lift** (`carried`, Maintenance 34) wait where the day is not for
+them. A day made easier, an illness, high fatigue, a deload week, a day off the plan, "Lighter" and a
+muscle inside its window take those still to do off the plan itself (`heldCarry`). A hard start holds
+them back in its layer, with its ease (`easeLaid`): they come off the lifts not begun, and the record
+each keeps (`eased`) has them marked, so every change after it is made to the plan with them and holds
+them back again, and taking the hard start back gives them back, marked and with their lines
+(`docs/research/bad-start.md`). Until 2026-12-22 they came off after the ease and came back, unmarked,
+at the next change. Six rules go with it:
+
+- a lift's straight sets are alike, so any still to do may stand for one of the week's, whichever was
+  logged first (`givenToDo`), never a top set;
+- a change of the day's settings counts a kept lift from its own sets, the week's on top of them
+  (`settleKept`), so a pinned lift loses them once;
+- sets the lifter takes off by hand come off the week's first (`fewerOfTheWeeks`), and a set added by
+  hand under a hard start counts from what the lifter sees, those held back gone (`withoutHeldSets`);
+- a set that keeps a lift at its fewest sets through a hard start (three on a main strength lift, two on
+  any other, `setFloor`) stays, as the lift's own. The fewest are the slot's: a lift that came in for
+  one part done counts the sets that lift did, and keeps one of its own at least (`fewestLeft`, which
+  the ease shares);
+- the change that first holds them back says so, and the changes after it do not say it again
+  (`weeksSetsWait`). Under a hard start the plan's own line, "This week is short of", goes with the last
+  lift that held any, a skip or a finish early among the ways (`sayCarried`); with none it stays after
+  those two, as it always has. A lift says it only for a muscle it works (`carriedMuscles`);
+- a saved copy leaves out a lift stopped part done, and marks the week's sets on what came in for it: as
+  many as that lift had, and no more than it holds over the slot's own count (`withoutStops`). The
+  copy's line counts the sets it holds, in its own minutes.
+
 A lift re-targeted on its own keeps the effort it carries: new weights at the place (`loading`, a
 lift kept through a change of place), a max, a swap, a stand-in, and a lift picked up again
 (`effortShift`, `shifted`). The effort is the reserve of its first working set still to come

@@ -18,9 +18,13 @@ function calendarDaysAgo(days: number): string {
   return date.toISOString();
 }
 
+/**
+ * The last eight days ago: the week the plan reads takes in this weekday of last week until today's
+ * workout is trained, and with the chest in it today is another muscle's day.
+ */
 const STALLED_BENCH = Buffer.from(
   JSON.stringify({
-    history: [28, 21, 14, 7].map((daysAgo) => ({
+    history: [29, 22, 15, 8].map((daysAgo) => ({
       date: calendarDaysAgo(daysAgo),
       unit: 'lb',
       exercises: [
