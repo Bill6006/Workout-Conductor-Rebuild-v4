@@ -36,6 +36,11 @@ first:
   owner's word of 2026-11-01, "I approve that fix": "Priority muscles today" and Today's chips name only the
   muscles today's session trains. Deploy Pages run 41311081269; the live marker reads
   `e3f7acf`. Live suite from the owner's machine: 438 passed + 19 skipped by design, none failed.
+- **Live: `f0bd51b`, the Physique Goal** (`docs/reports/physique-goal.md`), on the owner's word of
+  2026-12-06: a setting for the proportions the lifter builds, a layer over the goals at the one
+  place every engine reads a muscle's priority. Deploy Pages run 50996532519; the live marker reads
+  `f0bd51b`. Live suite from the owner's machine: 447 passed + 19 skipped by design, none failed. Six older limits found in passing wait for the owner's word (the
+  report, Review); change none of them without it.
 - **Live: `f87cc7b`, the plate drawing** (`docs/reports/plate-drawing.md`): the plates and the
   bar drawn as the owner's reference draws them. Deploy Pages run 45111300899; the live marker
   reads `f87cc7b`. Live suite from the owner's machine: 431 passed + 14 skipped by design; 5 failed and the PWA projects (10) were held back by them. Two failures timed out loading the live page. The third, a coach test on all three widths, ran in the last hour of a Sunday: it seeds its sessions 7 to 28 days back in 24-hour days, and across the 1 November clock change the oldest fell on a Monday, in the same week as the next, leaving three weeks of training where the card needs four (the app read the dates rightly; a test-clock fault, outside this change). After midnight both specs passed, 27 of 27, and the PWA projects 5 passed + 5 skipped by design.
@@ -521,6 +526,14 @@ than trusting this list.
   record that fails to parse.
 - **Time zones:** a UTC runner can't see a local-day rule; `test-zones.mjs` exists for that. A
   snapshot of local times breaks on the UTC runner.
+- **Measuring the planner:** the app reads the last seven days, and the days since a muscle trained,
+  to the hour. A test lifter who trains at one same minute every day sits on those edges, and the
+  weeks planned for it are not a real lifter's: vary the times (`aroundFive` in `src/test/physiqueWeeks.ts`)
+  before believing a number, and keep the weeks off a clock change.
+- **Undone twins:** to test a rule through the day's changes, run the same chain on the plan and on
+  its twin with the rule's effect undone by hand. It found what example tests and reading had not.
+- **`generate.ts`** is not prettier-clean on main: never run `prettier --write` on it. It reflows
+  lines the older revert tables anchor on.
 - **Snapshots:** a renamed `describe` writes new snapshots silently. Run `vitest --ci` or diff them
   before trusting the green.
 - **Git:** a `git rm` stays staged into the next commit. Commit docs with explicit paths.

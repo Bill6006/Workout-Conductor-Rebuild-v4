@@ -5,7 +5,7 @@ owner has already passed: Phases 0 to 7, and Maintenance 1 to 3, 6, 7, 12, 13, 1
 and 26, all GREEN. Only the owner marks a gate GREEN; until then every round below stays YELLOW.
 
 - **Live app:** https://bill6006.github.io/Workout-Conductor-Rebuild-v4/
-- **The release to check:** build `f87cc7b` (Settings, **About this app**).
+- **The release to check:** build `f0bd51b` (Settings, **About this app**).
 - **Never clear Chrome's site data or storage:** one clear wipes every app at bill6006.github.io.
 
 It comes in three parts:
@@ -369,12 +369,23 @@ it, every other day off.
 2. Set 185 lb: a green 25 and a taller blue 45 against the collar. Under the set logger, the same
    plates small.
 
+### 1N. The Physique Goal
+
+1. **Settings**, **Physique goal** (right after Goals): pick **V-taper / athletic**. Under it: side
+   delts and lats 13 sets a week (10 without it), upper chest 12 (10), biceps and triceps 14 (13);
+   what it changes, and that it never overrides how you recover or progress.
+2. **Today**: the first session is **Push + arms** whatever the day, and its lateral raise goes from 3
+   sets to 4 or 5. **Why this workout** calls the side delts a physique priority.
+3. **Settings**, **Physique goal**, **Custom emphasis**: tap six muscles. "6 picked, the most it
+   takes", and a seventh does not go in. Take one off, and another does.
+4. Back to **Balanced muscular**: Today is the first plan again, the lateral raise at 3 sets.
+
 ## Part 2: on your installed app, now
 
 ### 2A. The update and the launcher icon
 
 1. Open Workout Conductor from its home-screen icon. If "New version available" shows, tap Reload.
-   Settings, About this app shows the build under Verification: `f87cc7b`.
+   Settings, About this app shows the build under Verification: `f0bd51b`.
 2. Close the app and open it again. Chrome reads the manifest as the app opens and finds the new
    icon. If it asks about the new icon (a dialog, or "Review app update" in Chrome's menu), accept
    it.
@@ -552,6 +563,7 @@ Before you train (the app chooses the day's workout, and Maintenance 31):
 
 | Gate | Closed by |
 |---|---|
+| The Physique Goal | 1N |
 | The plate drawing | 1M |
 | The final polish | 1L |
 | The cross-place report's fix | 1K, 3F |
