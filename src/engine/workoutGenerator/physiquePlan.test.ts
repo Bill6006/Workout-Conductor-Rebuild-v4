@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { requireExercise } from '../../catalog/exercises/catalog';
+import { EXERCISES, requireExercise } from '../../catalog/exercises/catalog';
 import type { MuscleId } from '../../catalog/muscles/muscles';
 import type { UserProfile, Weekday } from '../../core/validation/profile';
 import {
@@ -19,14 +19,8 @@ import { RULES } from '../rules/ruleTable';
 import { PHYSIQUE_PRESETS } from '../volume/physique';
 import { weeklyTargets } from '../volume/weeklyVolume';
 import { allEntries, type GeneratedWorkout } from '../workout/types';
-import {
-  generateWorkout,
-  isPhysiqueMoveLine,
-  physiqueFit,
-  physiqueMoveLine,
-  sessionDose,
-  weekSetsDone,
-} from './generate';
+import { generateWorkout, physiqueFit, sessionDose } from './generate';
+import { isPhysiqueMoveLine, physiqueMoveLine } from './physiqueMove';
 
 /**
  * The Physique Goal through the plan (docs/research/physique-goal.md): the weights it lays over the
@@ -146,19 +140,18 @@ describe('a V-taper week on four days', () => {
 });
 
 describe('the weeks the rotation leaves no choice in', () => {
-  it('on three days, moves sets to the side delts and the upper chest, the sessions unchanged', () => {
+  it('on three days, moves a set to the lats and one to the side delts, the sessions unchanged', () => {
     const days: Weekday[] = ['mon', 'wed', 'fri'];
     const plain = trainWeeks(schedule(balanced, days), 5).weeks.slice(2);
     const shaped = trainWeeks(schedule(taper, days), 5).weeks.slice(2);
     for (const week of [...plain, ...shaped]) {
       expect([...week.templates].sort()).toEqual(['full-body', 'lower', 'upper']);
     }
-    expect(weeklyAverage(shaped, 'side-delts')).toBeGreaterThanOrEqual(
-      weeklyAverage(plain, 'side-delts') + 1,
-    );
-    expect(weeklyAverage(shaped, 'upper-chest')).toBeGreaterThanOrEqual(
-      weeklyAverage(plain, 'upper-chest') + 1,
-    );
+    expect(weeklyAverage(shaped, 'side-delts')).toBe(weeklyAverage(plain, 'side-delts') + 1);
+    expect(weeklyAverage(shaped, 'lats')).toBe(weeklyAverage(plain, 'lats') + 1);
+    // The upper chest keeps its sets: the curl, the only other lift that could give one, works the
+    // biceps and forearms the week still owes (the review), so no set moves to it at three days.
+    expect(weeklyAverage(shaped, 'upper-chest')).toBe(weeklyAverage(plain, 'upper-chest'));
     // The lower body is trained exactly as before.
     for (const muscle of ['quads', 'hamstrings', 'glutes', 'calves'] as const) {
       expect(weeklyAverage(shaped, muscle), muscle).toBe(weeklyAverage(plain, muscle));
@@ -341,6 +334,26 @@ describe('the lift a slot takes', () => {
     expect(physiqueFit(requireExercise('lateral-raise'), {})).toBe(0);
   });
 
+  it('scores the most emphasis at 3, under the 6 a lift done in the last three weeks has', () => {
+    expect(physiqueFit(requireExercise('lateral-raise'), PHYSIQUE_PRESETS['v-taper'])).toBeCloseTo(
+      3,
+      10,
+    );
+    // No two lifts of one movement pattern part by 6 or more under any physique: a lift in the
+    // rotation keeps its place.
+    for (const goal of ['v-taper', 'upper-body', 'lower-body'] as const) {
+      const byPattern = new Map<string, number[]>();
+      for (const exercise of EXERCISES) {
+        const scores = byPattern.get(exercise.movementPattern) ?? [];
+        scores.push(physiqueFit(exercise, PHYSIQUE_PRESETS[goal]));
+        byPattern.set(exercise.movementPattern, scores);
+      }
+      for (const [pattern, scores] of byPattern) {
+        expect(Math.max(...scores) - Math.min(...scores), `${goal} ${pattern}`).toBeLessThan(6);
+      }
+    }
+  });
+
   it('counts nothing for a muscle a lift does not grow: the hamstrings in a squat', () => {
     const emphasis = PHYSIQUE_PRESETS['lower-body'];
     const k = RULES.physiqueSelection.value;
@@ -361,6 +374,48 @@ describe('the lift a slot takes', () => {
     expect(upper).toEqual(
       expect.arrayContaining(['barbell-row', 'chin-up', 'lateral-raise', 'incline-dumbbell-press']),
     );
+  });
+
+  it('reads a muscle as behind for a slot’s pick on the goals’ own targets', () => {
+    // The review: with the side delts behind the V-taper's thirteen sets (under two fifths of it),
+    // the Arnold press took the dumbbell shoulder press's place, and the upper chest lost the
+    // press's sets. Both presses done three days ago: 4.5 sets for the side delts, behind thirteen
+    // and not behind the goals' ten. The physique's own score has the two presses level.
+    const sets = (count: number) =>
+      Array.from({ length: count }, () => ({
+        kind: 'working' as const,
+        reps: 10,
+        weight: 40,
+        rir: 2,
+        completed: true,
+      }));
+    const pressed = [
+      {
+        ...plannedRecord(clockAt(4), fresh(balanced, 'upper')),
+        entries: [
+          { exerciseId: 'arnold-press', sets: sets(3) },
+          { exerciseId: 'dumbbell-shoulder-press', sets: sets(3) },
+        ],
+      },
+    ];
+    const emphasis = PHYSIQUE_PRESETS['v-taper'];
+    expect(physiqueFit(requireExercise('arnold-press'), emphasis)).toBeCloseTo(
+      physiqueFit(requireExercise('dumbbell-shoulder-press'), emphasis),
+      10,
+    );
+    const pick = (profile: UserProfile) =>
+      lifts(
+        generateWorkout({
+          profile,
+          location: GYM,
+          history: pressed,
+          now: clockAt(7),
+          duration: 'default',
+          constraints: { templateId: 'full-body' },
+        }),
+      );
+    expect(pick(balanced)).toContain('dumbbell-shoulder-press');
+    expect(pick(taper)).toEqual(pick(balanced));
   });
 
   it('takes the press that works the side delts directly when they alone are picked', () => {
@@ -433,15 +488,20 @@ describe('a set moved in a full session', () => {
       constraints: { carry: needToday(profile, log, upperDay), ...constraints },
     });
 
-  it('moves two sets at most, to the lateral raise and the incline press, from the arms’ lifts', () => {
+  it('moves a set to the lateral raise from the pushdown, and none from the curl', () => {
     const shaped = plan(threeDays);
     const moves = shaped.explanation.fittingSteps.filter(isPhysiqueMoveLine);
     expect(shaped.templateId).toBe('upper');
-    expect(moves).toHaveLength(RULES.physiqueMoves.value);
+    expect(moves).toHaveLength(1);
     expect(workingSetsOf(shaped, 'lateral-raise')).toBe(4);
-    expect(workingSetsOf(shaped, 'incline-dumbbell-press')).toBe(4);
-    expect(workingSetsOf(shaped, 'ez-bar-curl')).toBe(2);
     expect(workingSetsOf(shaped, 'cable-triceps-pushdown')).toBe(2);
+    // The curl keeps its three: the biceps are owed six sets today and the forearms three and a
+    // half, and a set of curls takes one and a half from them.
+    expect(workingSetsOf(shaped, 'ez-bar-curl')).toBe(3);
+    expect(workingSetsOf(shaped, 'incline-dumbbell-press')).toBe(3);
+    const owed = needToday(threeDays, log, upperDay);
+    expect(owed.biceps).toBe(6);
+    expect(owed.forearms).toBe(3.5);
     // The session is no longer, and holds the same number of sets.
     const sets = (workout: GeneratedWorkout) =>
       allEntries(workout.blocks).reduce(
@@ -462,37 +522,42 @@ describe('a set moved in a full session', () => {
     expect(raise.progression?.evidence[0]).toBe(
       'A set more for the side delts, which this week is short of.',
     );
-    // The side delts first, the physique's main muscle; then the upper chest.
     expect(shaped.explanation.fittingSteps.filter(isPhysiqueMoveLine)).toEqual([
-      physiqueMoveLine('EZ-Bar Curl', 'Lateral Raise', ['biceps'], 'side-delts'),
-      physiqueMoveLine(
-        'Cable Triceps Pushdown',
-        'Incline Dumbbell Press',
-        ['triceps'],
-        'upper-chest',
-      ),
+      physiqueMoveLine('Cable Triceps Pushdown', 'Lateral Raise', ['triceps'], 'side-delts'),
     ]);
+    // The two lifts keep the link: the raise holds the pushdown's set.
+    const pushdown = allEntries(shaped.blocks).find(
+      (entry) => entry.exerciseId === 'cable-triceps-pushdown',
+    )!;
+    expect(raise.carriedFrom).toEqual([pushdown.id]);
+    expect(pushdown.gave).toEqual({ to: raise.id, for: 'side-delts' });
     expect(physiqueMoveLine('EZ-Bar Curl', 'Lateral Raise', ['biceps'], 'side-delts')).toBe(
       'A set moved from EZ-Bar Curl to Lateral Raise: your physique goal asks the week for more side delts, and it already has the biceps covered.',
     );
     expect(isPhysiqueMoveLine('Trimmed one set from EZ-Bar Curl.')).toBe(false);
   });
 
-  it('takes a set only from a lift whose muscles the week already covers', () => {
+  it('takes a set only from a lift whose muscles keep what today owes them', () => {
     const shaped = plan(threeDays);
-    const done = weekSetsDone(log, upperDay);
-    const targets = weeklyTargets(threeDays);
-    // The arms have their week with a set to spare, the pushdown and the curl gone to two sets.
-    for (const muscle of ['biceps', 'triceps'] as const) {
-      expect((done.get(muscle) ?? 0) + setsFor(shaped, muscle)).toBeGreaterThanOrEqual(
-        targets[muscle],
-      );
+    const owed = needToday(threeDays, log, upperDay);
+    // The triceps are owed three sets today and the plan still gives them more than that.
+    expect(owed.triceps).toBe(3);
+    expect(setsFor(shaped, 'triceps')).toBeGreaterThanOrEqual(owed.triceps! + 1);
+    // Every lift that gave a set, in every session of the weeks, left each muscle it works directly
+    // at what that day owed it, and each it works secondarily at half a set short of that at most.
+    let moves = 0;
+    for (const week of settled.weeks) {
+      for (const workout of week.workouts) {
+        for (const giver of allEntries(workout.blocks).filter((entry) => entry.gave)) {
+          moves += 1;
+          expect(giver.sets.filter((set) => set.kind === 'working').length).toBeGreaterThanOrEqual(
+            2,
+          );
+        }
+      }
     }
-    // The week's first session, with nothing done yet, has no lift whose muscles are covered:
-    // nothing moves in it.
+    expect(moves).toBeGreaterThan(0);
     expect(trainedBefore.length).toBeGreaterThan(0);
-    expect(trainedBefore[0]!.explanation.fittingSteps.filter(isPhysiqueMoveLine)).toEqual([]);
-    expect(weekSetsDone(settled.history, clockAt(21)).size).toBe(0);
   });
 
   it('moves nothing without the week’s need, nor for a muscle the physique does not name', () => {

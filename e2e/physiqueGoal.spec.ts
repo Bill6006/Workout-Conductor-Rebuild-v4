@@ -48,7 +48,7 @@ test.describe('the Physique goal', () => {
     const research = page.getByTestId('physique-research');
     await expect(research).not.toHaveAttribute('open', '');
     await research.getByText('The research').click();
-    await expect(research).toContainText('No study gives a ratio to train toward');
+    await expect(research).toContainText('no study gives a ratio to train toward');
     await expect(research).toContainText('That is judgement from anatomy, not a trial.');
     await expectNoHorizontalOverflow(page);
 
@@ -92,8 +92,14 @@ test.describe('the Physique goal', () => {
     await expect(page.getByTestId('physique-picked')).toHaveText(
       '6 picked, the most it takes. Take one off to add another.',
     );
-    // A seventh is not taken.
-    await muscles.getByRole('button', { name: 'Abs', exact: true }).click();
+    // A seventh is not taken, and the chips it will not take say so.
+    await expect(muscles.getByRole('button', { name: 'Abs', exact: true })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    // A chip marked unavailable keeps its focus, so a tap or Enter still reaches it: forced, as the
+    // browser waits for a control marked unavailable to become available (the second review).
+    await muscles.getByRole('button', { name: 'Abs', exact: true }).click({ force: true });
     await expect(muscles.getByRole('button', { name: 'Abs', exact: true })).toHaveAttribute(
       'aria-pressed',
       'false',
@@ -102,9 +108,9 @@ test.describe('the Physique goal', () => {
     await expect(targets.getByRole('listitem')).toHaveCount(6);
     await expect(targets).toContainText('Lats: 12 sets a week, 10 without it.');
     // The obliques are a priority only because the lifter picked them.
-    await expect(targets).toContainText('Obliques: 7 sets a week, 5 without it.');
+    await expect(targets).toContainText('Obliques: 6 sets a week, 5 without it.');
     await expect(page.getByTestId('row-physique')).toContainText(
-      'Custom: chest, lats, quads, glutes, calves and obliques',
+      'Custom: chest, lats, quads and 3 more',
     );
     await saved(page);
     await settle(page);

@@ -235,6 +235,16 @@ export interface WorkoutEntry {
   carried?: number;
   /** The muscles those sets are for (Maintenance 34): their lines name them. */
   carriedFor?: MuscleId[];
+  /**
+   * The lifts that gave this one a set for the Physique Goal (docs/research/physique-goal.md), by
+   * their ids: one for each set moved to it, each among its `carried` sets. Absent with none.
+   */
+  carriedFrom?: string[];
+  /**
+   * The set this lift gave another for the Physique Goal: the lift that took it, and the muscle it
+   * was for. It takes the set back once that lift no longer holds it (`settleGiven`).
+   */
+  gave?: { to: string; for: MuscleId };
   progression?: EntryProgression;
   manual?: ManualEdits;
   /**

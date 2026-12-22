@@ -54,7 +54,8 @@ export interface Readiness {
 
 export type RecalibrationTrigger =
   | { type: 'duration'; choice: DurationChoice }
-  | { type: 'location' }
+  /** A save that also changes the Physique Goal says so (`physique`): the week's need is read again. */
+  | { type: 'location'; physique?: true }
   /** The place's available weights changed, or a plate is missing today: loads re-fit, nothing else moves. */
   | { type: 'loading' }
   | { type: 'equipment' }
@@ -103,8 +104,8 @@ export type RecalibrationTrigger =
   | { type: 'split-superset'; blockId: string }
   | { type: 'drop-set'; entryId: string; on: boolean }
   | { type: 'rest-adjust'; entryId: string; deltaSeconds: number }
-  | { type: 'technique'; technique: 'supersets' | 'dropSets' | 'circuits' }
-  | { type: 'profile' }
+  | { type: 'technique'; technique: 'supersets' | 'dropSets' | 'circuits'; physique?: true }
+  | { type: 'profile'; physique?: true }
   | { type: 'readiness'; readiness: Readiness }
   | { type: 'resume'; awaySeconds: number }
   | { type: 'finish-early' }

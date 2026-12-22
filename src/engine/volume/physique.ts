@@ -73,8 +73,14 @@ export const CUSTOM_MUSCLES: readonly MuscleId[] = MUSCLE_IDS.filter(
   (muscle) => muscle !== 'lower-back',
 );
 
-/** The most muscles Custom emphasis takes. */
-export const CUSTOM_MOST = RULES.physiqueCustomMost.value;
+/** How many muscles the budget covers when each takes this share whole. */
+const budgetCovers = (share: number) => Math.floor(RULES.physiqueBudget.value / share + 1e-9);
+
+/** Up to this many picked muscles each take the most: together, the whole budget. */
+export const CUSTOM_FULL = budgetCovers(MAIN);
+
+/** The most muscles Custom emphasis takes, each at the lesser share: again the whole budget. */
+export const CUSTOM_MOST = budgetCovers(MODEST);
 
 /**
  * The muscles a stored Custom choice comes to: each once, in the catalog's order, never one Custom
@@ -86,9 +92,9 @@ export function customPicks(emphasis: readonly MuscleId[] | undefined): MuscleId
   return CUSTOM_MUSCLES.filter((muscle) => picked.has(muscle)).slice(0, CUSTOM_MOST);
 }
 
-/** What each of this many picked muscles takes: the most up to four, the lesser share beyond. */
+/** What each of this many picked muscles takes: the most while they fit the budget, less beyond. */
 export function customShare(count: number): number {
-  return count <= RULES.physiqueCustomFull.value ? MAIN : MODEST;
+  return count <= CUSTOM_FULL ? MAIN : MODEST;
 }
 
 /** The physique the profile holds: Balanced where it holds none. */
@@ -117,6 +123,13 @@ export function physiqueMuscles(profile: Pick<UserProfile, 'physique'>): MuscleI
 }
 
 /**
+ * A weight to the thousandth. The goals' weights are tenths and twentieths, and a float makes
+ * 1.3499999999999999 of 1.15 and 0.2: ten times that rounds to 13 weekly sets where 1.35 gives 14,
+ * so a share of two sets added one (the review).
+ */
+const toThousandth = (weight: number) => Math.round(weight * 1000) / 1000;
+
+/**
  * The goals' weights with the physique's emphasis added: a muscle it names takes its share on top
  * of what the goals give it, never past the cap, and never less than the goals alone give. A muscle
  * it does not name is left exactly as it was.
@@ -131,7 +144,7 @@ export function withPhysique(
     if (share <= 0) continue;
     next[muscle] = Math.max(
       weights[muscle],
-      Math.min(weights[muscle] + share, RULES.physiqueCap.value),
+      Math.min(toThousandth(weights[muscle] + share), RULES.physiqueCap.value),
     );
   }
   return next;

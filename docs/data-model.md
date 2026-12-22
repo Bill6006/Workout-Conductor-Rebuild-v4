@@ -134,16 +134,26 @@ That is what lets a backup written by a newer app version pass through an older 
   - A planned entry's and a logged exercise's `backOffDrop`: the back-offs' drop from the top set's
     load (0 to 0.2, `MAX_BACK_OFF_DROP`), which the next session's drop starts from. An older copy
     shows the sets as they are and plans its own straight sets.
-- The Physique Goal (2026-12-06, `docs/research/physique-goal.md`) added one optional field,
-  dropped when unreadable, never the profile, and extended no stored enum:
+- The Physique Goal (2026-12-06, `docs/research/physique-goal.md`) added one optional field on the
+  profile, two on a planned entry and one on the session kept for Undo, each dropped alone when
+  unreadable, never the record, and extended no stored enum:
   - `UserProfile.physique`: `goal` (balanced | v-taper | upper-body | lower-body | custom, read
     through the engine's own list, `PHYSIQUE_GOALS`) and an optional `emphasis`, the muscles Custom
     emphasis picked (`MUSCLE_IDS`), kept while another physique is chosen. A profile without it
     plans as Balanced, which is the plan the goals alone give. A physique a newer copy added reads
     as Balanced here, and a list of muscles this copy cannot read is dropped alone. An older copy
     keeps the field as it is and plans on the goals alone.
-  - Nothing else is stored for it: a set it moves in a session is kept as a set the week's need
-    gave (`carried`, Maintenance 34), and its line is one of the plan's fitting steps.
+  - A planned entry's `carriedFrom` (the ids of the lifts that gave it a set for the physique, each
+    among its `carried` sets, Maintenance 34) and `gave` (on the lift that gave one: `to`, the lift
+    that took it, and `for`, the muscle, read through `MUSCLE_IDS`). The next change of the plan
+    settles the two (`settleGiven`): a set held back goes back to the lift that gave it, unless that
+    lift was begun since or its sets were set by hand. An older copy keeps both as they are and
+    treats the moved set as one the week's need gave; the next change this copy makes settles them.
+    The line for a set moved is read from the link, so it is never stored apart from it.
+  - The kept session's `previous.physique` (`true`): the change Undo would take back was a save that
+    changed the Physique Goal, so Undo reads the week's need on the profile as it stands. Absent
+    after any other change; a value this copy cannot read is dropped alone, never the plan kept for
+    Undo. An older copy keeps it and puts the need back with the plan, as after any save.
 
 ## Save safety
 

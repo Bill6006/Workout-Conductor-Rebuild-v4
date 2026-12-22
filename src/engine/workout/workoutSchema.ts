@@ -135,6 +135,14 @@ export const WorkoutEntrySchema = z.looseObject({
   // refused, the sets then the lift's own.
   carried: z.number().int().min(1).optional().catch(undefined),
   carriedFor: z.array(z.enum(MUSCLE_IDS)).optional().catch(undefined),
+  // A set moved for the Physique Goal: on the lift that took it, the lifts that gave; on the lift
+  // that gave, where it went. Optional, each dropped alone rather than refused: the next change
+  // then settles the two lifts (`settleGiven`), the set staying where it is or going back.
+  carriedFrom: z.array(z.string().min(1)).optional().catch(undefined),
+  gave: z
+    .looseObject({ to: z.string().min(1), for: z.enum(MUSCLE_IDS) })
+    .optional()
+    .catch(undefined),
   progression: EntryProgressionSchema.optional().catch(undefined),
   manual: z
     .looseObject({

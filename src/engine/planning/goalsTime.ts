@@ -5,6 +5,7 @@ import type { UserProfile } from '../../core/validation/profile';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import { RULES } from '../rules/ruleTable';
 import { INDIRECT_SET_WEIGHT, weeklyTargets } from '../volume/weeklyVolume';
+import { sessionDose } from '../workoutGenerator/generate';
 import { trainedIn } from './catchUp';
 import { priorityMuscles } from './longerOffer';
 
@@ -18,7 +19,10 @@ import { priorityMuscles } from './longerOffer';
  *   below it in a week with fewer than 4 sets done, a synergist's at half, as the week counts them.
  * - **Whole weeks:** the last three completed, Monday to Sunday on this device, each with a session
  *   in it: a week away is a break, not a short week (Coleman 2024; Hwang 2017).
- * - **The muscles:** those the goals weight up, or the major muscles where none is.
+ * - **The muscles:** those the goals weight up, or the major muscles where none is. A muscle no
+ *   session of the lifter's split has a lift for is not time's to answer for: the full length
+ *   gives it no more (the review of the Physique Goal: Custom emphasis on the obliques brought the
+ *   card at 45 minutes, where 60 trains them no more).
  * - **About time:** only where the weeks' sessions were planned shorter than the Default (judgement):
  *   at the full length, time is not what held the muscles back, and the card would mislead.
  */
@@ -68,7 +72,7 @@ export function goalsTimeReading(
     trained.filter((record) => localWeekKey(record.startedAt) === key),
   );
   if (byWeek.some((records) => records.length === 0)) return null;
-  const priority = priorityMuscles(profile);
+  const priority = priorityMuscles(profile).filter((muscle) => sessionDose(profile, muscle) > 0);
   const targets = weeklyTargets(profile);
   const muscles =
     priority.length > 0 ? priority : MUSCLE_IDS.filter((muscle) => targets[muscle] >= 10);

@@ -3,6 +3,7 @@ import { MUSCLE_IDS, type MuscleId } from '../../catalog/muscles/muscles';
 import { localWeekKey } from '../../core/time/localDate';
 import type { UserProfile } from '../../core/validation/profile';
 import { RULES } from '../rules/ruleTable';
+import { physiqueMuscles } from '../volume/physique';
 import { INDIRECT_SET_WEIGHT, goalWeights } from '../volume/weeklyVolume';
 import { allEntries, type DurationChoice, type GeneratedWorkout } from '../workout/types';
 import { choiceMinutes } from './expectedLengths';
@@ -30,10 +31,15 @@ export function nextLonger(current: DurationChoice, defaultMinutes: number): Dur
   return longer[0] ?? null;
 }
 
-/** The muscles the lifter's goals weight up: a goal's own muscles, never the small ones. */
+/**
+ * The muscles the lifter's goals weight up: a goal's own muscles, never the small ones. With them,
+ * every muscle the Physique Goal names (docs/research/physique-goal.md), a small one too: the
+ * lifter picked it, whatever its weight comes to.
+ */
 export function priorityMuscles(profile: UserProfile): MuscleId[] {
   const weights = goalWeights(profile);
-  return MUSCLE_IDS.filter((muscle) => weights[muscle] > 1 + 1e-6);
+  const named = new Set(physiqueMuscles(profile));
+  return MUSCLE_IDS.filter((muscle) => weights[muscle] > 1 + 1e-6 || named.has(muscle));
 }
 
 /** A muscle's working sets in a plan, a synergist's at half, as the week counts them. */

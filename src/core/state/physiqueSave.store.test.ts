@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { MUSCLE_IDS, type MuscleId } from '../../catalog/muscles/muscles';
+import type { LastingSwap } from '../../engine/planning/lastingSwaps';
 import { todaysNeedOf, weekModel } from '../../engine/planning/weekModel';
-import { allEntries } from '../../engine/workout/types';
+import { allEntries, type SplitOrder } from '../../engine/workout/types';
+import { at } from '../../test/clockDays';
 import { record } from '../../test/records';
 import { TEST_NOW, createTestStore } from '../../test/testStore';
+import { createMemoryStorage } from '../storage/localSettings';
 import { createDefaultLocations } from '../validation/location';
-import { createDefaultProfile, type UserProfile } from '../validation/profile';
+import { createDefaultProfile, type UserProfile, type Weekday } from '../validation/profile';
 import { profileTrigger } from './appStore';
+import { SESSION_KEY, readSession, writeSession } from './session';
 
 /**
  * The Physique Goal in the store (docs/research/physique-goal.md): a save of it makes today's plan
@@ -54,14 +58,25 @@ const profileOf = (handle: Handle) => handle.store.getSnapshot().profile!;
 const targetOf = (handle: Handle, muscle: MuscleId) =>
   session(handle).workout.musclePriorities.find((priority) => priority.muscle === muscle)!
     .weeklyTarget;
-/** What today owes each muscle on this profile, as a fresh plan of the day reads it. */
-function needFor(handle: Handle, profile: UserProfile) {
+/**
+ * What today owes each muscle on this profile, as a fresh plan of the day reads it (`weekNeed`): in
+ * the split's order the plan holds, unless another is given.
+ */
+function needFor(
+  handle: Handle,
+  profile: UserProfile,
+  now: string = TEST_NOW,
+  order: SplitOrder | null = handle.store.getSnapshot().session?.constraints.splitOrder ?? null,
+) {
   const state = handle.store.getSnapshot();
   const week = weekModel({
     profile,
     location: state.locations.find((place) => place.id === profile.currentLocationId),
     history: state.readHistory,
-    now: TEST_NOW,
+    now,
+    resets: state.learnedResets,
+    focus: state.coachFocus,
+    order,
   });
   const owed: Partial<Record<MuscleId, number>> = {};
   for (const muscle of MUSCLE_IDS) {
@@ -70,6 +85,15 @@ function needFor(handle: Handle, profile: UserProfile) {
   }
   return owed;
 }
+/** Each lift with its working sets, and the sets the week's need gave it. */
+const planOf = (handle: Handle) =>
+  allEntries(session(handle).workout.blocks).map((entry) => {
+    const working = entry.sets.filter((set) => set.kind === 'working').length;
+    const carried = entry.carried
+      ? ` (+${entry.carried} ${(entry.carriedFor ?? []).join('/')})`
+      : '';
+    return `${entry.exerciseId} x${working}${carried}`;
+  });
 
 describe('a save of the Physique Goal', () => {
   it('makes today’s plan again on the physique’s weights', async () => {
@@ -115,14 +139,16 @@ describe('a save of the Physique Goal', () => {
     }
   });
 
-  it('reads the need again for a goal saved too: the targets moved with it', async () => {
+  it('keeps the need as it was for a save that changes no physique, as it always has', async () => {
+    // The second review: reading the need again for every save changed plans with no physique.
     const handle = await lifter();
+    const before = session(handle).constraints.carry;
     await handle.store.saveProfile({
       ...profileOf(handle),
       goals: { primary: 'bigger-arms', secondary: 'none' },
     });
-    expect(session(handle).constraints.carry).toEqual(needFor(handle, profileOf(handle)));
     expect(targetOf(handle, 'biceps')).toBe(16);
+    expect(session(handle).constraints.carry).toEqual(before);
   });
 
   it('carries no need onto a day off the plan', async () => {
@@ -175,7 +201,252 @@ describe('a save of the Physique Goal', () => {
         .getSnapshot()
         .session!.workout.musclePriorities.find((priority) => priority.muscle === 'calves')!
         .weeklyTarget,
-    ).toBe(8);
+    ).toBe(6);
+  });
+});
+
+describe('a save that moves the targets and something else', () => {
+  // The review: a save is named by the first thing it finds changed (the place, then one
+  // technique, then the rest), and the need was read again only for a save named "profile". Setup
+  // run again, or two edits inside one save, moved the targets under a need read before them.
+  it('reads the need again when the same save turns one technique off', async () => {
+    const handle = await lifter();
+    const before = session(handle).constraints.carry;
+    const profile = profileOf(handle);
+    const next: UserProfile = {
+      ...profile,
+      physique: { goal: 'v-taper' },
+      techniques: { ...profile.techniques, supersets: !profile.techniques.supersets },
+    };
+    expect(profileTrigger(profile, next)).toEqual({
+      type: 'technique',
+      technique: 'supersets',
+      physique: true,
+    });
+
+    await handle.store.saveProfile(next);
+
+    expect(profileOf(handle).physique).toEqual({ goal: 'v-taper' });
+    expect(profileOf(handle).techniques.supersets).toBe(!profile.techniques.supersets);
+    expect(targetOf(handle, 'lats')).toBe(13);
+    expect(needFor(handle, profileOf(handle))).not.toEqual(before);
+    expect(session(handle).constraints.carry).toEqual(needFor(handle, profileOf(handle)));
+  });
+
+  it('reads the need again when the same save moves the place', async () => {
+    const handle = await lifter();
+    const profile = profileOf(handle);
+    const other = handle.store
+      .getSnapshot()
+      .locations.find((place) => place.id !== profile.currentLocationId)!;
+    const next: UserProfile = {
+      ...profile,
+      physique: { goal: 'v-taper' },
+      currentLocationId: other.id,
+    };
+    expect(profileTrigger(profile, next)).toEqual({ type: 'location', physique: true });
+
+    await handle.store.saveProfile(next);
+
+    expect(profileOf(handle).currentLocationId).toBe(other.id);
+    expect(targetOf(handle, 'side-delts')).toBe(13);
+    expect(session(handle).constraints.carry).toEqual(needFor(handle, profileOf(handle)));
+  });
+
+  it('reads the need again when setup is run again with a physique, a goal and a technique changed', async () => {
+    const handle = await lifter();
+    const before = session(handle).constraints.carry;
+    const profile = profileOf(handle);
+    const result = await handle.store.completeOnboarding(
+      {
+        ...profile,
+        goals: { primary: 'bigger-arms', secondary: 'none' },
+        techniques: { ...profile.techniques, dropSets: !profile.techniques.dropSets },
+        physique: { goal: 'v-taper' },
+      },
+      handle.store.getSnapshot().locations,
+    );
+    expect(result).toBe('saved');
+    expect(targetOf(handle, 'biceps')).toBe(17);
+    expect(needFor(handle, profileOf(handle))).not.toEqual(before);
+    expect(session(handle).constraints.carry).toEqual(needFor(handle, profileOf(handle)));
+  });
+
+  it('keeps the need when setup is run again with no physique changed, as it always has', async () => {
+    const handle = await lifter();
+    const before = session(handle).constraints.carry;
+    const profile = profileOf(handle);
+    await handle.store.completeOnboarding(
+      {
+        ...profile,
+        goals: { primary: 'bigger-arms', secondary: 'none' },
+        techniques: { ...profile.techniques, dropSets: !profile.techniques.dropSets },
+      },
+      handle.store.getSnapshot().locations,
+    );
+    expect(session(handle).constraints.carry).toEqual(before);
+  });
+
+  it('plans the day the same whether the two changes land in one save or in two', async () => {
+    // A 75-minute lifter: the session has minutes spare, so the need the plan carries decides sets.
+    const roomy: UserProfile = {
+      ...base,
+      schedule: { ...base.schedule, typicalDurationMinutes: 75 },
+    };
+    const two = await lifter(roomy);
+    const first = profileOf(two);
+    await two.store.saveProfile({
+      ...first,
+      techniques: { ...first.techniques, supersets: false },
+    });
+    await two.store.saveProfile({ ...profileOf(two), physique: { goal: 'v-taper' } });
+
+    const one = await lifter(roomy);
+    const profile = profileOf(one);
+    await one.store.saveProfile({
+      ...profile,
+      techniques: { ...profile.techniques, supersets: false },
+      physique: { goal: 'v-taper' },
+    });
+
+    const stamped = (value: UserProfile) => ({ ...value, updatedAt: '' });
+    expect(stamped(profileOf(one))).toEqual(stamped(profileOf(two)));
+    expect(session(one).workout.templateId).toBe(session(two).workout.templateId);
+    expect(planOf(one)).toEqual(planOf(two));
+  });
+});
+
+describe('what reading the need again leaves alone', () => {
+  it('a copy loaded keeps what it has: a Physique Goal saved reads no need onto it', async () => {
+    const handle = await lifter();
+    const saved = await handle.store.saveCurrentWorkout('Mine');
+    expect(handle.store.loadSavedWorkout(saved.id)).toBe('loaded');
+    expect(session(handle).constraints.carry).toBeUndefined();
+
+    await handle.store.saveProfile({ ...profileOf(handle), physique: { goal: 'v-taper' } });
+
+    expect(session(handle).constraints.dayChoices).toBeDefined();
+    expect(session(handle).constraints.carry).toBeUndefined();
+  });
+
+  it('a deload week carries none through a Physique Goal saved', async () => {
+    const handle = await lifter();
+    await handle.store.planDeloadWeek({
+      recommended: true,
+      window: {
+        startsAt: new Date(Date.parse(TEST_NOW) - DAY).toISOString(),
+        endsAt: new Date(Date.parse(TEST_NOW) + 6 * DAY).toISOString(),
+      },
+      reasons: ['Fatigue high (score 5).'],
+    });
+    expect(session(handle).constraints.deload).not.toBeNull();
+
+    await handle.store.saveProfile({ ...profileOf(handle), physique: { goal: 'v-taper' } });
+
+    expect(session(handle).constraints.deload).not.toBeNull();
+    expect(session(handle).constraints.carry).toBeUndefined();
+  });
+
+  it('a save that takes today off the plan drops the need the plan carried', async () => {
+    const handle = await lifter();
+    expect(session(handle).constraints.carry).toBeDefined();
+
+    await handle.store.saveProfile({
+      ...profileOf(handle),
+      schedule: {
+        ...profileOf(handle).schedule,
+        availableDays: ['mon', 'tue', 'thu', 'fri'],
+        weeklyFrequency: 4,
+      },
+      physique: { goal: 'v-taper' },
+    });
+
+    expect(session(handle).constraints.catchUp?.kind).toBe('catch-up');
+    expect(session(handle).constraints.carry).toBeUndefined();
+  });
+
+  it('reads the need in the split’s order just read', async () => {
+    const MONDAY = at(7, 9);
+    const days: Weekday[] = ['mon', 'tue', 'thu'];
+    const handle = createTestStore({ now: () => MONDAY, minOverlayMs: 0 });
+    await handle.store.hydrate();
+    await handle.store.completeOnboarding(
+      {
+        ...createDefaultProfile(MONDAY),
+        bodyweight: 185,
+        schedule: {
+          ...createDefaultProfile(MONDAY).schedule,
+          availableDays: days,
+          weeklyFrequency: days.length,
+        },
+      },
+      createDefaultLocations({ gymAccess: true }, MONDAY),
+    );
+    expect(session(handle).constraints.splitOrder).toBeDefined();
+
+    // A save that makes the plan again and leaves the order standing: a physique chosen.
+    await handle.store.saveProfile({ ...profileOf(handle), physique: { goal: 'v-taper' } });
+
+    const order = session(handle).constraints.splitOrder ?? null;
+    expect(order).not.toBeNull();
+    const inOrder = needFor(handle, profileOf(handle), MONDAY, order);
+    expect(inOrder).not.toEqual(needFor(handle, profileOf(handle), MONDAY, null));
+    expect(session(handle).constraints.carry).toEqual(inOrder);
+  });
+});
+
+describe('Undo after a save of the Physique Goal', () => {
+  it('puts the plan back, and reads the need on the profile as it stands', async () => {
+    // The review: Undo gave back the need read on the old targets with the old plan, and the next
+    // rebuild planned on the physique's weights with it.
+    const handle = await lifter();
+    const before = session(handle).constraints.carry;
+    const lifts = planOf(handle);
+
+    await handle.store.saveProfile({ ...profileOf(handle), physique: { goal: 'v-taper' } });
+    expect(session(handle).constraints.carry).not.toEqual(before);
+    expect(session(handle).previous?.physique).toBe(true);
+
+    await handle.store.undoRecalibration();
+    // The profile stays as saved, and the plan is the one from before it.
+    expect(profileOf(handle).physique).toEqual({ goal: 'v-taper' });
+    expect(planOf(handle)).toEqual(lifts);
+    expect(session(handle).constraints.carry).toEqual(needFor(handle, profileOf(handle)));
+
+    expect((await handle.store.setDurationChoice(45))?.ok).toBe(true);
+    expect(targetOf(handle, 'lats')).toBe(13);
+    expect(session(handle).constraints.carry).toEqual(needFor(handle, profileOf(handle)));
+  });
+
+  it('keeps its mark with the session stored, and reads a mark it does not know as none', async () => {
+    const handle = await lifter();
+    await handle.store.saveProfile({ ...profileOf(handle), physique: { goal: 'v-taper' } });
+    const storage = createMemoryStorage();
+    writeSession(session(handle), storage);
+    expect(readSession(storage)?.previous?.physique).toBe(true);
+    const stored = JSON.parse(storage.getItem(SESSION_KEY) ?? '{}') as {
+      previous: Record<string, unknown>;
+    };
+    storage.setItem(
+      SESSION_KEY,
+      JSON.stringify({ ...stored, previous: { ...stored.previous, physique: 'yes' } }),
+    );
+    const read = readSession(storage);
+    expect(read).not.toBeNull();
+    expect(read?.previous?.workout).toEqual(session(handle).previous?.workout);
+    expect(read?.previous?.physique).toBeUndefined();
+  });
+
+  it('puts the need back with the plan after a save that changes no physique, as it always has', async () => {
+    const handle = await lifter();
+    const before = session(handle).constraints.carry;
+    await handle.store.saveProfile({
+      ...profileOf(handle),
+      goals: { primary: 'bigger-arms', secondary: 'none' },
+    });
+    expect(session(handle).previous?.physique).toBeUndefined();
+    await handle.store.undoRecalibration();
+    expect(session(handle).constraints.carry).toEqual(before);
   });
 });
 
@@ -184,17 +455,23 @@ describe('which saves make the plan again', () => {
 
   it('a physique chosen, changed or taken off does', () => {
     const taper: UserProfile = { ...profile, physique: { goal: 'v-taper' } };
-    expect(profileTrigger(profile, taper)).toEqual({ type: 'profile' });
-    expect(profileTrigger(taper, { ...profile, physique: { goal: 'upper-body' } })).toEqual({
-      type: 'profile',
-    });
-    expect(profileTrigger(taper, profile)).toEqual({ type: 'profile' });
+    const changed = { type: 'profile', physique: true };
+    expect(profileTrigger(profile, taper)).toEqual(changed);
+    expect(profileTrigger(taper, { ...profile, physique: { goal: 'upper-body' } })).toEqual(
+      changed,
+    );
+    expect(profileTrigger(taper, profile)).toEqual(changed);
     expect(
       profileTrigger(
         { ...profile, physique: { goal: 'custom', emphasis: ['lats'] } },
         { ...profile, physique: { goal: 'custom', emphasis: ['lats', 'calves'] } },
       ),
-    ).toEqual({ type: 'profile' });
+    ).toEqual(changed);
+    // A save that changes something else and no physique is named as it always was.
+    expect(profileTrigger(profile, { ...profile, age: 41 })).toEqual({ type: 'profile' });
+    expect(
+      profileTrigger(taper, { ...taper, techniques: { ...taper.techniques, circuits: true } }),
+    ).toEqual({ type: 'technique', technique: 'circuits' });
   });
 
   it('a save that leaves the emphasis as it was does not', () => {
@@ -234,4 +511,67 @@ describe('which saves make the plan again', () => {
     expect(session(handle).constraints.carry).toEqual(carry);
     expect(session(handle).baseKey).toContain(profileOf(handle).updatedAt);
   });
+});
+
+describe('Undo of a swap kept for four weeks', () => {
+  // The second review: Undo read the need again before the kept swaps were put back, so the plan
+  // carried a need for a week with the swap it took back.
+  /** What today owes each muscle with these kept swaps, as the store's `weekNeed` reads it. */
+  function needWith(handle: Handle, swaps: readonly LastingSwap[]) {
+    const state = handle.store.getSnapshot();
+    const profile = state.profile!;
+    const week = weekModel({
+      profile,
+      location: state.locations.find((place) => place.id === profile.currentLocationId),
+      history: state.readHistory,
+      now: TEST_NOW,
+      resets: state.learnedResets,
+      focus: state.coachFocus,
+      swaps,
+      order: state.session?.constraints.splitOrder ?? null,
+    });
+    const owed: Partial<Record<MuscleId, number>> = {};
+    for (const muscle of MUSCLE_IDS) {
+      const need = todaysNeedOf(week.muscles[muscle]);
+      if (need >= 1) owed[muscle] = Math.round(need * 2) / 2;
+    }
+    return owed;
+  }
+  async function keptAndUndone(handle: Handle) {
+    const chin = allEntries(session(handle).workout.blocks).find(
+      (entry) => entry.exerciseId === 'chin-up',
+    )!;
+    expect(chin).toBeDefined();
+    expect((await handle.store.swapExercise(chin.id, 'lat-pulldown', true))?.ok).toBe(true);
+    expect(handle.store.getSnapshot().lastingSwaps).toHaveLength(1);
+    await handle.store.undoRecalibration();
+    expect(handle.store.getSnapshot().lastingSwaps).toEqual([]);
+  }
+
+  for (const [label, profile] of [
+    ['Balanced', base],
+    ['the V-taper', { ...base, physique: { goal: 'v-taper' as const } }],
+  ] as const) {
+    it(`puts back the need read without the swap, on ${label}`, async () => {
+      const handle = await lifter(profile);
+      expect(session(handle).constraints.carry).toEqual(needWith(handle, []));
+      await keptAndUndone(handle);
+      expect(session(handle).constraints.carry).toEqual(needWith(handle, []));
+    });
+
+    it(`then plans as a lifter who never swapped, on ${label}`, async () => {
+      const roomy: UserProfile = {
+        ...profile,
+        schedule: { ...profile.schedule, typicalDurationMinutes: 75 },
+      };
+      const plain = await lifter(roomy);
+      expect((await plain.store.setDurationChoice(45))?.ok).toBe(true);
+      expect((await plain.store.setDurationChoice('default'))?.ok).toBe(true);
+      const handle = await lifter(roomy);
+      await keptAndUndone(handle);
+      expect((await handle.store.setDurationChoice(45))?.ok).toBe(true);
+      expect((await handle.store.setDurationChoice('default'))?.ok).toBe(true);
+      expect(planOf(handle)).toEqual(planOf(plain));
+    });
+  }
 });

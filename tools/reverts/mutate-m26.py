@@ -1896,9 +1896,14 @@ REANCHORED = {
         "    entry.slot === undefined ||\n    (hard ? handed.length > 0 :",
         "    (entry.slot === undefined && (!hard || entry.locked)) ||\n    (hard ? handed.length > 0 :", None),
     # Maintenance 33 reads the stop's record after the count; the count owes the plan's sets again.
+    # The Physique Goal leaves the sets moved for it still to come out of the count (`moved`).
     "42z1 a lift stopped at a new place owes what it shows": (
-        "  const owed = entry.sets.filter(\n    (set) => set.kind === 'working' && !isDone(entry.id, set.index),\n  ).length;\n  // The plan its record kept stays with what stopped it",
-        "  const owed = (entry.manual?.sets ? entry.sets : (entry.eased?.sets ?? entry.sets)).filter(\n    (set) => set.kind === 'working' && !isDone(entry.id, set.index),\n  ).length;\n  // The plan its record kept stays with what stopped it",
+        "  const owed =\n    entry.sets.filter((set) => set.kind === 'working' && !isDone(entry.id, set.index)).length -\n    moved;",
+        "  const owed =\n    (entry.manual?.sets ? entry.sets : (entry.eased?.sets ?? entry.sets)).filter((set) => set.kind === 'working' && !isDone(entry.id, set.index)).length -\n    moved;",
+        None),
+    "42z2 a stand-in is owed what the lift shows": (
+        "  const owed =\n    entry.sets.filter((set) => set.kind === 'working' && !isDone(entry.id, set.index)).length -\n    movedToCome(entry, isDone);",
+        "  const owed =\n    (entry.eased?.sets ?? entry.sets).filter((set) => set.kind === 'working' && !isDone(entry.id, set.index)).length -\n    movedToCome(entry, isDone);",
         None),
     # Maintenance 33 splits the count handed on by the ease (`hard`): the hard start's part goes.
     "42z4 a stand-in keeps the count its lift handed on": (

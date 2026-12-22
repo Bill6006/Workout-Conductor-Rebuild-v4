@@ -108,9 +108,11 @@ describe('the Physique goal control', () => {
     expect(screen.getByTestId('physique-keeps')).toHaveTextContent(PHYSIQUE_KEEPS);
     expect(PHYSIQUE_KEEPS).toContain('never overrides how you recover or progress');
     expect(PHYSIQUE_KEEPS).toContain(
-      'Recovery windows, your check-in, pain and joint limits and the weekly caps still decide whether a muscle trains today',
+      'Recovery windows, your check-in, and pain and joint limits still decide whether a muscle trains today',
     );
     expect(PHYSIQUE_KEEPS).toContain('every lift moves up by the same rules as before');
+    // The review: the app has no weekly cap on a muscle's sets, and the words named one.
+    expect(`${PHYSIQUE_KEEPS} ${PHYSIQUE_CHANGES}`).not.toMatch(/weekly cap/i);
     expect(PHYSIQUE_CHANGES).toContain("where the week's sets go");
   });
 
@@ -121,10 +123,13 @@ describe('the Physique goal control', () => {
     await user.click(within(research).getByText('The research'));
     expect(research).toHaveAttribute('open');
     expect(within(research).getAllByRole('listitem')).toHaveLength(PHYSIQUE_RESEARCH.length);
-    expect(research).toHaveTextContent('No study gives a ratio to train toward');
+    // What the studies found is said as theirs, not as a rule of nature.
+    expect(research).toHaveTextContent('In the studies read, people rating pictures of men');
+    expect(research).toHaveTextContent('The preference varies between cultures');
+    expect(research).toHaveTextContent('no study gives a ratio to train toward');
     expect(research).toHaveTextContent('is not settled');
     expect(research).toHaveTextContent('That is judgement from anatomy, not a trial.');
-    expect(research).toHaveTextContent('three sets a week at most, and never past 18');
+    expect(research).toHaveTextContent('it asks three more sets a week at most, and never past 18');
   });
 
   it('names a muscle the goals already take to the most', async () => {
@@ -165,7 +170,7 @@ describe('Custom emphasis', () => {
       within(targets())
         .getAllByRole('listitem')
         .map((item) => item.textContent),
-    ).toEqual(['Lats: 13 sets a week, 10 without it.', 'Calves: 8 sets a week, 5 without it.']);
+    ).toEqual(['Lats: 13 sets a week, 10 without it.', 'Calves: 6 sets a week, 5 without it.']);
     // A tap again takes it off.
     await user.click(within(muscles()).getByRole('button', { name: 'Calves' }));
     expect(profile().physique?.emphasis).toEqual(['lats']);
@@ -186,31 +191,56 @@ describe('Custom emphasis', () => {
 
   it('takes no seventh muscle, and says six is the most', async () => {
     const { user, profile } = setup();
+    const chip = (name: string) => within(muscles()).getByRole('button', { name });
     await user.click(choice(/^Custom emphasis/));
-    for (const name of ['Chest', 'Lats', 'Biceps', 'Triceps', 'Quads', 'Glutes']) {
-      await user.click(within(muscles()).getByRole('button', { name }));
+    const six = ['Lats', 'Biceps', 'Triceps', 'Quads', 'Glutes', 'Calves'];
+    for (const name of six.slice(0, 5)) await user.click(chip(name));
+    // Five picked: every chip still takes a tap.
+    expect(chip('Chest')).not.toHaveAttribute('aria-disabled');
+    await user.click(chip('Calves'));
+    const line = screen.getByTestId('physique-picked');
+    expect(line).toHaveTextContent('6 picked, the most it takes. Take one off to add another.');
+    expect(line).toHaveAttribute('aria-live', 'polite');
+    const picked = ['lats', 'biceps', 'triceps', 'quads', 'glutes', 'calves'];
+    expect(profile().physique?.emphasis).toEqual(picked);
+
+    // A seventh that comes earlier in the catalog, and one that comes later: neither is taken,
+    // and none of the six is dropped for it (the review: the first of them once pushed the last out).
+    for (const name of ['Chest', 'Abs']) {
+      await user.click(chip(name));
+      expect(profile().physique?.emphasis, name).toEqual(picked);
+      expect(chip(name)).toHaveAttribute('aria-pressed', 'false');
     }
-    expect(screen.getByTestId('physique-picked')).toHaveTextContent(
-      '6 picked, the most it takes. Take one off to add another.',
-    );
-    await user.click(within(muscles()).getByRole('button', { name: 'Calves' }));
+    // The chips it will not take say so to a screen reader, and keep the focus a disabled button
+    // loses; the six picked do not.
+    for (const name of ['Chest', 'Abs', 'Obliques', 'Side delts']) {
+      expect(chip(name), name).toHaveAttribute('aria-disabled', 'true');
+      expect(chip(name)).not.toBeDisabled();
+    }
+    for (const name of six) expect(chip(name), name).not.toHaveAttribute('aria-disabled');
+
+    // One taken off, another goes in.
+    await user.click(chip('Glutes'));
+    expect(chip('Chest')).not.toHaveAttribute('aria-disabled');
+    expect(line).toHaveTextContent('5 picked.');
+    await user.click(chip('Chest'));
     expect(profile().physique?.emphasis).toEqual([
       'chest',
       'lats',
       'biceps',
       'triceps',
       'quads',
-      'glutes',
+      'calves',
     ]);
-    expect(within(muscles()).getByRole('button', { name: 'Calves' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
-    // One taken off, another goes in.
-    await user.click(within(muscles()).getByRole('button', { name: 'Glutes' }));
-    await user.click(within(muscles()).getByRole('button', { name: 'Calves' }));
-    expect(profile().physique?.emphasis).toContain('calves');
-    expect(profile().physique?.emphasis).not.toContain('glutes');
+  });
+
+  it('says how many are picked in a polite live region', async () => {
+    const { user } = setup();
+    await user.click(choice(/^Custom emphasis/));
+    await user.click(within(muscles()).getByRole('button', { name: 'Lats' }));
+    const line = screen.getByTestId('physique-picked');
+    expect(line).toHaveTextContent('1 picked.');
+    expect(line).toHaveAttribute('aria-live', 'polite');
   });
 
   it('makes the obliques a priority only by the lifter’s own pick', async () => {
@@ -221,8 +251,8 @@ describe('Custom emphasis', () => {
     }
     await user.click(choice(/^Custom emphasis/));
     await user.click(within(muscles()).getByRole('button', { name: 'Obliques' }));
-    expect(weeklyTargets(profile()).obliques).toBe(8);
-    expect(targets()).toHaveTextContent('Obliques: 8 sets a week, 5 without it.');
+    expect(weeklyTargets(profile()).obliques).toBe(6);
+    expect(targets()).toHaveTextContent('Obliques: 6 sets a week, 5 without it.');
   });
 
   it('keeps its muscles while another physique is chosen, there on the way back', async () => {
@@ -266,6 +296,27 @@ describe('the words of the setting', () => {
     expect(
       physiqueSummary(profile({ goal: 'custom', emphasis: ['side-delts', 'lats', 'glutes'] })),
     ).toBe('Custom: side delts, lats and glutes');
+    // More than three: the first three by name and the rest counted, so the row stays two lines.
+    expect(
+      physiqueSummary(
+        profile({ goal: 'custom', emphasis: ['side-delts', 'lats', 'glutes', 'calves'] }),
+      ),
+    ).toBe('Custom: side delts, lats, glutes and 1 more');
+    expect(
+      physiqueSummary(
+        profile({
+          goal: 'custom',
+          emphasis: [
+            'upper-chest',
+            'side-delts',
+            'rear-delts',
+            'upper-back',
+            'hamstrings',
+            'obliques',
+          ],
+        }),
+      ),
+    ).toBe('Custom: upper chest, side delts, rear delts and 3 more');
   });
 
   it('reads each muscle’s sets from the rule the plan reads', () => {

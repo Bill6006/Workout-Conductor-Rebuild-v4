@@ -94,6 +94,7 @@ import {
 } from '../workout/sequence';
 import { precedingWorkToday } from '../recovery/sessionContext';
 import { withOrderLines } from '../workoutGenerator/orderLines';
+import { isPhysiqueMoveLine, settleGiven, withMoveLines } from '../workoutGenerator/physiqueMove';
 import { DELOAD_LOAD_SCALE, DELOAD_RIR_DELTA } from '../planning/deload';
 import {
   closeAtLogged,
@@ -127,6 +128,8 @@ import {
   offerKey,
   withSwapLines,
   carryGate,
+  type CarryGate,
+  movedToCome,
   dropCarried,
   holdsCarry,
   sayCarried,
@@ -311,7 +314,9 @@ export function recalibrate(request: RecalibrationRequest): RecalibrationResult 
     const constraints = outcome.constraints;
     const carried = lighterPickedUp(outcome.workout, plain, constraints);
     const held = heldCarry(carried, plain, constraints);
-    const next = heldToTheDay(layer.finish(held, constraints), request, constraints);
+    // A set moved for the Physique Goal, as the change leaves the two lifts (`movesSettled`).
+    const settled = movesSettled(held, plain, carried);
+    const next = heldToTheDay(layer.finish(settled, constraints), request, constraints);
     markEmptied(constraints, request, next);
     // The time and the lines say what the plan now holds, eased or given back.
     if (next !== outcome.workout || bare !== shown) {
@@ -900,18 +905,7 @@ function heldCarry(
   constraints: SessionConstraints,
 ): GeneratedWorkout {
   if (!allEntries(workout.blocks).some((entry) => (entry.carried ?? 0) > 0)) return workout;
-  const gate = carryGate({
-    history: request.history,
-    now: request.timestamp,
-    readiness: constraints.readiness,
-    resets: request.resets ?? null,
-    closed:
-      offPlanSpec(constraints, workout) !== null ||
-      constraints.deload !== null ||
-      constraints.badStart === true ||
-      (dayAdjust(constraints)?.sets ?? 0) < 0,
-    lighter: constraints.lighter,
-  });
+  const gate = dayGate(workout, request, constraints);
   const { isDone } = classify(request);
   const held = cloneWorkout(workout);
   let changed = false;
@@ -919,7 +913,15 @@ function heldCarry(
     let gone = 0;
     for (const entry of block.entries) {
       if ((entry.carried ?? 0) > 0 && !holdsCarry(gate, entry.exerciseId)) {
-        gone += dropCarried(entry, isDone);
+        const moved = entry.carriedFrom?.length ?? 0;
+        const went = dropCarried(entry, isDone);
+        gone += went;
+        // A set moved for the Physique Goal and held back goes back to the lift that gave it
+        // (`movesSettled`), so the record a day's ease keeps of this lift loses it too: taking the
+        // ease off gives the plan with the move undone at both ends (the second review: a hard
+        // start taken back gave this lift the set again beside the one given back). The week's own
+        // sets keep to the record as they always have.
+        if (moved > 0) withoutRecordSets(entry, Math.min(went, moved));
       }
     }
     if (gone > 0) {
@@ -931,6 +933,101 @@ function heldCarry(
   if (!changed) return workout;
   sayCarried(held);
   return held;
+}
+
+/** Whether the day as it now stands holds the week's sets, for each lift (`heldCarry`). */
+function dayGate(
+  workout: GeneratedWorkout,
+  request: RecalibrationRequest,
+  constraints: SessionConstraints,
+): CarryGate {
+  return carryGate({
+    history: request.history,
+    now: request.timestamp,
+    readiness: constraints.readiness,
+    resets: request.resets ?? null,
+    closed:
+      offPlanSpec(constraints, workout) !== null ||
+      constraints.deload !== null ||
+      constraints.badStart === true ||
+      (dayAdjust(constraints)?.sets ?? 0) < 0,
+    lighter: constraints.lighter,
+  });
+}
+
+/** The last `count` working sets taken off the record a day's ease keeps of a lift, never its last. */
+function withoutRecordSets(entry: WorkoutEntry, count: number): void {
+  const was = entry.eased;
+  if (!was?.sets || was.kept || count <= 0) return;
+  if (was.exerciseId !== undefined && was.exerciseId !== entry.exerciseId) return;
+  let sets = was.sets;
+  for (let gone = 0; gone < count; gone += 1) {
+    const working = sets.filter((set) => set.kind === 'working');
+    if (working.length <= 1) break;
+    const last = working[working.length - 1];
+    sets = sets.filter((set) => set !== last);
+  }
+  entry.eased = { ...was, sets };
+}
+
+/**
+ * The sets moved for the Physique Goal made true of the plan as a change leaves it
+ * (docs/research/physique-goal.md, `settleGiven`): a set held back, or whose lift was skipped,
+ * swapped or stopped, goes back to the lift that gave it, and the plan's lines for the sets moved
+ * are read from the plan again. In place, the set held back left the lift that gave it a set short
+ * and its line standing (the review). The plan itself where it has no set moved.
+ */
+function movesSettled(
+  workout: GeneratedWorkout,
+  request: RecalibrationRequest,
+  /** The plan before the day's gate held back the week's sets (`heldCarry`). */
+  before: GeneratedWorkout = workout,
+): GeneratedWorkout {
+  const linked = allEntries(workout.blocks).some(
+    (entry) => entry.gave !== undefined || entry.carriedFrom !== undefined,
+  );
+  if (!linked && !workout.explanation.fittingSteps.some(isPhysiqueMoveLine)) return workout;
+  const { isDone } = classify(request);
+  const settled = cloneWorkout(workout);
+  const changed = new Set<WorkoutBlock>();
+  const floorOf = (entry: WorkoutEntry) => setFloor(entry.role);
+  settleGiven(
+    allEntries(settled.blocks),
+    isDone,
+    (entry) => {
+      const block = settled.blocks.find((candidate) => candidate.entries.includes(entry));
+      if (!block) return;
+      changed.add(block);
+      // A lift under a day's ease takes its set back through the ease (the second review: laid before
+      // the set came back, the ease passed the lift by as eased, and it kept a set more than with no
+      // set moved): its record, the plan under the ease, takes the set back, less any of the week's
+      // own sets this change held back (`heldCarry`: the record was taken with them), and goes back
+      // on, and the ease is laid again over it whole. An ease the lift keeps for good is not laid
+      // again: `settleGiven` keeps the set off where it held the lift at its floor (`floorOf`).
+      const was = entry.eased;
+      const last = was?.sets && [...was.sets].reverse().find((set) => set.kind === 'working');
+      if (!was?.sets || was.kept || !last) return;
+      if (was.exerciseId !== undefined && was.exerciseId !== entry.exerciseId) return;
+      const at = was.sets.indexOf(last) + 1;
+      const back = { ...cloneSet(last), index: Math.max(...was.sets.map((set) => set.index)) + 1 };
+      entry.eased = { ...was, sets: [...was.sets.slice(0, at), back, ...was.sets.slice(at)] };
+      const had = allEntries(before.blocks).find((other) => other.id === entry.id)?.carried ?? 0;
+      withoutRecordSets(entry, Math.max(0, had - (entry.carried ?? 0)));
+      const record = entry.eased;
+      giveBack(entry, block, record);
+      delete entry.eased;
+    },
+    floorOf,
+  );
+  for (const block of changed) {
+    syncRounds(block);
+    relabel(block);
+  }
+  settled.explanation = {
+    ...settled.explanation,
+    fittingSteps: withMoveLines(settled.explanation.fittingSteps, settled.blocks, requireExercise),
+  };
+  return settled;
 }
 
 /**
@@ -2926,7 +3023,20 @@ function settleKept(
     const before = planned(request.constraints);
     const after = planned(constraints);
     if (before.sets === after.sets && before.rir === after.rir) continue;
-    const working = entry.sets.filter((set) => set.kind === 'working').length;
+    // A set moved for the Physique Goal is counted where it belongs: the lift that gave it counts it
+    // as its own, and the lift that took it is set from its own sets. The day's settings set each
+    // from that count, and the move is laid again on top; where the day now holds it back, it goes
+    // home as every such set does (`heldCarry`, `movesSettled`). The second review: rebuilt from
+    // the sets it kept and then given the set back, a pinned pushdown had three sets on a day made
+    // easier where with no set moved it had two, and a pinned lateral raise, cut with the set and
+    // then held back, one where it had two. The re-check's fuzz: a curl in front, made harder from
+    // the two it kept, had the set back on top of the harder day's four.
+    const taker = entry.gave
+      ? workout.blocks.flatMap((b) => b.entries).find((other) => other.id === entry.gave?.to)
+      : undefined;
+    const gives = taker?.carriedFrom?.includes(entry.id) ? 1 : 0;
+    const holds = Math.min(entry.carriedFrom?.length ?? 0, entry.carried ?? 0);
+    const working = entry.sets.filter((set) => set.kind === 'working').length + gives - holds;
     const count =
       after.sets < before.sets
         ? Math.min(after.sets, working)
@@ -2945,7 +3055,11 @@ function settleKept(
     const spec = catchUpToday(constraints, request.workout);
     const hold = heldIn(spec, exercise, request.profile);
     const room = catchUpRoom(spec, workout, entry, isDone);
-    const sets = Math.min(own, Math.max(room, Math.min(own, working)));
+    const fitted = Math.min(own, Math.max(room, Math.min(own, working)));
+    // The move laid again: the set still given, the sets still taken. A lift the day leaves at its
+    // floor gives none: its set comes home now.
+    const giving = gives > 0 && fitted - 1 >= setFloor(entry.role) ? 1 : 0;
+    const sets = fitted - giving + holds;
     const rir = Math.max(hold?.minRir ?? 0, pushed ? pushRir(after.rir) : after.rir);
     const built = targetedSets(
       next,
@@ -2968,6 +3082,16 @@ function settleKept(
     else delete entry.atBackOffs;
     entry.warmupSets = built.warmupSets;
     entry.progression = built.progression;
+    if (gives > 0 && giving === 0) {
+      // Left at its floor, the lift takes its set home, and the lift that took it gives it up where
+      // it is still to come (the second pass of the re-check: kept there too, it counted twice).
+      delete entry.gave;
+      if (taker && dropCarried(taker, isDone, 1) > 0) {
+        const { block: home } = findEntry(workout, taker.id);
+        syncRounds(home);
+        relabel(home);
+      }
+    }
     syncRounds(block);
     relabel(block);
     trimmable.add(entry.id);
@@ -3968,10 +4092,11 @@ function standIn(
 ): void {
   const { isDone } = classify(request);
   // The lift owes what it shows still to come: under a hard start's ease, the sets the ease left,
-  // and the stand-in takes no set more (the ninth pass of item 42).
-  const owed = entry.sets.filter(
-    (set) => set.kind === 'working' && !isDone(entry.id, set.index),
-  ).length;
+  // and the stand-in takes no set more (the ninth pass of item 42). A set moved for the Physique
+  // Goal goes back to the lift that gave it (`closeAtLogged`).
+  const owed =
+    entry.sets.filter((set) => set.kind === 'working' && !isDone(entry.id, set.index)).length -
+    movedToCome(entry, isDone);
   const dropOwed = entry.sets.some((set) => set.kind === 'drop' && !isDone(entry.id, set.index));
   // The effort the lift carried, read before it stops (Maintenance 24), and what the day's catch-up
   // asks of what comes in (the second review of round M).

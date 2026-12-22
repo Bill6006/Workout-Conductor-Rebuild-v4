@@ -11,6 +11,7 @@ import { performanceHistory, type PerformancePoint } from '../progression/progre
 import { hasNoLoad } from '../progression/startingLoad';
 import { restCategory } from '../progression/roles';
 import { qualifyingSessions } from '../strategy/strategy';
+import { physiqueMuscles } from '../volume/physique';
 import { computeWeeklyVolume, goalWeights, weeklyTargets } from '../volume/weeklyVolume';
 
 /**
@@ -233,6 +234,8 @@ export function muscleCoverage(
   );
   const targets = weeklyTargets(profile);
   const weights = goalWeights(profile);
+  // A muscle the Physique Goal names is a priority muscle, a small one too.
+  const named = new Set(physiqueMuscles(profile));
   return MUSCLE_IDS.map((muscle) => {
     const direct = Math.round(thisWeek[muscle].direct * 10) / 10;
     const indirect = Math.round(thisWeek[muscle].indirect * 10) / 10;
@@ -245,7 +248,7 @@ export function muscleCoverage(
       total,
       target: targets[muscle],
       band: bandFor(total, targets[muscle]),
-      priority: weights[muscle] >= 1.05,
+      priority: weights[muscle] >= 1.05 || named.has(muscle),
       lastWeekTotal: Math.round((lastWeek[muscle].direct + lastWeek[muscle].indirect) * 10) / 10,
     };
   }).sort(

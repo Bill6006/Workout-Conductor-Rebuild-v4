@@ -20,6 +20,7 @@ import {
 import { amountText, holdById } from '../workout/setText';
 import { MAX_BACK_OFF_DROP } from '../workout/types';
 import type { FatigueSignal } from '../recovery/fatigue';
+import { physiqueMuscles } from '../volume/physique';
 import { computeWeeklyVolume, goalWeights, weeklyTargets } from '../volume/weeklyVolume';
 
 /**
@@ -264,9 +265,11 @@ function coverageInsights(
   );
   const weights = goalWeights(input.profile);
   const targets = weeklyTargets(input.profile);
+  // A muscle the Physique Goal names is a priority muscle, a small one too.
+  const named = new Set(physiqueMuscles(input.profile));
   const insights: StrategyInsight[] = [];
   for (const muscle of MUSCLE_IDS) {
-    if (weights[muscle] < 1.05) continue;
+    if (weights[muscle] < 1.05 && !named.has(muscle)) continue;
     const target = targets[muscle];
     if (target <= 0) continue;
     const done = thisWeek[muscle].direct + thisWeek[muscle].indirect;

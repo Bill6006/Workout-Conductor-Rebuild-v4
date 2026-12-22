@@ -76,6 +76,11 @@ export interface SessionSnapshot {
   swapsBefore?: LastingSwap[];
   /** The lasting swaps right after that change, so Undo takes back only what it did. */
   swapsAfter?: LastingSwap[];
+  /**
+   * The change was a save that moved the Physique Goal (docs/research/physique-goal.md): its Undo
+   * reads the week's need on the profile as it stands. Absent after any other change.
+   */
+  physique?: true;
 }
 
 export interface RestState {
@@ -469,6 +474,7 @@ const SessionSchema = z.looseObject({
       duration: DurationChoiceSchema,
       swapsBefore: SwapListSchema,
       swapsAfter: SwapListSchema,
+      physique: z.literal(true).optional().catch(undefined),
     })
     .nullable(),
   log: z.array(

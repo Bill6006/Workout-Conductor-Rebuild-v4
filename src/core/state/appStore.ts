@@ -809,11 +809,32 @@ export function alignLegacyStyle(profile: UserProfile): UserProfile {
   return trainingStyle === profile.trainingStyle ? profile : { ...profile, trainingStyle };
 }
 
-/** Which recalibration a profile save calls for; notes and units never trigger one. */
+/** The emphasis a profile's Physique Goal comes to, as one comparable value. */
+const emphasisKey = (profile: UserProfile) =>
+  JSON.stringify(MUSCLE_IDS.map((muscle) => physiqueEmphasis(profile)[muscle] ?? 0));
+
+/**
+ * Which recalibration a profile save calls for; notes and units never trigger one. A save that
+ * changes the Physique Goal's emphasis says so whatever else it changes (`physique`), so the week's
+ * need is read again with it (docs/research/physique-goal.md).
+ */
 export function profileTrigger(
   previous: UserProfile,
   next: UserProfile,
-): RecalibrationTrigger | null {
+): ProfileSaveTrigger | null {
+  const trigger = plainTrigger(previous, next);
+  return trigger && emphasisKey(previous) !== emphasisKey(next)
+    ? { ...trigger, physique: true }
+    : trigger;
+}
+
+/** The recalibrations a profile save can call for. */
+type ProfileSaveTrigger = Extract<
+  RecalibrationTrigger,
+  { type: 'location' | 'technique' | 'profile' }
+>;
+
+function plainTrigger(previous: UserProfile, next: UserProfile): ProfileSaveTrigger | null {
   if (previous.currentLocationId !== next.currentLocationId) return { type: 'location' };
   const techniques = TECHNIQUES.filter((key) => previous.techniques[key] !== next.techniques[key]);
   if (techniques.length === 1)
@@ -1923,7 +1944,7 @@ export class AppStore {
     }
     const next = { ...constraints };
     delete next.carry;
-    const onPlan = (next.catchUp ?? null) === null && next.deload === null;
+    const onPlan = (next.catchUp ?? null) === null && (next.deload ?? null) === null;
     const owed = onPlan ? this.weekNeed(profile, this.now(), next.splitOrder ?? null) : null;
     if (owed) next.carry = owed;
     return next;
@@ -1934,12 +1955,16 @@ export class AppStore {
     session: WorkoutSession,
     profile: UserProfile,
     trigger: RecalibrationTrigger['type'],
+    physique = false,
   ): Pick<RecalibrationRequest, 'constraints' | 'offerChanged'> {
     const offer = this.offerReadAgain(session, profile);
-    // A profile saved can move the week's targets (the goals, the Physique Goal) and its sessions:
-    // the need today's plan carries is read again with them, as a fresh plan of the day reads it.
-    // Kept as it was, the plan went on adding sets for what the week was short of before the save.
-    const constraints = trigger === 'profile' ? this.needReadAgain(session, profile, offer) : offer;
+    // A save that changes the Physique Goal moves the week's targets: the need today's plan carries
+    // is read again with it, as a fresh plan of the day reads it, whatever else the save changes
+    // and whatever it is named for (the review: saved with a technique, it was named for the
+    // technique and kept the need from before). Kept as it was, the plan went on adding sets for
+    // the physique's week before the save. Any other save keeps the need as it was, as it always
+    // has (the second review: reading it again for every save changed plans with no physique).
+    const constraints = physique ? this.needReadAgain(session, profile, offer) : offer;
     // A catch-up with no lift where today's plan was made, which was the split's own session
     // there: another place, or new equipment, may have one, and the plan is made again whole, as
     // a fresh one would be (the fifth review of round M: Today said nothing could be caught up at
@@ -2136,7 +2161,12 @@ export class AppStore {
       trigger.type === 'location' ||
       trigger.type === 'technique' ||
       trigger.type === 'equipment'
-        ? this.offerOverrides(session, profile, trigger.type)
+        ? this.offerOverrides(
+            session,
+            profile,
+            trigger.type,
+            'physique' in trigger && trigger.physique === true,
+          )
         : {}),
     });
     let result: RecalibrationResult;
@@ -2218,6 +2248,10 @@ export class AppStore {
           workout: latest.workout,
           constraints: latest.constraints,
           duration: latest.duration,
+          // A save that moved the Physique Goal: its Undo reads the week's need again.
+          ...('physique' in trigger && trigger.physique === true
+            ? { physique: true as const }
+            : {}),
         },
         log: [
           {
@@ -2297,7 +2331,15 @@ export class AppStore {
           ),
         },
       },
-      constraints: session.previous.constraints,
+      // The plan put back is the one from before the change, and an Undo takes back the plan, never
+      // the save. After a save that moved the Physique Goal, the week's need is read on the profile
+      // as it stands (the review: given back as it was read before the save, the next change planned
+      // the physique's targets with the need from before); after any other, it goes back with the
+      // plan, as it always has.
+      constraints:
+        session.previous.physique === true && this.state.profile
+          ? this.needReadAgain(session, this.state.profile, session.previous.constraints)
+          : session.previous.constraints,
       duration: session.previous.duration,
       completed: {
         ...session.completed,

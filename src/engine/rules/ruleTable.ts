@@ -479,7 +479,7 @@ export const RULES = {
     0.3,
     "of a muscle's base weekly sets",
     'direction research, size judgement',
-    "The most the layer adds: three weekly sets on a ten-set muscle, 13 in all, inside the 12-20 a week reviewed as a standard range (35291645). Volume a fifth over a lifter's own grew more than a fixed dose (32108724); a third or more over it did not (39665246, 39557664).",
+    "The most the layer adds to a muscle: three weekly sets, which takes a ten-set muscle to 13, inside the 12-20 a week reviewed as a standard range (35291645). Volume a fifth over a lifter's own grew more than a fixed dose (32108724); a third or more over it did not (39665246, 39557664).",
   ),
   physiqueModest: rule(
     0.2,
@@ -497,37 +497,25 @@ export const RULES = {
     1.8,
     "of a muscle's base weekly sets",
     'direction research, size judgement',
-    'No weight goes past 1.8 with the layer on: 18 weekly sets on a ten-set muscle, the most the goals alone already ask (a primary and a secondary goal on the chest, 1.75), under the 20 a week the app caps a muscle at (push-lift.md) and where trials above it conflict (35291645).',
+    'No weight goes past 1.8 with the layer on: 18 weekly sets on a ten-set muscle, the most the goals alone already ask (a primary and a secondary goal on the chest, 1.75), and under the 20 a week above which trials conflict (35291645).',
   ),
   physiqueBudget: rule(
     1.2,
     "of a muscle's base weekly sets, over every muscle",
     'judgement',
-    'A physique asks at most twelve more weekly sets in all across its muscles: emphasis is a share, so more muscles picked means less for each, and picking many cannot raise every target.',
-  ),
-  physiqueCustomFull: rule(
-    4,
-    'muscles',
-    'judgement',
-    'Up to four picked muscles each take the most (4 x 0.3 is the whole budget).',
-  ),
-  physiqueCustomMost: rule(
-    6,
-    'muscles',
-    'judgement',
-    'Five or six picked muscles each take the lesser emphasis (6 x 0.2 is the whole budget); a seventh is not taken.',
+    'A physique asks at most twelve more weekly sets in all across its muscles: emphasis is a share, so more muscles picked means less for each, and picking many cannot raise every target. Custom emphasis follows from it: up to four muscles at the most (4 x 0.3), five or six at the lesser share (6 x 0.2), and no seventh.',
   ),
   physiqueSelection: rule(
     10,
     'points of a pick for a muscle fully emphasised',
     'direction research, size judgement',
-    'A lift scores by the work a set of it gives the emphasised muscles, a muscle worked directly in full and one worked secondarily at half (41343037): 3 for the most emphasis, as a lift for a muscle behind its week scores. Region follows the lift (32922646, 33312291, 31268995), and the size stays under a lift done in the last three weeks (6), so no lift in the rotation is changed for it.',
+    'In a slot that is not a strength lift, a lift scores by the work a set of it gives the emphasised muscles, a muscle worked directly in full and one worked secondarily at half (41343037): 3 for the most emphasis, as a lift for a muscle behind its week scores. Region follows the lift (32922646, 33312291, 31268995), and the size stays under a lift done in the last three weeks (6), so it never brings in a lift over one in the rotation.',
   ),
   physiqueMoves: rule(
     2,
     'sets a session',
     'direction research, size judgement',
-    'In a session that fills its length, at most two sets move to lifts for emphasised muscles the week is short of, each from an isolation lift whose muscles already have their week with a set to spare: the first sets for a muscle short of its week are worth more than one more for a covered muscle (41343037). Two keeps the session the plan built.',
+    'In a session that fills its length, at most two sets move to lifts for emphasised muscles the week is short of, each from an isolation lift every muscle of which keeps what today owes it with the set gone: the first sets for a muscle short of its week are worth more than one more for a covered muscle (41343037). Two keeps the session the plan built.',
   ),
 } as const satisfies Record<string, Rule>;
 

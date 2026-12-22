@@ -77,8 +77,6 @@ export function PhysiqueEditor({ draft, onChange }: EditorProps) {
   }
 
   function setPicks(values: MuscleId[]) {
-    // No more than Custom takes: a seventh tap changes nothing, and the line under the chips says why.
-    if (values.length > CUSTOM_MOST) return;
     onChange(
       updateProfile(draft, (current) => ({
         ...current,
@@ -105,6 +103,8 @@ export function PhysiqueEditor({ draft, onChange }: EditorProps) {
             values={picks}
             options={CUSTOM_MUSCLE_OPTIONS}
             onChange={setPicks}
+            // No more than Custom takes: the rest are marked unavailable, and the line below says why.
+            max={CUSTOM_MOST}
           />
           <p
             className={`${styles.summary} ${styles.physiquePicked}`}

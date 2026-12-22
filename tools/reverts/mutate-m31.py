@@ -447,7 +447,7 @@ MUTATIONS = [
      "    // The full session taken today holds through a workout begun and discarded (the review of M).\n    this.ensureSession(session);",
      "    this.ensureSession();", [T_STORE], None),
     ("V12 a profile or a place saved reads the day's offer again", STORE,
-     "        ? this.offerOverrides(session, profile, trigger.type)", "        ? {}", [T_STORE], None),
+     "        ? this.offerOverrides(", "        ? {} || this.offerOverrides(", [T_STORE], None),
     ("V13 ... the full session kept while the day offers the same", STORE,
      "    if (catchUp && constraints.fullSession && constraints.catchUp?.kind === catchUp.kind) {",
      "    if (false) {", [T_STORE], None),
@@ -485,8 +485,8 @@ MUTATIONS = [
 
     # The second review of round M.
     ("X1 the lift in front keeps the catch-up's sets through a day's setting", ENGINE,
-     "    const sets = Math.min(own, Math.max(room, Math.min(own, working)));",
-     "    const sets = own;", [T_OFF], None),
+     "    const fitted = Math.min(own, Math.max(room, Math.min(own, working)));",
+     "    const fitted = own;", [T_OFF], None),
     # X2 went (the fresh review before shipping): every rebuild holds the lifts it keeps to the
     # offer's dose (holdToOffer, the seventeenth review: H91 and H92), and each lift a day's setting
     # settles is one it holds, so the settle's own hold of the reserve changes no plan.
@@ -581,8 +581,8 @@ MUTATIONS = [
      "    const room = catchUpRoom(spec, workout, entry, isDone);",
      "    const room = catchUpHold(spec, exercise)?.sets ?? Infinity;", [T_OFF], None),
     ("Z23 ... and a set where they have room, as a plan made harder does", ENGINE,
-     "    const sets = Math.min(own, Math.max(room, Math.min(own, working)));",
-     "    const sets = Math.min(own, working, room);", [T_OFF], None),
+     "    const fitted = Math.min(own, Math.max(room, Math.min(own, working)));",
+     "    const fitted = Math.min(own, working, room);", [T_OFF], None),
 
     # The fourth review of round M.
     # Y1 went (the fresh review before shipping): a slot two muscles would share through the lift to
@@ -1283,8 +1283,9 @@ MUTATIONS = [
      "        if (offPlan && missedLift(a) !== missedLift(b)) continue;\n", "",
      [T_SUPERSET_ORDER], None),
     ("F7 the split's rotation reads no catch-up or second workout", GENERATE,
-     "    (history.some((record) => offRotation(record) || record.splitOrder !== undefined)\n      ? templateFor(profile, history, now, focus)\n      : chooseTemplate(profile, priorities, exposure, loads, focus));",
-     "    chooseTemplate(profile, priorities, exposure, loads, focus);", [T_ROTATION], None),
+     "    (history.some((record) => offRotation(record) || record.splitOrder !== undefined)\n      ? templateFor(profile, history, now, focus)\n      : chooseTemplate(\n          profile,\n          priorities,\n          exposure,\n          loads,\n          focus,\n          unsharedFor(profile, volume, exposure),\n        ));",
+     "    chooseTemplate(profile, priorities, exposure, loads, focus, unsharedFor(profile, volume, exposure));",
+     [T_ROTATION], None),
     ("F8 ... and so the template a day would get", GENERATE,
      "  const rotation = inRotationPlace(history.filter((record) => !offRotation(record)));",
      "  const rotation = inRotationPlace(history);", [T_ROTATION], None),

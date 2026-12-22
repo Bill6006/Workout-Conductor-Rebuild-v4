@@ -8,6 +8,12 @@ interface ChipSelectProps<T extends string> {
   onChange: (values: T[]) => void;
   layout?: 'wrap' | 'grid-2' | 'grid-3';
   compact?: boolean;
+  /**
+   * The most that can be picked. Once that many are, the others are marked unavailable and take no
+   * tap; one picked can still be taken off. A chip so held keeps the keyboard focus, which a
+   * disabled button loses, and says to a screen reader why a tap did nothing.
+   */
+  max?: number;
 }
 
 /** Multi-select chips (toggle-button semantics). */
@@ -18,12 +24,17 @@ export function ChipSelect<T extends string>({
   onChange,
   layout = 'wrap',
   compact = true,
+  max,
 }: ChipSelectProps<T>) {
   const containerClass =
     layout === 'grid-2' ? styles.chipsGrid : layout === 'grid-3' ? styles.chipsGrid3 : styles.chips;
   const chipClass = compact ? `${styles.chip} ${styles.chipCompact}` : styles.chip;
 
+  const full = max !== undefined && values.length >= max;
+  const held = (value: T) => full && !values.includes(value);
+
   function toggle(value: T) {
+    if (held(value)) return;
     onChange(values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
   }
 
@@ -34,6 +45,7 @@ export function ChipSelect<T extends string>({
           key={option.value}
           type="button"
           aria-pressed={values.includes(option.value)}
+          aria-disabled={held(option.value) || undefined}
           className={chipClass}
           onClick={() => toggle(option.value)}
         >

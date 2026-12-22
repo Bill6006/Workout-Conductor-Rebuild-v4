@@ -1,14 +1,19 @@
 import { getExercise } from '../catalog/exercises/catalog';
 import { MUSCLE_IDS, type MuscleId } from '../catalog/muscles/muscles';
-import { createDefaultLocations } from '../core/validation/location';
+import { localDayKey } from '../core/time/localDate';
+import { createDefaultLocations, type LocationProfile } from '../core/validation/location';
 import {
   WEEKDAYS,
   createDefaultProfile,
   type PhysiqueGoal,
   type UserProfile,
+  type Weekday,
 } from '../core/validation/profile';
 import type { WorkoutRecord } from '../core/validation/workoutRecord';
+import { splitOrder } from '../engine/planning/splitOrder';
 import { plannedRecord, todaysNeedOf, weekModel } from '../engine/planning/weekModel';
+import { liftedAsPlanned } from '../engine/planning/weeklyPlan';
+import { recoveryWindows, tooSoonToday } from '../engine/recovery/recovery';
 import { INDIRECT_SET_WEIGHT } from '../engine/volume/weeklyVolume';
 import { allEntries, type DurationChoice, type GeneratedWorkout } from '../engine/workout/types';
 import { generateWorkout } from '../engine/workoutGenerator/generate';
@@ -142,4 +147,115 @@ export function trainWeeks(
 /** A muscle's sets a week, averaged over these weeks. */
 export function weeklyAverage(weeks: readonly TrainedWeek[], muscle: MuscleId): number {
   return weeks.reduce((sum, week) => sum + week.sets[muscle], 0) / weeks.length;
+}
+
+/** The same lifter on other days: one session for each day ticked. */
+export function onDays(profile: UserProfile, days: readonly Weekday[]): UserProfile {
+  return {
+    ...profile,
+    schedule: { ...profile.schedule, weeklyFrequency: days.length, availableDays: [...days] },
+  };
+}
+
+/** A day of `plannedWeeks`: its plan, the log before it, and what it works too soon. */
+export interface PlannedDay {
+  /** Weeks from Monday the 7th of September 2026. */
+  week: number;
+  /** 0 is Monday. */
+  day: number;
+  now: string;
+  workout: GeneratedWorkout;
+  /** The log before this session. */
+  before: WorkoutRecord[];
+  /** The muscles the plan works hard well inside their recovery windows (`tooSoonToday`). */
+  tooSoon: MuscleId[];
+}
+
+/**
+ * `weeks` weeks from week `from`, after the log `start`, each ticked day planned as the store plans
+ * it (`ensureSession`): the split's order read for the week ahead, the week's need read in that
+ * order and carried into the day's plan; then trained as planned, every working set at the reserve
+ * its target asks (`liftedAsPlanned`), so the recovery windows read real sets. A lifter who changes
+ * physique runs this twice: the weeks before on one profile, the log they leave as the next start.
+ */
+export function plannedWeeks(
+  profile: UserProfile,
+  weeks: number,
+  start: readonly WorkoutRecord[] = [],
+  from = 0,
+  place: LocationProfile = GYM,
+): { days: PlannedDay[]; history: WorkoutRecord[] } {
+  let history = [...start];
+  const days: PlannedDay[] = [];
+  for (let week = from; week < from + weeks; week += 1) {
+    for (let day = 0; day < 7; day += 1) {
+      if (!profile.schedule.availableDays.includes(WEEKDAYS[day]!)) continue;
+      const now = clockAt(7 + week * 7 + day);
+      const order = splitOrder({ profile, location: place, history, now });
+      const model = weekModel({ profile, location: place, history, now, order });
+      const owed: Partial<Record<MuscleId, number>> = {};
+      for (const muscle of MUSCLE_IDS) {
+        const need = todaysNeedOf(model.muscles[muscle]);
+        if (need >= 1) owed[muscle] = Math.round(need * 2) / 2;
+      }
+      const workout = generateWorkout({
+        profile,
+        location: place,
+        history,
+        now,
+        duration: 'default',
+        constraints: {
+          ...(Object.keys(owed).length > 0 ? { carry: owed } : {}),
+          ...(order ? { splitOrder: order } : {}),
+        },
+      });
+      const tooSoon = tooSoonToday(workout, recoveryWindows(history, { now }), now).map(
+        (item) => item.muscle,
+      );
+      days.push({ week, day, now, workout, before: history, tooSoon });
+      const own = order?.days.find((item) => item.day === localDayKey(now));
+      history = [
+        ...history,
+        {
+          ...liftedAsPlanned(now, workout),
+          ...(order && own?.templateId === workout.templateId ? { splitOrder: order } : {}),
+        },
+      ];
+    }
+  }
+  return { days, history };
+}
+
+/** A muscle's sets in each week of a run, in order, a synergist's at half. */
+export function weeklySets(days: readonly PlannedDay[], muscle: MuscleId): number[] {
+  const byWeek = new Map<number, number>();
+  for (const day of days) {
+    byWeek.set(day.week, (byWeek.get(day.week) ?? 0) + setsFor(day.workout, muscle));
+  }
+  return [...byWeek.values()];
+}
+
+/** A muscle's sets a week over a run, averaged. */
+export function averageSets(days: readonly PlannedDay[], muscle: MuscleId): number {
+  const weeks = weeklySets(days, muscle);
+  return weeks.reduce((sum, sets) => sum + sets, 0) / weeks.length;
+}
+
+/** Each week's sessions by template, in order. */
+export function templatesOf(days: readonly PlannedDay[]): string[][] {
+  const byWeek = new Map<number, string[]>();
+  for (const day of days) {
+    byWeek.set(day.week, [...(byWeek.get(day.week) ?? []), day.workout.templateId]);
+  }
+  return [...byWeek.values()];
+}
+
+/** Each week's sessions, with what each works too soon, for a failure's message. */
+export function sessionsOf(days: readonly PlannedDay[]): string {
+  const byWeek = new Map<number, string[]>();
+  for (const day of days) {
+    const soon = day.tooSoon.length > 0 ? `(too soon: ${day.tooSoon.join(', ')})` : '';
+    byWeek.set(day.week, [...(byWeek.get(day.week) ?? []), `${day.workout.templateId}${soon}`]);
+  }
+  return [...byWeek.values()].map((week) => week.join(' ')).join(' | ');
 }

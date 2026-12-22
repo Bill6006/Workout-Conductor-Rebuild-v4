@@ -6,12 +6,15 @@ import {
   SECONDARY_GOALS,
   UserProfileSchema,
   createDefaultProfile,
+  normalizeGoals,
   parseProfile,
   type PhysiqueGoal,
   type UserProfile,
 } from '../../core/validation/profile';
+import { session } from '../../test/clockDays';
 import { RULES } from '../rules/ruleTable';
 import {
+  CUSTOM_FULL,
   CUSTOM_MOST,
   CUSTOM_MUSCLES,
   PHYSIQUE_PRESETS,
@@ -27,6 +30,7 @@ import {
   computeMusclePriorities,
   computeWeeklyVolume,
   goalWeights,
+  unsharedPriorities,
   weeklyTargets,
 } from './weeklyVolume';
 
@@ -51,10 +55,9 @@ const sum = (values: readonly number[]) => values.reduce((total, value) => total
  * (`normalizeGoals` reads that as no secondary goal).
  */
 const GOAL_PAIRS = PRIMARY_GOALS.flatMap((primary) =>
-  SECONDARY_GOALS.filter((secondary) => secondary !== primary).map((secondary) => ({
-    primary,
-    secondary,
-  })),
+  SECONDARY_GOALS.filter((secondary) => secondary !== primary).map((secondary) =>
+    normalizeGoals({ primary, secondary }),
+  ),
 );
 const LOWER: MuscleId[] = ['quads', 'hamstrings', 'glutes', 'calves'];
 const CORE: MuscleId[] = ['abs', 'obliques'];
@@ -203,9 +206,9 @@ describe('the other physiques', () => {
     expect(lower.quads).toBe(13);
     expect(lower.hamstrings).toBe(13);
     expect(lower.glutes).toBe(13);
-    // A small muscle named sheds its discount: seven sets of calves, where Balanced asks five.
+    // A small muscle keeps its discount and takes its share on top: six sets of calves for five.
     expect(balanced.calves).toBe(5);
-    expect(lower.calves).toBe(7);
+    expect(lower.calves).toBe(6);
     for (const muscle of MUSCLE_IDS) {
       if (LOWER.includes(muscle)) continue;
       expect(lower[muscle], muscle).toBe(balanced[muscle]);
@@ -237,7 +240,20 @@ describe('Custom emphasis', () => {
     expect(targets.chest).toBe(13);
     expect(targets.lats).toBe(13);
     expect(targets.glutes).toBe(13);
-    expect(targets.calves).toBe(8);
+    expect(targets.calves).toBe(6);
+  });
+
+  it('reads how many take the most, and how many it takes, from the budget', () => {
+    // Four at the most, six at the lesser share: each the whole budget and no more.
+    expect(CUSTOM_FULL).toBe(4);
+    expect(CUSTOM_MOST).toBe(6);
+    expect(CUSTOM_FULL * RULES.physiqueMain.value).toBeCloseTo(RULES.physiqueBudget.value, 10);
+    expect(CUSTOM_MOST * RULES.physiqueModest.value).toBeCloseTo(RULES.physiqueBudget.value, 10);
+    expect((CUSTOM_FULL + 1) * RULES.physiqueMain.value).toBeGreaterThan(
+      RULES.physiqueBudget.value,
+    );
+    expect(customShare(CUSTOM_FULL)).toBe(RULES.physiqueMain.value);
+    expect(customShare(CUSTOM_FULL + 1)).toBe(RULES.physiqueModest.value);
   });
 
   it('shares it among five or six, each taking less', () => {
@@ -290,24 +306,29 @@ describe('Custom emphasis', () => {
       expect(weights.obliques, goal).toBe(0.75);
     }
     const picked = custom(['obliques']);
-    expect(goalWeights(picked).obliques).toBeCloseTo(1.3, 10);
-    expect(weeklyTargets(picked).obliques).toBe(8);
+    expect(goalWeights(picked).obliques).toBe(1.05);
+    expect(weeklyTargets(picked).obliques).toBe(6);
     // Picked beside five others it takes the lesser share.
     const shared = custom(['obliques', 'abs', 'calves', 'lats', 'chest', 'quads']);
-    expect(goalWeights(shared).obliques).toBeCloseTo(1.2, 10);
-    expect(weeklyTargets(shared).obliques).toBe(7);
+    expect(goalWeights(shared).obliques).toBe(0.95);
+    expect(weeklyTargets(shared).obliques).toBe(6);
   });
 
-  it('lifts a small muscle from a full muscle’s weight, the goals’ part still limited', () => {
-    expect(weeklyTargets(custom(['abs'])).abs).toBe(8);
-    expect(weeklyTargets(custom(['traps'])).traps).toBe(13);
-    // Bigger arms gives the forearms 1.6 before the small-muscle rule, which keeps 1.2 of it.
-    const arms = base({
-      goals: { primary: 'bigger-arms', secondary: 'none' },
-      physique: physique('custom', ['forearms']),
-    });
-    expect(goalWeights(arms).forearms).toBeCloseTo(1.5, 10);
-    expect(weeklyTargets(arms).forearms).toBe(9);
+  it('adds a small muscle’s share to the weight its discount leaves', () => {
+    // The small-muscle rule stands (three quarters of at most 1.2), and the share goes on top: the
+    // traps take three more weekly sets, as a large muscle does, not the five a full weight gave.
+    expect(weeklyTargets(base()).traps).toBe(8);
+    expect(goalWeights(custom(['traps'])).traps).toBe(1.05);
+    expect(weeklyTargets(custom(['traps'])).traps).toBe(11);
+    expect(weeklyTargets(custom(['traps', 'abs', 'calves', 'lats', 'chest'])).traps).toBe(10);
+    expect(weeklyTargets(custom(['abs'])).abs).toBe(6);
+    // Bigger arms gives the forearms 1.6 before the small-muscle rule, which keeps 0.9 of it.
+    const arms = base({ goals: { primary: 'bigger-arms', secondary: 'none' } });
+    const picked = { ...arms, physique: physique('custom', ['forearms']) };
+    expect(goalWeights(arms).forearms).toBeCloseTo(0.9, 10);
+    expect(goalWeights(picked).forearms).toBe(1.2);
+    expect(weeklyTargets(arms).forearms).toBe(5);
+    expect(weeklyTargets(picked).forearms).toBe(7);
   });
 });
 
@@ -320,6 +341,91 @@ describe('the limits on the layer', () => {
     physique('custom', ['chest', 'upper-chest', 'lats', 'upper-back', 'quads', 'glutes']),
     physique('custom', [...CUSTOM_MUSCLES]),
   ];
+
+  /** What a physique adds to each muscle's weekly sets over the goals alone, and in all. */
+  const added = (goals: UserProfile['goals'], chosen: UserProfile['physique']) => {
+    const without = weeklyTargets(base({ goals }));
+    const withIt = weeklyTargets(base({ goals, physique: chosen }));
+    const rise = MUSCLE_IDS.map((muscle) => withIt[muscle] - without[muscle]);
+    return { most: Math.max(...rise), all: sum(rise) };
+  };
+  /** Every Custom emphasis of one to four muscles: each takes the most the layer gives. */
+  function* picksOfUpToFour(): Generator<MuscleId[]> {
+    const walk = function* (from: number, picked: MuscleId[]): Generator<MuscleId[]> {
+      if (picked.length > 0) yield picked;
+      if (picked.length === CUSTOM_FULL) return;
+      for (let at = from; at < CUSTOM_MUSCLES.length; at += 1) {
+        yield* walk(at + 1, [...picked, CUSTOM_MUSCLES[at]!]);
+      }
+    };
+    yield* walk(0, []);
+  }
+
+  it('adds no more than three weekly sets to any one muscle, a small one too', () => {
+    // The review: a small muscle named shed its discount first, and the traps went from 8 weekly
+    // sets to 13, five more.
+    for (const goals of GOAL_PAIRS) {
+      const weights = goalWeights(base({ goals }));
+      for (const muscle of CUSTOM_MUSCLES) {
+        const { most } = added(goals, physique('custom', [muscle]));
+        const label = `${goals.primary}/${goals.secondary} ${muscle}`;
+        expect(most, label).toBeLessThanOrEqual(3);
+        // At least a set, unless the goals already take the muscle to the cap.
+        if (weights[muscle] + RULES.physiqueMain.value <= RULES.physiqueCap.value) {
+          expect(most, label).toBeGreaterThanOrEqual(1);
+        }
+      }
+      for (const chosen of everyPhysique) {
+        expect(added(goals, chosen).most).toBeLessThanOrEqual(3);
+      }
+    }
+    expect(added({ primary: 'build-muscle', secondary: 'none' }, physique('v-taper'))).toEqual({
+      most: 3,
+      all: 10,
+    });
+    expect(added({ primary: 'build-muscle', secondary: 'none' }, physique('upper-body')).all).toBe(
+      12,
+    );
+  });
+
+  it('adds no more than twelve weekly sets across a physique, whatever is picked', () => {
+    // The review: fifteen with Bigger arms second (the chest 3, the upper chest 3, the traps 5 and
+    // the forearms 4).
+    let most = 0;
+    for (const goals of GOAL_PAIRS) {
+      for (const picks of picksOfUpToFour()) {
+        most = Math.max(most, added(goals, physique('custom', picks)).all);
+      }
+      for (const chosen of everyPhysique) most = Math.max(most, added(goals, chosen).all);
+    }
+    expect(most).toBe(Math.round(RULES.physiqueBudget.value * 10));
+  });
+
+  it('adds the lesser share’s two sets where a second goal leaves a weight on the half set', () => {
+    // The review: 1.15 and 0.2 is 1.3499999999999999 in floating point, 13.499999999999998 sets,
+    // which rounds down to 13: two sets added came out as one.
+    const size = { primary: 'build-muscle', secondary: 'overall-size' } as const;
+    expect(goalWeights(base({ goals: size })).chest).toBe(1.15);
+    expect(weeklyTargets(base({ goals: size })).chest).toBe(12);
+    expect(goalWeights(base({ goals: size, physique: physique('upper-body') })).chest).toBe(1.35);
+    for (const muscle of ['chest', 'lats', 'upper-back'] as const) {
+      expect(added(size, physique('upper-body')).most).toBe(2);
+      expect(
+        weeklyTargets(base({ goals: size, physique: physique('upper-body') }))[muscle] -
+          weeklyTargets(base({ goals: size }))[muscle],
+        muscle,
+      ).toBe(2);
+    }
+    const strength = { primary: 'build-muscle', secondary: 'strength' } as const;
+    const six: MuscleId[] = ['chest', 'side-delts', 'lats', 'biceps', 'triceps', 'quads'];
+    for (const muscle of ['chest', 'quads', 'side-delts'] as const) {
+      expect(
+        weeklyTargets(base({ goals: strength, physique: physique('custom', six) }))[muscle] -
+          weeklyTargets(base({ goals: strength }))[muscle],
+        muscle,
+      ).toBe(2);
+    }
+  });
 
   it('asks no more in all than its budget, whatever is picked', () => {
     for (const goal of ['v-taper', 'upper-body', 'lower-body'] as const) {
@@ -466,6 +572,91 @@ describe('the week’s ranking', () => {
     const ranked = priorities(base({ physique: physique('v-taper') }));
     expect(ranked.find((priority) => priority.muscle === 'lats')!.weeklyTarget).toBe(13);
     expect(ranked.find((priority) => priority.muscle === 'quads')!.weeklyTarget).toBe(10);
+  });
+
+  /** The lateral raise works the side delts alone: `sets` of it, this many days before now. */
+  const raised = (sets: number, daysAgo: number) => [
+    session(new Date(Date.parse(NOW) - daysAgo * 86_400_000).toISOString(), [
+      ['lateral-raise', sets],
+    ]),
+  ];
+  const read = (profile: UserProfile, history: ReturnType<typeof raised>, muscle: MuscleId) =>
+    computeMusclePriorities(
+      profile,
+      computeWeeklyVolume(history, NOW),
+      computeExposure(history, NOW),
+    ).find((priority) => priority.muscle === muscle)!;
+  const taper = base({ physique: physique('v-taper') });
+  const unshared = (profile: UserProfile, history: ReturnType<typeof raised>, muscle: MuscleId) =>
+    unsharedPriorities(
+      profile,
+      computeWeeklyVolume(history, NOW),
+      computeExposure(history, NOW),
+    ).find((priority) => priority.muscle === muscle)!;
+
+  it('ranks a physique muscle up while its week is short and it has had its days', () => {
+    // Six of the thirteen sets, three days ago: the share, and the deficit read on the thirteen.
+    const short = raised(6, 3);
+    expect(read(base(), short, 'side-delts').weight).toBe(1.4);
+    expect(read(taper, short, 'side-delts').weight).toBe(1.84);
+    // One set short of its week, it still asks.
+    expect(read(base(), raised(12, 3), 'side-delts').weight).toBe(1);
+    expect(read(taper, raised(12, 3), 'side-delts').weight).toBe(1.38);
+    // A muscle the physique does not name ranks the same either way.
+    expect(read(taper, short, 'quads').weight).toBe(read(base(), short, 'quads').weight);
+  });
+
+  it('ranks it as the goals alone do once its week is in', () => {
+    // The review: left to rank every day, Bigger lower body trained 30 sets of quads a week.
+    for (const sets of [13, 14, 20]) {
+      const whole = raised(sets, 3);
+      expect(read(taper, whole, 'side-delts').weight, `${sets} sets`).toBe(
+        read(base(), whole, 'side-delts').weight,
+      );
+    }
+  });
+
+  it('ranks it as the goals alone do while it is inside the days the rank reads as recovering', () => {
+    // The review: the lower session came back 48 hours on, the legs inside their windows.
+    for (const daysAgo of [0.5, 1, 2, 2.4]) {
+      const since = raised(6, daysAgo);
+      expect(read(taper, since, 'side-delts').weight, `${daysAgo} days`).toBe(
+        read(base(), since, 'side-delts').weight,
+      );
+    }
+    // From two and a half days it asks again.
+    expect(read(taper, raised(6, 2.5), 'side-delts').weight).toBeGreaterThan(
+      read(base(), raised(6, 2.5), 'side-delts').weight,
+    );
+  });
+
+  it('reads a muscle without its share for a session the physique does not bring forward', () => {
+    // Ranked as the goals rank it, its week still read against the physique's thirteen sets.
+    const short = raised(6, 3);
+    expect(unshared(taper, short, 'side-delts').weight).toBe(1.54);
+    expect(read(taper, short, 'side-delts').weight).toBe(1.84);
+    expect(read(base(), short, 'side-delts').weight).toBe(1.4);
+    // Inside its days, or with its week in, as the goals alone read it, as the shared reading is.
+    for (const history of [raised(6, 1), raised(13, 3)]) {
+      expect(unshared(taper, history, 'side-delts').weight).toBe(
+        read(base(), history, 'side-delts').weight,
+      );
+    }
+    // A muscle the physique does not name, and every muscle with no physique: one reading.
+    expect(unshared(taper, short, 'quads')).toEqual(read(taper, short, 'quads'));
+    const none = (profile: UserProfile) =>
+      unsharedPriorities(profile, computeWeeklyVolume(short, NOW), computeExposure(short, NOW));
+    expect(none(base())).toEqual(
+      computeMusclePriorities(base(), computeWeeklyVolume(short, NOW), computeExposure(short, NOW)),
+    );
+    expect(unshared(taper, short, 'side-delts').weeklyTarget).toBe(13);
+  });
+
+  it('keeps the week’s target and the reason on a muscle it does not rank up today', () => {
+    const since = read(taper, raised(6, 1), 'side-delts');
+    expect(since.weeklyTarget).toBe(13);
+    expect(since.reason).toContain('physique priority');
+    expect(read(base(), raised(6, 1), 'side-delts').weeklyTarget).toBe(10);
   });
 });
 
