@@ -250,8 +250,8 @@ far, the smallest change was made there, and it is said below.
    a muscle; the number of sessions a week was found to matter for strength, not for size, in the
    2026 position stand's overview of 137 reviews (Currier et al. 2026, 41843416). With nothing
    trained in the week every muscle is as short as another: chosen by the physique, the first
-   session set the rotation for the weeks after (measured: Bigger lower body then trained the legs
-   once a week, 10.8 sets against Balanced's 13.3).
+   session set the rotation for the weeks after (measured, at nine every morning: Bigger lower body
+   then trained the legs once a week, 10.8 sets against Balanced's 13.3).
 3. **A lift for a slot** (`physiqueFit` in the generator). A lift scores by the work it gives the
    physique's muscles: in full for a muscle it works directly, at half for one it works
    secondarily. The size, 3 for the most emphasis, is the size "behind" has, and under the 6 a
@@ -308,49 +308,66 @@ far, the smallest change was made there, and it is said below.
 ## Measured
 
 Weeks planned as the store plans them (the split's order read, the week's need carried), each
-session trained as planned; the last six weeks of nine read. A lifter on Build muscle alone at a
-full gym, 60 minutes. Sets a week, a secondary muscle's at half.
+session trained as planned; the last six weeks of nine read, from Monday the 6th of July 2026, so
+that no zone's clock change falls in them. A full gym. Sets a week, a secondary muscle's at half.
 
-**Four days a week (the default schedule), from the first week:**
+**Training times vary, and it matters.** The app reads the last seven days, and the days since a
+muscle trained, to the hour. A lifter who trains at one same minute every day sits exactly on the
+edges of both, which no lifter does. Measured that way first, the V-taper looked better than it is:
+its week was upper, lower, pull and push every week (lats 14.0, side delts 10.5), and Balanced's
+never had an upper day (lats 10.7, side delts 6.3). The numbers below are at times around five in
+the afternoon, up to an hour and a half either way, each physique beside Balanced at the same times.
 
-|                   | Sessions each week           | Lats | Side delts | Upper chest | Chest | Upper back | Quads | Hamstrings | Glutes | Calves | Abs |
-| ----------------- | ---------------------------- | ---- | ---------- | ----------- | ----- | ---------- | ----- | ---------- | ------ | ------ | --- |
-| Balanced          | push, pull and lower in turn | 10.5 | 6.8        | 7.5         | 10.0  | 12.3       | 13.3  | 12.7       | 13.3   | 6.0    | 7.3 |
-| V-taper           | upper, lower, pull, push     | 14.0 | 10.5       | 8.5         | 11.0  | 15.0       | 10.0  | 9.5        | 10.0   | 4.5    | 5.5 |
-| Bigger upper body | upper, lower, pull, push     | 14.0 | 10.5       | 8.5         | 12.0  | 16.8       | 10.0  | 9.5        | 10.0   | 4.5    | 5.5 |
-| Bigger lower body | push, pull and lower in turn | 9.7  | 6.3        | 7.0         | 9.3   | 11.6       | 15.5  | 14.8       | 15.5   | 6.8    | 8.3 |
+**Four days a week (the default schedule), at times that vary.** A lifter on Build muscle alone, 60
+minutes; eight sets of times, 48 weeks read for each:
 
-- The V-taper changes the week itself: an upper day every week, the lower body once a week at its
-  weekly sets (quads and glutes 10 of 10, hamstrings 9.5 of 10, calves 4.5 of 5) where Balanced
-  trained it four times in three weeks. The same week comes for a lifter who picks the V-taper
-  after four weeks on Balanced, from the first week.
-- The abs keep their five sets. No physique brings a lift for the obliques: no session of any
-  split has one (see Known limits).
+|                   | Weeks with an upper day | Lats | Side delts | Upper chest | Chest | Upper back | Quads | Hamstrings | Glutes | Calves | Abs |
+| ----------------- | ----------------------- | ---- | ---------- | ----------- | ----- | ---------- | ----- | ---------- | ------ | ------ | --- |
+| Balanced          | 17 of 48                | 12.0 | 6.9        | 7.5         | 10.0  | 13.7       | 11.7  | 11.1       | 11.7   | 5.3    | 6.4 |
+| V-taper           | 35 of 48                | 12.8 | 9.3        | 7.9         | 10.0  | 13.8       | 12.1  | 11.5       | 12.1   | 5.4    | 6.6 |
+| Bigger upper body | 36 of 48                | 13.1 | 9.5        | 7.9         | 10.7  | 16.1       | 11.5  | 10.9       | 11.5   | 5.2    | 6.3 |
+| Bigger lower body | 0 of 48                 | 10.3 | 6.3        | 7.0         | 9.3   | 12.3       | 14.6  | 13.9       | 14.6   | 6.3    | 7.7 |
 
-**Every schedule.** The same, over 48 schedules (two to six days; 45, 60 and 75 minutes; Build
-muscle and Strength), through the store itself, for each physique against Balanced:
+- What the V-taper gives this lifter is side delts, a third more sets, by bringing an upper day in
+  twice as many weeks. The lats were already within a set of the 13 it asks and gain 0.8; the upper
+  chest gains 0.4. The legs and the abs keep their sets.
+- No physique brings a lift for the obliques: no session of any split has one (see Known limits).
+- Bigger lower body gives the legs about three sets a week more, and the upper body gives them up:
+  the lats 10.3 against 12.0, the upper back 12.3 against 13.7.
 
-|                   | Change in sets a week, on average                                                                                     | A named muscle below Balanced while short of its week | Too-soon sessions over all the weeks (Balanced: 306) |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------- |
-| V-taper           | lats +0.9, side delts +1.2, upper chest +0.1, biceps +0.4, triceps -0.6                                               | 10 of 240                                             | 314                                                  |
-| Bigger upper body | upper back +1.9, rear delts +1.7, side delts +0.9, chest +0.4, lats +0.4, upper chest +0.1, triceps -0.2, biceps -1.9 | 36 of 384                                             | 300                                                  |
-| Bigger lower body | quads +0.9, glutes +0.8, hamstrings +0.7, calves +0.6                                                                 | 4 of 192                                              | 309                                                  |
+**Every schedule.** 48 of them (two to six days; 45, 60 and 75 minutes; Build muscle and Strength),
+through the store itself, each at three sets of times: 144 runs of a physique, each against Balanced
+at the same times.
 
-- The rotation of sessions is sensitive: a run with the physique reaching no session choice at
-  all still differed from Balanced's split in 11 of 48 schedules, moved the too-soon count by about
-  ten, and showed about a dozen named muscles a set below Balanced. Single weeks vary; the table's
-  averages are the reading to trust.
-- At 60 and 75 minutes on four to six days, the V-taper's side delts gain 0.8 to 3.7 sets a week.
-  Its lats gain up to 4 where Balanced leaves them under their target, and under one where Balanced
-  already gives them 13 or more (7 of those 20 weeks).
-- At 45 minutes no set moves, and the V-taper changes its own muscles by two sets a week at most
-  (see Known limits).
+|                   | Change in sets a week, on average                                                                                     | A named muscle more than 0.3 sets below Balanced while short of its week | Too-soon sessions (Balanced: 957 of 3,456) |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------ |
+| V-taper           | side delts +1.2, lats +0.8, biceps +0.4, upper chest +0.2, triceps -0.3                                               | 29 of 720                                                                | 959                                        |
+| Bigger upper body | upper back +1.9, rear delts +1.8, side delts +0.8, chest +0.5, lats +0.5, upper chest +0.1, triceps -0.1, biceps -1.9 | 89 of 1,152                                                              | 921                                        |
+| Bigger lower body | quads +0.9, hamstrings +0.8, glutes +0.8, calves +0.6                                                                 | 8 of 576                                                                 | 923                                        |
+
+- **Recovery:** sessions that come too soon are level with Balanced's or under. Single runs differ
+  both ways: three or more over their Balanced twin in 19 of the 432 (seven at most, in six weeks),
+  three or more under it in 34.
+- At 60 and 75 minutes on four to six days, the V-taper's side delts gain in every run, 0.4 to 3.8
+  sets a week and 2.1 on average. Its lats gain 1.0 a week where Balanced leaves them short of the
+  week the V-taper asks, and 0.3 where it does not.
 - The physique asks three more sets of a muscle at most; a plan can give more, because a session
-  brought forward brings its whole sets. In 17 of the 144 runs with a physique, a muscle it names
-  averaged more than three sets a week over Balanced, at most 5.5 (Bigger lower body, Monday to
-  Thursday: see Known limits).
+  brought forward brings its whole sets. In 56 of the 432 runs a muscle the physique names averaged
+  more than three sets a week over Balanced, at most 5.5 (Bigger lower body, the default schedule at
+  75 minutes).
+- **Weeks heavy on the legs are the rotation's own.** A week past 24 sets of the quads, hamstrings
+  or glutes comes in 15 of Balanced's 144 runs, and in 16, 15 and 16 of the physiques', nearly all on
+  five and six Strength days, where one calendar week can hold three or four leg days (30 sets at
+  most on Balanced, 35 in one run of Bigger upper body). Past 20 sets: 18 runs on Balanced, 17 on
+  the V-taper, 23 on Bigger upper body and 25 on Bigger lower body.
+- The rotation of sessions is sensitive: with every session at one same minute, a run with the
+  physique reaching no session choice at all still differed from Balanced's split in 11 of 48
+  schedules and moved the too-soon count by about ten. Single weeks vary; the averages are the
+  reading to trust.
 
-**The rule for the day's session, chosen among four** (the same sweep and weeks):
+**The rule for the day's session, chosen from fourteen variants** by the first sweep, every session
+at nine in the morning (four of them; the rule built was then measured again at times that vary,
+above):
 
 | Rule                                                                | V-taper, default week               | Bigger lower body, default week                  | Strength on five days, Bigger lower body                                                                        | A leg muscle past 20 sets where Balanced was not |
 | ------------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
@@ -361,45 +378,39 @@ muscle and Strength), through the store itself, for each physique against Balanc
 
 ## Known limits
 
-- **At 45 minutes no set moves** in any of the sweep's weeks, and the V-taper changes its own
-  muscles by two sets a week at most (in most 45-minute weeks not at all). The other physiques still
-  move whole sessions there: Bigger lower body on Monday to Thursday gives the quads 15 sets a week
-  against Balanced's 9.5. The targets, the coverage card, the catch-up and "Longer would help" read
-  the physique at every length. The time fit's order is unchanged by this work.
-- **The upper chest gains little at three days.** Its lift, the incline press, takes a set only
-  where a lift can give one, and at three days the curl works the biceps and forearms the day still
-  owes; the side delts and the lats, the most emphasised, take the sets there are.
-- **The V-taper trains the legs once a week,** at their weekly sets within half a set (hamstrings
-  9.5 of 10, calves 4.5 of 5), where Balanced trains them four times in three weeks.
-- **Bigger upper body on five and six Strength days** trains the upper back about 18 to 20 sets a
-  week (Balanced 15 to 17; target 15): it rides with the sessions the physique's other muscles
-  bring forward.
+- **The upper chest gains little:** 0.2 sets a week on average over every schedule and 0.4 on the
+  default week, toward the 12 the V-taper asks. Its lift, the incline press, takes a set only where
+  a lift can give one, and the side delts and the lats, the most emphasised, take first; at three
+  days the curl works the biceps and forearms the day still owes.
+- **At 45 minutes hardly a set moves** (5 in 3,456 sessions): the V-taper's side delts gain 0.6 sets
+  a week there, its lats and upper chest 0.2 at most. The other physiques still move whole sessions:
+  Bigger lower body on Monday to Thursday gives the quads 15.0 sets a week against Balanced's 11.7.
+  The targets, the coverage card, the catch-up and "Longer would help" read the physique at every
+  length. The time fit's order is unchanged by this work.
+- **Bigger upper body on five and six Strength days** trains the upper back 18.1 sets a week on
+  average (Balanced 16.4; target 15), 21.0 at most (Balanced 20.1): it rides with the sessions the
+  physique's other muscles bring forward.
+- **Bigger upper body takes the pull-up over the chin-up,** for the lats and the upper back: the
+  biceps get fewer sets than on Balanced in 140 of 144 runs, 1.9 fewer a week on average, and at
+  three days 9.9 against Balanced's 10.6, under their own 11.
+- **Bigger lower body on Monday to Thursday alternates weeks of two lower days with weeks of one**:
+  20 quad sets in one week and 10 in another, 14.5 a week on average against Balanced's 12.1. While
+  the legs are short of the physique's 13 sets they keep pulling their session forward, even where
+  their share no longer counts.
+- **A Strength lifter on the V-taper, Monday to Thursday,** trains the upper chest less than on
+  Balanced: 4.3 sets a week on average against 5.9. The push day comes the day after the full-body
+  day there, where Balanced has it at the end of the week.
 - **Muscles with no slot in the lifter's split.** The obliques have none in any session, and the
   rear delts and traps none at three days a week. Picked in Custom emphasis, they reach the plan
   through the coach's coverage card alone ("Add 2 sets of ..."). The forearms reach it through the
   curl's slot: picked, they bring the hammer curl in (6 sets a week at three days, where Balanced
   gives them none directly).
-- **Bigger lower body on Monday to Thursday alternates weeks of two lower days with weeks of one**:
-  20 quad sets in one week and 10 in the next, 14 to 15.5 a week on average against Balanced's 10.
-  The legs' week is read against the physique's 13 sets, so while short of it they keep pulling
-  their session forward even where their share no longer counts.
-- **A Strength lifter on the V-taper, Monday to Thursday,** trains the upper chest less than on
-  Balanced: 4.0 to 4.5 sets a week against 5.5 to 7.0 at 45 to 75 minutes. The push day comes the
-  day after the full-body day there, where Balanced has it at the end of the week.
-- **Bigger upper body takes the pull-up over the chin-up,** for the lats and the upper back: the
-  biceps get fewer sets than on Balanced in 47 of 48 schedules, 1.9 fewer a week on average, and at
-  three days 10.5 against Balanced's 12, under their own 11.
 - **Custom emphasis on a muscle the week already covers** raises its target and its priority, and
   moves no set: there is no set to move it from that it does not already have.
-- **A Strength lifter on some schedules has a few more sessions inside a muscle's recovery
-  window.** Through the store, 5 of the 144 runs with a physique had three or more too-soon sessions
-  over Balanced in the six weeks read, all on Strength: the V-taper on six days at 60 and 75 minutes
-  (22 and 23 against 19) and on five days at 45 (15 against 9), and Bigger lower body on five days
-  at 45 (15 against 9) and on three at 45 (6 against 3). The totals stay within the rotation's own
-  noise of Balanced's (above). The test harness, planning the same weeks outside the store, counts
-  more on six Strength days at 60 minutes: Bigger upper body 28 and the V-taper 25 of 36 sessions,
-  against Balanced's 18. A recovery check in the choice of session was tried and dropped: it
-  brought no total down, and planning took about half as long again.
+- **Six Strength days at 60 minutes** bring a few more sessions in too soon on the V-taper, 20 of 36
+  against Balanced's 16 (Bigger upper body 17). A recovery check in the choice of session was tried
+  on the first sweep and dropped: it brought no total down, and planning took about half as long
+  again.
 - **A set moved stays moved only while both lifts hold it.** Held back by a hard start, it is not
   moved again when the hard start is taken back: the day goes on with the move undone. Moved from a
   lift already under way, it does not come back to that lift: the day then has a set fewer than with

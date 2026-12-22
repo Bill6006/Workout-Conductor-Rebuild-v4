@@ -79,9 +79,9 @@ eased again whole, and one an ease keeps for good, at its floor, keeps it off, w
 settled (`settleGiven` is handed the floor by the rebuild, the time fit and a change); the ease's
 record of the lift that took it loses it too (`heldCarry`). A change of the day's settings counts a
 kept lift's moved set where it belongs and lays the move again on top, undone at both ends where
-the day leaves the lift that gave it at its floor (`settleKept`). A lift that took a set and stops
-under way (`closeAtLogged`: a swap, a skip, a place left) sends the set still to come home, and
-what stands in owes its own sets (`movedToCome`). With no physique nothing moves.
+the day leaves the lift that gave it at its floor (`settleKept`). A lift that took a set and is
+stopped under way by a change (`closeAtLogged`: a swap, a place left) sends the set still to come
+home, and what stands in owes its own sets (`movedToCome`). With no physique nothing moves.
 
 ## Time estimation
 

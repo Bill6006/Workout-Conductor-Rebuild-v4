@@ -157,9 +157,30 @@ export function onDays(profile: UserProfile, days: readonly Weekday[]): UserProf
   };
 }
 
+/**
+ * Where `plannedWeeks` starts: Monday the 6th of July 2026, as a day of September. Nine weeks from it
+ * cross no clock change in any zone. From the 7th of September they crossed New York's, on the 1st of
+ * November; the app reads the last seven days to the hour, so the week after it differed there from
+ * the same week in UTC, and CI failed on numbers this machine passed.
+ */
+const FIRST_MONDAY = 7 - 9 * 7;
+
+/**
+ * Training times as a lifter keeps them: around five in the afternoon, up to an hour and a half
+ * either way, the same for the same seed. Sessions at one same minute every day sit exactly on the
+ * edges of the app's seven days and of its days since a muscle trained, which no lifter's do.
+ */
+export function aroundFive(seed: number): () => number {
+  let state = seed * 7919 + 1;
+  return () => {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    return 17 * 60 + Math.round((state / 2147483648 - 0.5) * 180);
+  };
+}
+
 /** A day of `plannedWeeks`: its plan, the log before it, and what it works too soon. */
 export interface PlannedDay {
-  /** Weeks from Monday the 7th of September 2026. */
+  /** Weeks from Monday the 6th of July 2026 (`FIRST_MONDAY`). */
   week: number;
   /** 0 is Monday. */
   day: number;
@@ -177,6 +198,7 @@ export interface PlannedDay {
  * order and carried into the day's plan; then trained as planned, every working set at the reserve
  * its target asks (`liftedAsPlanned`), so the recovery windows read real sets. A lifter who changes
  * physique runs this twice: the weeks before on one profile, the log they leave as the next start.
+ * Each session starts at the minute of its day `minuteOf` gives: nine every morning, unless told.
  */
 export function plannedWeeks(
   profile: UserProfile,
@@ -184,13 +206,14 @@ export function plannedWeeks(
   start: readonly WorkoutRecord[] = [],
   from = 0,
   place: LocationProfile = GYM,
+  minuteOf: () => number = () => 9 * 60,
 ): { days: PlannedDay[]; history: WorkoutRecord[] } {
   let history = [...start];
   const days: PlannedDay[] = [];
   for (let week = from; week < from + weeks; week += 1) {
     for (let day = 0; day < 7; day += 1) {
       if (!profile.schedule.availableDays.includes(WEEKDAYS[day]!)) continue;
-      const now = clockAt(7 + week * 7 + day);
+      const now = new Date(2026, 8, FIRST_MONDAY + week * 7 + day, 0, minuteOf()).toISOString();
       const order = splitOrder({ profile, location: place, history, now });
       const model = weekModel({ profile, location: place, history, now, order });
       const owed: Partial<Record<MuscleId, number>> = {};

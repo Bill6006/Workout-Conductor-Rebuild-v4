@@ -3,6 +3,7 @@ import { MUSCLE_IDS, type MuscleId } from '../../catalog/muscles/muscles';
 import type { LastingSwap } from '../../engine/planning/lastingSwaps';
 import { todaysNeedOf, weekModel } from '../../engine/planning/weekModel';
 import { allEntries, type SplitOrder } from '../../engine/workout/types';
+import { isPhysiqueMoveLine } from '../../engine/workoutGenerator/physiqueMove';
 import { at } from '../../test/clockDays';
 import { record } from '../../test/records';
 import { TEST_NOW, createTestStore } from '../../test/testStore';
@@ -113,6 +114,38 @@ describe('a save of the Physique Goal', () => {
     // The plan is still the preview of today, under the profile as saved.
     expect(session(handle).status).toBe('preview');
     expect(session(handle).baseKey).toContain(profileOf(handle).updatedAt);
+  });
+
+  it('leaves nothing behind: back on Balanced, today is the plan the goals alone gave', async () => {
+    // The last of the phone steps: a new lifter on the defaults, through the V-taper and a Custom
+    // emphasis, and back. On a first Tuesday both change the day's plan.
+    const TUESDAY = at(8, 9);
+    const handle = createTestStore({ now: () => TUESDAY, minOverlayMs: 0 });
+    await handle.store.hydrate();
+    await handle.store.completeOnboarding(
+      createDefaultProfile(TUESDAY),
+      createDefaultLocations({ gymAccess: true }, TUESDAY),
+    );
+    const lifts = planOf(handle);
+    const { carry } = session(handle).constraints;
+    await handle.store.saveProfile({ ...profileOf(handle), physique: { goal: 'v-taper' } });
+    expect(planOf(handle)).not.toEqual(lifts);
+    const picks: MuscleId[] = ['chest', 'lats', 'quads', 'glutes', 'calves', 'obliques'];
+    for (let count = 1; count <= picks.length; count += 1) {
+      await handle.store.saveProfile({
+        ...profileOf(handle),
+        physique: { goal: 'custom', emphasis: picks.slice(0, count) },
+      });
+    }
+    expect(planOf(handle)).not.toEqual(lifts);
+    // The picks stay with the profile, and ask nothing while Balanced is chosen.
+    await handle.store.saveProfile({
+      ...profileOf(handle),
+      physique: { goal: 'balanced', emphasis: picks },
+    });
+    expect(planOf(handle)).toEqual(lifts);
+    expect(session(handle).constraints.carry).toEqual(carry);
+    expect(session(handle).workout.explanation.fittingSteps.filter(isPhysiqueMoveLine)).toEqual([]);
   });
 
   it('reads the week’s need again, on the targets the profile gives now', async () => {

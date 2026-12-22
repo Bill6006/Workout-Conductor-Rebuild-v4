@@ -32,6 +32,9 @@ const FILES = [
   'src/engine/readiness/lifeMirror.test.ts',
   // Maintenance 36: the schedule watch's easier days, counted on this device's calendar.
   'src/engine/planning/scheduleWatch.test.ts',
+  // The Physique Goal's weeks: the app reads the last seven days to the hour, so nine weeks that
+  // crossed New York's clock change passed there and failed in UTC, on CI.
+  'src/engine/workoutGenerator/physiqueSession.test.ts',
 ];
 
 for (const { zone, offset } of ZONES) {
