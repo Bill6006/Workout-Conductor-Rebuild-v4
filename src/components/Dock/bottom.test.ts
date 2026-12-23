@@ -7,6 +7,7 @@ const UPRIGHT: BottomState = {
   checking: false,
   panelHere: false,
   panelAnywhere: false,
+  past: false,
   rest: null,
 };
 const notesOpen = { panelHere: true, panelAnywhere: true };
@@ -76,6 +77,18 @@ describe('what stands at the bottom of the screen in a workout', () => {
     [
       '... and its line once it is over',
       { numbers: null, rest: 'over' },
+      { docked: false, rest: 'line' },
+    ],
+    ['nothing once the exercise is scrolled past', { past: true }, { docked: false, rest: null }],
+    [
+      '... but the line of the rest that runs',
+      { past: true, rest: 'running' },
+      { docked: false, rest: 'line' },
+    ],
+    ['... or is over', { past: true, rest: 'over' }, { docked: false, rest: 'line' }],
+    [
+      '... while a set far above is being corrected',
+      { past: true, numbers: 'correct', rest: 'running' },
       { docked: false, rest: 'line' },
     ],
     ['nothing on a phone on its side', { tall: false }, { docked: false, rest: null }],

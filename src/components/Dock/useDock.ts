@@ -1,5 +1,4 @@
-import { useEffect, useLayoutEffect, type RefObject } from 'react';
-import { settle } from './settle';
+import { useEffect, type RefObject } from 'react';
 
 function say(name: string, height: number): void {
   const room = `${height}px`;
@@ -28,19 +27,15 @@ function useSize(element: RefObject<HTMLElement | null>, on: boolean, onSize: ()
  * Knurl keeps what the thumb needs at the bottom of a page while the page scrolls under it. The
  * element carries `data-docked="true"` while it stands there. What is behind it asks for that much
  * room (`--k-docked`, src/styles/knurl.css), so what takes the focus, or is scrolled to, is never
- * left there. `holds` names what it holds: each time that changes, and as it goes, the page takes no
- * press for a moment (`settle`). Not as it comes with a page just opened: a first tap there counts.
+ * left there.
  */
-export function useDock(dock: RefObject<HTMLElement | null>, holds: string | null): void {
-  const on = holds !== null;
-  useSize(dock, on, leaveRoom);
+export function useDock(dock: RefObject<HTMLElement | null>, docked: boolean): void {
+  useSize(dock, docked, leaveRoom);
   useEffect(() => {
-    if (holds === null) return undefined;
+    if (!docked) return undefined;
     leaveRoom();
     return leaveRoom;
-  }, [holds]);
-  // Before the change is drawn: a second tap may already be on its way.
-  useLayoutEffect(() => (holds === null ? undefined : settle), [holds]);
+  }, [docked]);
 }
 
 /**

@@ -132,7 +132,9 @@
 
 /* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
 :global(:where(:root[data-look='knurl'])) {
-  /* Rest: the steel cools as you recover, with the time over it, large enough to read from the floor. */
+  /* Rest: the steel cools as you recover, with the time over it, large enough to read from the floor.
+     It is the last thing in the page, so it stands over the tabs wherever the page is scrolled to;
+     the margin takes the room the page leaves above them. */
   .timer {
     z-index: 11;
     top: auto;
@@ -140,7 +142,7 @@
     display: grid;
     gap: 0;
     align-items: stretch;
-    margin: 0 calc(-1 * var(--k-side));
+    margin: 0 calc(-1 * var(--k-side)) -32px;
     padding: 14px 16px;
     border: 0;
     border-radius: 0;

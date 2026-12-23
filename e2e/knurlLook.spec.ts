@@ -332,7 +332,7 @@ test.describe('the bottom of a workout in Knurl', () => {
     const twice = async (part: Locator, gap: number) => {
       await settled(page);
       await part.evaluate(async (element, gap) => {
-        element.scrollIntoView({ block: 'center' });
+        if (!element.closest('[data-form="in-dock"]')) element.scrollIntoView({ block: 'center' });
         const { left, top, width, height } = element.getBoundingClientRect();
         const press = () =>
           (
@@ -347,6 +347,35 @@ test.describe('the bottom of a workout in Knurl', () => {
     const count = async () => (await storedSession(page)).completed.sets.length;
     const rest = page.getByTestId('rest-timer');
     const logger = page.locator('[data-testid="set-logger"][data-mode="log"]').first();
+    // In the numbers' dock the rest is a line over the tools: as it goes, Log or Save comes down to
+    // where the finger is.
+    const less = rest.getByRole('button', { name: '−15 s' });
+    await logger.getByTestId('log-set').click();
+    await page
+      .getByRole('button', { name: /^Edit / })
+      .last()
+      .click();
+    const editor = page.locator('[data-testid="set-logger"][data-mode="edit"]');
+    await editor.getByRole('button', { name: /^Increase reps/ }).click();
+    const before = JSON.stringify((await storedSession(page)).completed.sets);
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await twice(page.getByTestId('skip-rest'), 180);
+    await expect(rest).toHaveCount(0);
+    await expect(editor, 'Skip: the correction is still open').toBeVisible();
+    await editor.getByRole('button', { name: 'Cancel' }).click();
+    expect(JSON.stringify((await storedSession(page)).completed.sets)).toBe(before);
+    const made = await count();
+    await logger.getByTestId('log-set').click();
+    await settled(page);
+    while ((await rest.getAttribute('data-done')) === 'false') await less.click();
+    // The line has no −15 s left to hold the focus: Continue does.
+    await expect(page.getByTestId('skip-rest')).toBeFocused();
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await twice(page.getByTestId('skip-rest'), 180);
+    await expect(rest).toHaveCount(0);
+    expect(await count(), 'Continue').toBe(made + 1);
+    await expect(page.getByRole('tabpanel')).toHaveCount(0);
+
     for (const gap of [60, 180, 400]) {
       const before = await count();
       await twice(logger.getByTestId('log-set'), gap);
@@ -359,6 +388,47 @@ test.describe('the bottom of a workout in Knurl', () => {
       expect(await said(logger), 'the numbers stay').toBe(asked);
       await expect(page.getByRole('tabpanel')).toHaveCount(0);
     }
+  });
+
+  test('the rest is on the screen wherever the page is, and Log counts as the keyboard goes', async ({
+    page,
+  }) => {
+    await begin(page);
+    const rest = page.getByTestId('rest-timer');
+    const logger = page.locator('[data-testid="set-logger"][data-mode="log"]').first();
+    const { width, height } = page.viewportSize()!;
+    await logger.getByTestId('logger-weight').click();
+    await page.setViewportSize({ width, height: 420 });
+    await page.getByRole('spinbutton', { name: 'Weight' }).fill('115');
+    await page.keyboard.press('Enter');
+    await page.setViewportSize({ width, height });
+    const at = (await logger.getByTestId('log-set').boundingBox())!;
+    await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+    await expect(rest).toHaveAttribute('data-form', 'large');
+    expect((await storedSession(page)).completed.sets).toHaveLength(1);
+
+    await page.getByText('Whole workout', { exact: true }).click();
+    const tabs = (await page.locator('nav').boundingBox())!;
+    /** How far the rest's lower edge is from the tabs. */
+    const gap = async () => {
+      const { y, height } = (await rest.boundingBox())!;
+      return Math.abs(tabs.y - y - height);
+    };
+    for (const [where, form] of [
+      [0, 'large'],
+      [9999, 'line'],
+      [0, 'large'],
+    ] as const) {
+      await page.evaluate((y) => window.scrollTo(0, y), where);
+      await expect(rest, `at ${where}`).toHaveAttribute('data-form', form);
+      expect(await gap(), `at ${where}`).toBeLessThan(5);
+    }
+    await page.evaluate(() => window.scrollTo(0, 9999));
+    await expect(rest).toHaveAttribute('data-form', 'line');
+    const less = rest.getByRole('button', { name: '−15 s' });
+    while ((await rest.getAttribute('data-done')) === 'false') await less.click();
+    await expect(rest, 'over, and still there').toHaveAttribute('data-form', 'line');
+    expect(await gap()).toBeLessThan(5);
   });
 
   test('nothing in use is under something else, on any of three phones', async ({ page }) => {

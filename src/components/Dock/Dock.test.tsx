@@ -5,7 +5,7 @@ import { applyLook } from '../../core/look/look';
 import type { RestState } from '../../core/state/session';
 import { RestTimer } from '../RestTimer/RestTimer';
 import { ScreenHeader } from '../Screen/Screen';
-import { Dock } from './Dock';
+import { Dock, Settle } from './Dock';
 import { SETTLE_MS } from './settle';
 import { useStrip } from './useDock';
 
@@ -51,8 +51,8 @@ const rest: RestState = {
 const timer = (form?: 'large' | 'line' | 'in-dock') => (
   <RestTimer rest={rest} paused={false} onAdjust={() => {}} onSkip={() => {}} form={form} />
 );
-const dock = (what: 'start' | 'logger' | 'taller', docked = true, holds = '') => (
-  <Dock className={what} docked={docked} holds={holds}>
+const dock = (what: 'start' | 'logger' | 'taller', docked = true) => (
+  <Dock className={what} docked={docked}>
     {what}
   </Dock>
 );
@@ -150,9 +150,9 @@ describe('a press just after what is docked has changed', () => {
   const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 
   it('waits, from before the change is drawn until a double tap is past', () => {
-    const view = render(dock('logger', true, 'log a 1'));
+    const view = render(<Settle holds="log a 1" />);
     expect(settling(), 'a page just opened').toBe(false);
-    view.rerender(dock('logger', true, 'log a 2'));
+    view.rerender(<Settle holds="log a 2" />);
     expect(settling()).toBe(true);
     wait(SETTLE_MS - 1);
     expect(settling()).toBe(true);
@@ -163,40 +163,126 @@ describe('a press just after what is docked has changed', () => {
     expect(SETTLE_MS).toBeLessThanOrEqual(450);
   });
 
-  it('waits again for another set, another place and a dock that leaves', () => {
-    const view = render(dock('logger', true, 'log a 1'));
-    view.rerender(dock('logger', true, 'log a 1'));
+  it('waits again for each thing that comes in its place, and not for the same one', () => {
+    const view = render(<Settle holds="log a 1" />);
+    view.rerender(<Settle holds="log a 1" />);
     expect(settling(), 'the same set').toBe(false);
-    view.rerender(dock('logger', true, 'log a 2'));
-    expect(settling(), 'the next set').toBe(true);
-    wait(SETTLE_MS);
-    view.rerender(dock('logger', false, 'log a 2'));
-    expect(settling(), 'in the page').toBe(true);
-    wait(SETTLE_MS);
-    view.unmount();
-    expect(settling(), 'gone').toBe(true);
-    wait(SETTLE_MS);
-    expect(settling()).toBe(false);
+    for (const next of ['log a 2', 'rest', 'log a 2']) {
+      view.rerender(<Settle holds={next} />);
+      expect(settling(), next).toBe(true);
+      wait(SETTLE_MS);
+      expect(settling(), next).toBe(false);
+    }
   });
 
   it('counts from the last change', () => {
-    const view = render(dock('logger', true, 'log a 1'));
-    view.rerender(dock('logger', true, 'log a 2'));
+    const view = render(<Settle holds="log a 1" />);
+    view.rerender(<Settle holds="log a 2" />);
     wait(SETTLE_MS - 50);
-    view.rerender(dock('logger', true, 'log a 3'));
+    view.rerender(<Settle holds="log a 3" />);
     wait(SETTLE_MS - 50);
     expect(settling()).toBe(true);
     wait(50);
     expect(settling()).toBe(false);
   });
 
-  it('waits for a rest that changes its form or goes', () => {
-    const view = render(timer('large'));
-    view.rerender(timer('line'));
-    expect(settling(), 'one line').toBe(true);
+  it('waits as a dock leaves with its page, unless a tab opened the next one', async () => {
+    const button = (
+      <Dock>
+        <button type="button">Start</button>
+      </Dock>
+    );
+    const page = (shown: boolean) => (
+      <>
+        {shown ? button : null}
+        <nav>
+          <a href="#/plan">Plan</a>
+        </nav>
+      </>
+    );
+    const view = render(page(true));
+    act(() => screen.getByRole('button').focus());
+    view.rerender(page(false));
+    expect(settling(), 'Start was pressed').toBe(true);
     wait(SETTLE_MS);
+    view.rerender(page(true));
+    act(() => screen.getByRole('link').focus());
+    view.rerender(page(false));
+    expect(settling(), 'a tab was').toBe(false);
+  });
+
+  it('does not wait for a dock that goes in or out of the page as the keyboard comes and goes', () => {
+    const view = render(dock('logger'));
+    view.rerender(dock('logger', false));
+    view.rerender(dock('logger'));
+    expect(settling()).toBe(false);
+  });
+});
+
+/** The rest moves into the numbers' dock once it is over: another timer, elsewhere in the page. */
+describe('the focus, as the rest moves', () => {
+  const over: RestState = { ...rest, endsAt: '2026-09-02T12:00:00.000Z' };
+  const moving = (place: 'page' | 'dock' | 'gone') => {
+    const one = (form: 'large' | 'in-dock') => (
+      <RestTimer
+        rest={form === 'large' ? rest : over}
+        paused={false}
+        onAdjust={() => {}}
+        onSkip={() => {}}
+        form={form}
+      />
+    );
+    return (
+      <>
+        <Dock>{place === 'dock' ? one('in-dock') : null}</Dock>
+        {place === 'page' ? one('large') : null}
+      </>
+    );
+  };
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-09-02T12:00:30.000Z') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    [/^Skip$/, /^Continue$/],
+    [/15 s$/, /15 s$/],
+  ])('stays on %s', (before, after) => {
+    const view = render(moving('page'));
+    screen.getAllByRole('button', { name: before }).at(-1)!.focus();
+    view.rerender(moving('dock'));
+    expect(screen.getAllByRole('button', { name: after }).at(-1)).toHaveFocus();
+    view.rerender(moving('page'));
+    expect(screen.getAllByRole('button', { name: before }).at(-1)).toHaveFocus();
+  });
+
+  it('goes from −15 s, which the line of a rest that is over has not, to Continue', () => {
+    const view = render(moving('page'));
+    screen.getByRole('button', { name: '−15 s' }).focus();
+    view.rerender(moving('dock'));
+    expect(screen.getByRole('button', { name: 'Continue' })).toHaveFocus();
     view.unmount();
-    expect(settling(), 'it goes').toBe(true);
+    // The same timer, its line at the bottom by itself, running and then over.
+    const line = (which: RestState) => (
+      <RestTimer rest={which} paused={false} onAdjust={() => {}} onSkip={() => {}} form="line" />
+    );
+    const alone = render(line(rest));
+    screen.getByRole('button', { name: '−15 s' }).focus();
+    alone.rerender(line(over));
+    expect(screen.getByRole('button', { name: 'Continue' })).toHaveFocus();
+  });
+
+  it('is left alone where it was elsewhere, and once the rest is put away', async () => {
+    const view = render(moving('page'));
+    view.rerender(moving('dock'));
+    expect(document.body).toHaveFocus();
+    screen.getByRole('button', { name: 'Continue' }).focus();
+    view.rerender(moving('gone'));
+    await act(async () => {});
+    view.rerender(moving('page'));
+    expect(document.body).toHaveFocus();
   });
 });
 

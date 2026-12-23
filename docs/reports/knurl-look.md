@@ -55,32 +55,70 @@ One thing at a time stands at the bottom of a workout (`src/components/Dock/bott
   logged set of a superset's other move is corrected, that one stands there instead.
 - **The rest, large, while it runs.** Once it is over, the numbers come back with its one line over
   the tools. A set corrected during a rest has the bottom, with the same line in it.
-- **Nothing but the rest's one line** while notes or plates are open, on a phone on its side, and while
-  the keyboard is up. A reserve check is too tall to dock and stays in the page.
+- **Nothing but the rest's one line** while notes or plates are open, on a phone on its side, while the
+  keyboard is up, and once the page is scrolled past the exercise, so the time left is always on the
+  screen. A reserve check is too tall to dock and stays in the page.
 
 Start and Done dock the same way. The page leaves room for whatever is docked and for the strip on
 top, so what takes the focus is never behind either, and what a tap opens further down (notes, plates,
 another exercise, a save that failed) comes into view. Messages and the offer of a new version stand
 over the dock.
 
-**A double tap counts once.** Log, Skip and the next set's Log share one place, so for 450 ms after
-what stands there has changed, the page takes no press. That is as long as the log button has always
-waited by itself. A page just opened takes the first tap at once.
+**A double tap counts once.** Log, Skip, Continue and the next set's Log share one place, so for 450 ms
+after what stands there has changed, the page takes no press. That is as long as the log button has
+always waited by itself. The keyboard, a scroll and a change of tab start no wait.
+
+On a small phone, on a page not yet scrolled, the line that says a rest is over can be under the tabs:
+Log, which is in view, comes first.
 
 ## Evidence
 
 No training rule is touched, so no research. For the screen: touch targets of 44 px and more, and text
 contrast of 4.5 to 1 (3 to 1 for large text), as WCAG 2.2 asks at AA.
 
+## The review
+
+An independent reviewer read the change and used the app in both looks, on phones from 360x740 to
+412x839, on its side and with the keyboard up. Classic held. In Knurl it found nine problems, all fixed:
+
+1. a double tap on Log or Skip could log a set nobody did, or open Plates;
+2. "Rest done" lay over the tools and part of Log on a page not yet scrolled;
+3. a running rest lay over the set being corrected and the note being typed;
+4. the offer of a new version lay over the docked button;
+5. what a new length changed, a save that failed and an exercise opened from Whole workout appeared
+   out of sight;
+6. so did Plates and Notes;
+7. the keyboard's way through the page passed controls hidden behind the rest, and a question about a
+   mistyped weight moved the page further than it needed;
+8. text twice as large made a 360 px phone scroll sideways;
+9. a second finger on the length set it.
+
+It also named three tests too weak to have caught these.
+
+A second pass found Classic the same as the live app in 29 states on two phones and 16 on their side,
+and in Knurl what the first fixes had left or brought:
+
+1. Continue, or Skip while correcting a set, tapped twice on the one-line rest pressed Log or Save;
+2. Log was not taken for a moment after the keyboard closed, nor the first tap on a page a tab opened;
+3. the rest left the screen once the page was scrolled down to Whole workout;
+4. the keyboard's focus was lost as a rest ran out.
+
+One rule in one place now says what a press at the bottom would land on, and the rest is the last thing
+in the page. Each fix has its own test.
+
 ## Measured
 
 Synthetic lifters only.
 
+- **Classic against the live app,** the same lifter and the same taps side by side: @@CLASSIC@@
 - **Contrast,** read off the pixels because the automatic check skips text over metal: 14 screens in all
   five accents, 16,060 pieces of text, none too faint.
 - **Every page, word by word and control by control,** in both looks from the same state
   (`src/app/bothLooks.screens.test.tsx`): whatever Classic says or lets you press, Knurl does too. What
   Knurl adds is written down in the test.
+- **Scrolling** costs about the same per frame: Today 0.6 ms in Classic and 1.0 in Knurl, a workout 2.8
+  and 3.0, of the 16.7 a frame has.
+- **Size:** @@SIZE@@
 
 ## Tests
 
@@ -89,4 +127,11 @@ Synthetic lifters only.
 - The browser suite runs in Knurl; its main flows run again in Classic (the `classic` project).
   `E2E_LOOK=classic npx playwright test` runs all of it in Classic.
 - `e2e/knurlLook.spec.ts`: the look and the accent, a workout the same in either look, a swipe over the
-  wheels and the length changing nothing, the docks, the contrast.
+  wheels and the length changing nothing, the docks on three phones, a double tap, what a tap opens, text
+  twice as large, the contrast.
+- @@TOTALS@@
+- **Reverts:** `tools/reverts/mutate-knurl-look.py`, @@REVERTS@@.
+
+## Review on the phone
+
+`docs/reports/consolidated-phone-review.md`, blocks 1P and 2H.

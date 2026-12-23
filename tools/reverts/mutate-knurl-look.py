@@ -42,6 +42,9 @@ USEDOCK = "src/components/Dock/useDock.ts"
 BOTTOM = "src/components/Dock/bottom.ts"
 SETTLE = "src/components/Dock/settle.ts"
 TALL = "src/components/Dock/useTall.ts"
+USESETTLE = "src/components/Dock/useSettle.ts"
+DOCK = "src/components/Dock/Dock.tsx"
+PAST = "src/components/Dock/usePast.ts"
 PANELS = "src/features/workout/EntryPanels.tsx"
 ACTIVE = "src/features/workout/ActiveWorkoutScreen.tsx"
 TODAY = "src/features/today/WorkoutPreviewCard.tsx"
@@ -53,6 +56,7 @@ T_LENGTH = "src/components/DurationSelector/DurationSelector.test.tsx"
 T_JUMPS = "src/components/ExerciseDetail/SheetJumps.test.tsx"
 T_WHEELS = "src/components/SetLogger/SetLogger.wheels.test.tsx"
 T_SLIP = "src/components/SetLogger/SetLogger.slip.test.tsx"
+T_PAST = "src/components/Dock/usePast.test.tsx"
 T_WEEKS = "src/components/Charts/Bars.test.tsx"
 T_TEMPO = "src/components/TempoBar/TempoBar.test.tsx"
 T_REST = "src/components/RestTimer/RestTimer.test.tsx"
@@ -206,11 +210,11 @@ MUTATIONS = [
     ("E6 the rest is large while it runs, and only then", BOTTOM,
      "state.tall && state.rest === 'running' && !correcting", "state.tall && !correcting", [T_BOTTOM], None),
     ("E7 ... one line on a short screen", BOTTOM,
-     "  const large = state.tall && ", "  const large = ", [T_BOTTOM], None),
+     "    state.tall && state.rest === 'running'", "    state.rest === 'running'", [T_BOTTOM], None),
     ("E8 ... one line while a set is corrected in the page", BOTTOM,
-     " && !correcting && !state.panelAnywhere;", " && !state.panelAnywhere;", [T_BOTTOM], None),
+     " && !correcting && !state.panelAnywhere", " && !state.panelAnywhere", [T_BOTTOM], None),
     ("E9 ... one line while notes are open", BOTTOM,
-     " && !correcting && !state.panelAnywhere;", " && !correcting;", [T_BOTTOM], None),
+     " && !correcting && !state.panelAnywhere", " && !correcting", [T_BOTTOM], None),
     ("E10 the screen's height is followed as it changes", TALL,
      "  media.addEventListener('change', onChange);\n", "", [T_TALL], None),
     ("E11 ... from as tall as the numbers, the strip and the tabs need", TALL,
@@ -222,17 +226,64 @@ MUTATIONS = [
     ("G3 ... from the last change", SETTLE, "  window.clearTimeout(ends);\n", "", [T_DOCK], None),
     ("G4 ... as long as a double tap takes", SETTLE,
      "SETTLE_MS = 450;", "SETTLE_MS = 90;", [T_DOCK], None),
-    ("G5 ... as what is docked changes or leaves", USEDOCK,
-     "(holds === null ? undefined : settle), [holds]);", "undefined, [holds]);", [T_DOCK], None),
-    ("G5b ... and not as a page opens, whose first tap counts", USEDOCK,
-     "  useLayoutEffect(() => (holds === null ? undefined : settle), [holds]);\n",
-     "  useLayoutEffect(() => {\n    if (holds !== null) settle();\n  }, [holds]);\n", [T_DOCK], None),
-    ("G6 ... and as another set stands in it", ACTIVE,
-     " docked={docked} holds={holds}>", " docked={docked}>", [T_LAYOUT], None),
-    ("G6b ... or a hold starts or stops", ACTIVE,
-     "${currentHere.setIndex}${counting}`", "${currentHere.setIndex}`", [T_LAYOUT], None),
-    ("G7 ... or the rest changes its form", REST,
-     "docked ? `rest ${form}` : null", "docked ? 'rest' : null", [T_DOCK], None),
+    ("G5 ... as what is docked changes", USESETTLE,
+     "    held.current = holds;\n    settle();\n", "    held.current = holds;\n", [T_DOCK], None),
+    ("G5b ... and not as a page opens, whose first tap counts", USESETTLE,
+     "    if (held.current === holds) return;\n", "", [T_DOCK], None),
+    ("G5c ... as it leaves with its page", USESETTLE, "closest('nav')) settle();", "closest('nav')) return;",
+     [T_DOCK], None),
+    ("G5d ... but not to a page a tab opened", USESETTLE,
+     "      if (!document.activeElement?.closest('nav')) settle();\n", "      settle();\n", [T_DOCK], None),
+    ("G5e ... Start's dock and Done's too", DOCK, "  useSettle('');\n", "", [T_DOCK], None),
+    ("G6 a workout says what a press at the bottom lands on", ACTIVE,
+     "      <Settle holds={holds} />\n", "", [T_LAYOUT], None),
+    ("G6b ... a hold that starts or stops", ACTIVE,
+     "    session.hold !== null && heldSeconds(session.hold, now) === null && 'counting',\n", "",
+     [T_LAYOUT], None),
+    ("G6c ... another set of the same exercise", ACTIVE, "    front?.setIndex,\n", "", [T_LAYOUT], None),
+    ("G6d ... the same set of the pair's other move", ACTIVE,
+     "    front?.entryId,\n", "", [T_LAYOUT], None),
+    ("G6e ... the numbers in or out of the page", ACTIVE,
+     "    under.docked ? 'numbers' : 'page',\n", "", [T_LAYOUT], None),
+    ("G7 ... the rest's line out of the numbers' dock", ACTIVE, "    under.rest,\n", "", [T_LAYOUT], None),
+    ("G7b ... the rest over, with other buttons", ACTIVE, "    restOver && 'over',\n", "", [T_LAYOUT], None),
+    ("G8 the keyboard and a scroll change nothing under the finger", ACTIVE,
+     "bottomOf({ ...standing, tall: true, past: false });", "bottom;", [T_LAYOUT], None),
+    ("G8b ... the keyboard alone", ACTIVE,
+     "bottomOf({ ...standing, tall: true, past: false });", "bottomOf({ ...standing, past: false });",
+     [T_LAYOUT], None),
+    ("G8c ... a scroll alone", ACTIVE,
+     "bottomOf({ ...standing, tall: true, past: false });", "bottomOf({ ...standing, tall: true });",
+     [T_LAYOUT], None),
+
+    # The rest wherever the page is scrolled to, and the focus with it.
+    ("Q1 the rest is the last thing in the page", ACTIVE,
+     "      {wholeWorkout}\n      {bottom.rest === null || bottom.rest === 'in-dock' ? null : restIn(bottom.rest)}\n",
+     "      {bottom.rest === null || bottom.rest === 'in-dock' ? null : restIn(bottom.rest)}\n      {wholeWorkout}\n",
+     [T_LAYOUT], None),
+    ("Q2 ... one line once its exercise is scrolled past", ACTIVE,
+     "    past,\n    rest: resting", "    past: false,\n    rest: resting", [T_LAYOUT], None),
+    ("Q3 ... running", BOTTOM, " && !state.panelAnywhere && !state.past;\n", " && !state.panelAnywhere;\n",
+     [T_BOTTOM], None),
+    ("Q4 ... or over", BOTTOM, "    !state.past &&\n", "", [T_BOTTOM], None),
+    ("Q5 an exercise is back well into the screen, not where it left", PAST,
+     "(was ? BACK : GONE)", "GONE", [T_PAST], None),
+    ("Q6 ... and past only once nothing of it shows", PAST, "GONE = 130;", "GONE = 200;", [T_PAST], None),
+    ("Q7 ... followed as the page scrolls", PAST,
+     "    window.addEventListener('scroll', look, { passive: true });\n", "", [T_PAST], None),
+    ("Q8 ... never where nothing is drawn", PAST, "Boolean(box?.height) && ", "", [T_PAST], None),
+    ("Q9 ... nor where it is not asked", PAST, "  return selector !== null && past;", "  return past;",
+     [T_PAST], None),
+    ("Q10 the exercise in front is the one scrolled past", ACTIVE,
+     " data-front={entry.id === inFront}>", ">", [T_LAYOUT], None),
+    ("Q11 the focus goes along as the rest moves", REST,
+     "  useKeptFocus(timer, knurl && done && form !== 'large');\n", "", [T_DOCK], None),
+    ("Q12 ... to the same button", REST,
+     "buttons[without ? Math.max(held, 1) : held]", "buttons[1]", [T_DOCK], None),
+    ("Q12b ... or to Continue, once the line has no −15 s", REST,
+     "buttons[without ? Math.max(held, 1) : held]", "buttons[held]", [T_DOCK], None),
+    ("Q13 ... and nowhere once the rest is put away", REST,
+     "      queueMicrotask(() => {\n        held = null;\n      });\n", "", [T_DOCK], None),
 
     # Where things stand, and what is docked.
     ("D1 the page leaves room for what is docked", USEDOCK,

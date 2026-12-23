@@ -87,6 +87,8 @@ test.describe('active workout', () => {
   test('a superset logs round by round with both moves together and no rest between them', async ({
     page,
   }) => {
+    // Set after set to the pair: Knurl takes no press for a moment after each one (knurl-look.md).
+    test.setTimeout(90_000);
     await startWorkout(page);
     await reachSuperset(page);
     const group = page.getByTestId('superset-group');

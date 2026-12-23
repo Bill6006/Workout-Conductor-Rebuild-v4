@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useLook } from '../../core/look/useLook';
 import type { RestState } from '../../core/state/session';
 import { useTicker } from '../../core/time/useTicker';
@@ -24,6 +24,31 @@ function format(seconds: number): string {
   return `${minutes}:${rest.toString().padStart(2, '0')}`;
 }
 
+/** Which of its buttons had the focus as a timer made way for the next, for that one to take. */
+let held: number | null = null;
+
+/**
+ * Knurl moves the rest into the numbers' dock once it is over, and back: another timer in the page.
+ * The focus goes along, so what the keyboard would have pressed is still what it presses. `without`:
+ * the one line of a rest that is over has no −15 s to keep it on, and Continue takes it.
+ */
+function useKeptFocus(timer: { readonly current: HTMLElement | null }, without: boolean): void {
+  useLayoutEffect(() => {
+    const buttons = [...(timer.current?.querySelectorAll('button') ?? [])];
+    if (held !== null) buttons[without ? Math.max(held, 1) : held]?.focus({ preventScroll: true });
+    held = null;
+    return () => {
+      const at = buttons.findIndex((button) => button === document.activeElement);
+      if (at < 0) return;
+      held = at;
+      // Put away, not moved: nobody takes it.
+      queueMicrotask(() => {
+        held = null;
+      });
+    };
+  }, [timer, without]);
+}
+
 /**
  * Rest timer driven by an absolute end time, so it keeps counting across
  * screen changes and backgrounding and freezes exactly while the workout is
@@ -36,13 +61,14 @@ export function RestTimer({ rest, paused, onAdjust, onSkip, form = 'large' }: Re
   const knurl = useLook() === 'knurl';
   const docked = knurl && form !== 'in-dock';
   const timer = useRef<HTMLDivElement>(null);
-  useDock(timer, docked ? `rest ${form}` : null);
+  useDock(timer, docked);
   const now = useTicker(500, !paused);
   const remaining =
     rest.pausedRemaining !== null && paused
       ? rest.pausedRemaining
       : (Date.parse(rest.endsAt) - now) / 1000;
   const done = remaining <= 0;
+  useKeptFocus(timer, knurl && done && form !== 'large');
   const fraction = rest.seconds > 0 ? Math.min(1, Math.max(0, 1 - remaining / rest.seconds)) : 1;
 
   const longer = (

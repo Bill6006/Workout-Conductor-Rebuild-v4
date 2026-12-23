@@ -4,9 +4,10 @@
  * tools; or, while a rest runs, the rest, large enough to read from the floor.
  *
  * The rest is one line instead whenever something else needs the room: it is over, a set is being
- * corrected, notes or plates are open (their text is typed there), or the screen is short (a phone
- * on its side, or the keyboard up). Where the numbers are docked its line is in their dock, over the
- * tools; elsewhere it stands at the bottom by itself, and the numbers are in the page.
+ * corrected, notes or plates are open (their text is typed there), the page has been scrolled past
+ * the exercise, or the screen is short (a phone on its side, or the keyboard up). Where the numbers
+ * are docked its line is in their dock, over the tools; elsewhere it stands at the bottom by itself,
+ * and the numbers are in the page.
  */
 export interface BottomState {
   /** Whether the screen is tall enough to keep the numbers at its bottom and still show the page. */
@@ -19,6 +20,8 @@ export interface BottomState {
   panelHere: boolean;
   /** ... or under any exercise on the screen. */
   panelAnywhere: boolean;
+  /** The page has been scrolled past the exercise in front, and its numbers with it (`usePast`). */
+  past: boolean;
   rest: 'running' | 'over' | null;
 }
 
@@ -36,9 +39,11 @@ export function bottomOf(state: BottomState): Bottom {
     state.numbers !== null &&
     !state.checking &&
     !state.panelHere &&
+    !state.past &&
     (state.rest !== 'running' || correcting);
   if (state.rest === null) return { docked, rest: null };
   if (docked) return { docked, rest: 'in-dock' };
-  const large = state.tall && state.rest === 'running' && !correcting && !state.panelAnywhere;
+  const large =
+    state.tall && state.rest === 'running' && !correcting && !state.panelAnywhere && !state.past;
   return { docked, rest: large ? 'large' : 'line' };
 }

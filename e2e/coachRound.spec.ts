@@ -32,6 +32,8 @@ test.describe('the coach round', () => {
   });
 
   test('the superset card carries the logged-rounds line itself', async ({ page }) => {
+    // Set after set to the pair: Knurl takes no press for a moment after each one (knurl-look.md).
+    test.setTimeout(90_000);
     await ensureProfile(page);
     await page.getByTestId('start-workout').click();
     await expect(page.getByTestId('workout-stats')).toBeVisible();

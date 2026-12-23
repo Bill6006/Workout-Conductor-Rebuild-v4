@@ -260,7 +260,10 @@ describe('the set in front of you', () => {
     expect(first).toHaveTextContent(/^A1 /);
     expect(dockOf(first!)?.dataset.docked).toBe('true');
     expect(dockOf(other!)?.dataset.docked).toBe('false');
+    const settling = () => 'settling' in document.documentElement.dataset;
+    await waitFor(() => expect(settling()).toBe(false));
     await press(within(first!).getByRole('button', { name: 'Cancel' }));
+    expect(settling(), 'the other move, the same set').toBe(true);
     expect(group.getAllByTestId('set-logger').map((one) => dockOf(one)?.dataset.docked)).toEqual([
       'true',
     ]);
@@ -373,6 +376,86 @@ describe('a workout under way in Knurl', () => {
       await press(screen.getByTestId(button));
       expect(settling(), button).toBe(true);
     }
+  });
+
+  it('takes none as the rest’s line leaves the numbers, with Log or Save under it', async () => {
+    await begin();
+    const settling = () => 'settling' in document.documentElement.dataset;
+    const quiet = () => waitFor(() => expect(settling()).toBe(false));
+    await log();
+    await over();
+    await quiet();
+    await press(screen.getByTestId('skip-rest'));
+    expect(settling(), 'Continue').toBe(true);
+    await log();
+    await press(screen.getAllByRole('button', { name: /^Edit / })[0]!);
+    await quiet();
+    await over();
+    expect(settling(), 'the last of the rest taken off').toBe(true);
+    await quiet();
+    await act(async () => store.adjustRest(120));
+    await quiet();
+    await press(screen.getByTestId('skip-rest'));
+    expect(settling(), 'Skip, a set being corrected').toBe(true);
+    expect(screen.getByTestId('set-logger')).toHaveAttribute('data-mode', 'edit');
+    await press(screen.getByRole('button', { name: 'Cancel' }));
+    await quiet();
+    await press(screen.getByTestId('notes-tab'));
+    expect(settling(), 'the numbers let go of the bottom').toBe(true);
+  });
+
+  it('takes one at once as the keyboard goes, which changes no set', async () => {
+    let high = true;
+    const told = new Set<() => void>();
+    vi.stubGlobal('matchMedia', () => ({
+      get matches() {
+        return high;
+      },
+      addEventListener: (_: string, tell: () => void) => told.add(tell),
+      removeEventListener: (_: string, tell: () => void) => told.delete(tell),
+    }));
+    const turn = (now: boolean) =>
+      act(async () => {
+        high = now;
+        for (const tell of told) tell();
+      });
+    await begin();
+    await log();
+    await over();
+    await waitFor(() => expect('settling' in document.documentElement.dataset).toBe(false));
+    await turn(false);
+    expect(bottom()).toEqual(['rest', 'line']);
+    await turn(true);
+    expect(bottom()).toEqual(['numbers', 'in-dock']);
+    expect('settling' in document.documentElement.dataset).toBe(false);
+  });
+
+  it('keeps the rest on the screen wherever the page is scrolled to', async () => {
+    await begin();
+    await log();
+    const ends = () =>
+      inPageOrder({
+        list: screen.getByRole('list', { name: 'Active workout list' }),
+        rest: screen.getByTestId('rest-timer'),
+      });
+    expect(ends()).toEqual(['list', 'rest']);
+    // Its exercise gone under the strip, the rest is one line, and none of its presses are held up.
+    const box = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ bottom: 40, height: 900 } as DOMRect);
+    await waitFor(() => expect('settling' in document.documentElement.dataset).toBe(false));
+    const scroll = () => act(async () => void window.dispatchEvent(new Event('scroll')));
+    await scroll();
+    expect(bottom()).toEqual(['rest', 'line']);
+    await over();
+    expect(bottom()).toEqual(['rest', 'line']);
+    expect(ends()).toEqual(['list', 'rest']);
+    await waitFor(() => expect('settling' in document.documentElement.dataset).toBe(false));
+    box.mockReturnValue({ bottom: 800, height: 900 } as DOMRect);
+    await scroll();
+    expect(bottom()).toEqual(['numbers', 'in-dock']);
+    expect('settling' in document.documentElement.dataset).toBe(false);
+    box.mockRestore();
   });
 
   it('gives the bottom to the set being corrected while the rest runs on in one line', async () => {

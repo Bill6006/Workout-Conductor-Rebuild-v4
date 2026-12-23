@@ -9,10 +9,11 @@ import { AdaptiveCoachCard } from '../../components/AdaptiveCoach/AdaptiveCoachC
 import { holdSounds, restSounds } from '../../core/alerts/restSounds';
 import { Button } from '../../components/Button/Button';
 import { Card } from '../../components/Card/Card';
-import { bottomOf } from '../../components/Dock/bottom';
-import { Dock } from '../../components/Dock/Dock';
+import { bottomOf, type BottomState } from '../../components/Dock/bottom';
+import { Dock, Settle } from '../../components/Dock/Dock';
 import { useStrip } from '../../components/Dock/useDock';
 import { useInView } from '../../components/Dock/useInView';
+import { usePast } from '../../components/Dock/usePast';
 import { useTall } from '../../components/Dock/useTall';
 import { DurationSelector } from '../../components/DurationSelector/DurationSelector';
 import { ExerciseCard } from '../../components/ExerciseCard/ExerciseCard';
@@ -272,6 +273,7 @@ export function ActiveWorkoutScreen() {
   const now = useTicker(1000, active);
   const knurl = useLook() === 'knurl';
   const tall = useTall();
+  const past = usePast(knurl ? '[data-front="true"]' : null);
   /** The notes and plates open now, the last one opened last (Knurl). */
   const [panels, setPanels] = useState<readonly OpenPanel[]>([]);
   const onPanel = useCallback((entryId: string, panel: OpenPanel['panel'] | null) => {
@@ -358,7 +360,7 @@ export function ActiveWorkoutScreen() {
   const front = correcting ?? (viewingBlock ? null : position);
   const resting = session.rest && position ? session.rest : null;
   const restOver = resting !== null && restSecondsLeft <= 0;
-  const bottom = bottomOf({
+  const standing: BottomState = {
     tall,
     numbers: correcting ? 'correct' : front ? 'log' : null,
     checking: correcting
@@ -373,8 +375,23 @@ export function ActiveWorkoutScreen() {
         checkSet.setIndex === front.setIndex,
     panelHere: panels.some((open) => open.entryId === front?.entryId),
     panelAnywhere: panels.length > 0,
+    past,
     rest: resting ? (restOver ? 'over' : 'running') : null,
-  });
+  };
+  const bottom = bottomOf(standing);
+  // What a press there would land on. The keyboard that comes and goes, and a page that scrolls, put
+  // nothing new under a finger that taps twice.
+  const under = bottomOf({ ...standing, tall: true, past: false });
+  const holds = [
+    under.docked ? 'numbers' : 'page',
+    under.rest,
+    restOver && 'over',
+    correcting ? 'correct' : 'log',
+    front?.entryId,
+    front?.setIndex,
+    // Start and Stop of a hold share one place too.
+    session.hold !== null && heldSeconds(session.hold, now) === null && 'counting',
+  ].join(' ');
 
   // Skip today has nothing to do once every set is logged; the button says so instead of failing.
   const skipReasonFor = (entry: WorkoutEntry) =>
@@ -924,17 +941,11 @@ export function ActiveWorkoutScreen() {
     // Knurl docks the numbers and the exercise's tools at the bottom of the screen, never higher
     // than the exercise's name (`bottomOf`).
     const docked = bottom.docked && front?.entryId === entry.id;
-    // Start and Stop of a hold share one place too.
-    const counting = holdHere !== null && heldHere === null ? ' counting' : '';
-    const holds = editingSet
-      ? `correct ${entry.id} ${editingSet.index}`
-      : currentHere
-        ? `log ${entry.id} ${currentHere.setIndex}${counting}`
-        : '';
+    const inFront = front?.entryId ?? viewingBlock?.entries[0]?.id;
     return (
-      <div className={styles.work} data-k="work">
+      <div className={styles.work} data-k="work" data-front={entry.id === inFront}>
         {setsSoFar}
-        <Dock className={styles.dock} docked={docked} holds={holds}>
+        <Dock className={styles.dock} docked={docked}>
           {setLogger}
           {docked ? restIn('in-dock') : null}
           {tools}
@@ -1342,9 +1353,11 @@ export function ActiveWorkoutScreen() {
 
   // The same parts in both looks (docs/reports/knurl-look.md). Knurl keeps the session, its clock
   // and Pause in a strip that stays on top, and what the thumb needs at the bottom: the set in
-  // front of you, or the rest. The length, and what is said once, stand under them.
+  // front of you, or the rest. The length, and what is said once, stand under them. The rest is the
+  // last thing in the page, so its clock is there wherever the page is scrolled to.
   const page = knurl ? (
     <>
+      <Settle holds={holds} />
       <LiveStrip>
         <div className={styles.unseen}>
           <h1>{title}</h1>
@@ -1368,7 +1381,6 @@ export function ActiveWorkoutScreen() {
       {viewing}
       {current}
       {currentBlock ? null : notSaved}
-      {bottom.rest === null || bottom.rest === 'in-dock' ? null : restIn(bottom.rest)}
       {coach?.card ? null : coachCard}
       {upNext}
       <Card eyebrow={paused ? 'Paused' : 'Active workout'} title={workout.title}>
@@ -1378,6 +1390,7 @@ export function ActiveWorkoutScreen() {
         {currentBlock ? notSaved : null}
       </Card>
       {wholeWorkout}
+      {bottom.rest === null || bottom.rest === 'in-dock' ? null : restIn(bottom.rest)}
     </>
   ) : (
     <>
