@@ -46,6 +46,13 @@ first:
   the last seven days counted by the calendar, and at most twenty leg sets in any seven days.
   Deploy Pages run 51204803853; the live marker reads `8e630a6`. Live suite from the owner's machine:
   453 passed + 19 skipped by design, none failed.
+- **Live: `d27ef7c`, the sets of a lift that comes in part way** (`docs/reports/stand-in-sets.md`), on the
+  owner's word of 2026-12-22, "Yes approved, fix the sore-joint swap": what comes in for a lift
+  stopped part done has the sets that lift had left, and no more, however the day is planned again.
+  Deploy Pages run 51265788662; the live marker reads `d27ef7c`. Live suite from the owner's machine:
+  455 passed + 19 skipped by design; one long screenshot walk ran past its 30 s while the
+  computer was busy and passed 3 of 3 given 90 s, and the 10 PWA tests that wait on it ran after it
+  (5 passed, 5 skipped by design, counted here).
 - **Live: `f87cc7b`, the plate drawing** (`docs/reports/plate-drawing.md`): the plates and the
   bar drawn as the owner's reference draws them. Deploy Pages run 45111300899; the live marker
   reads `f87cc7b`. Live suite from the owner's machine: 431 passed + 14 skipped by design; 5 failed and the PWA projects (10) were held back by them. Two failures timed out loading the live page. The third, a coach test on all three widths, ran in the last hour of a Sunday: it seeds its sessions 7 to 28 days back in 24-hour days, and across the 1 November clock change the oldest fell on a Monday, in the same week as the next, leaving three weeks of training where the card needs four (the app read the dates rightly; a test-clock fault, outside this change). After midnight both specs passed, 27 of 27, and the PWA projects 5 passed + 5 skipped by design.

@@ -170,7 +170,14 @@ and 106 they miss on main).
   unit run, with undo-checks running beside it, and passed on their own. They wait for something on
   screen that this change does not touch: timed, the check-in's takes a tenth to half a second on this
   version and on the one before alike.
-- **CI, the deploy and the live checks:** after the push; filled in by the docs commit that follows it.
+- **CI:** run 51261344968 on `d27ef7c`: success, unit 4,388 passed + 5 skipped by design, the day rules
+  177 and 177, the browser suite 461 passed + 14 skipped by design, none on a second try.
+- **Deploy Pages** run 51265788662: the live marker reads `d27ef7c`. Live suite from the owner's
+  machine: 455 passed + 19 skipped by design, the ten installed-app tests run after the rest. One test, a
+  long walk of some twenty screenshots, ran past its 30 seconds with the computer busy, and passed 3 of 3
+  given 90: it takes 28 here on the same build and 25 in CI, about a third of it waiting for notices
+  to fade. The phone step below was walked again on the live build in a fresh browser at 412 px, on five
+  days from Wednesday to Sunday: as written.
 
 ## Known limits
 
