@@ -39,8 +39,13 @@ first:
 - **Live: `f0bd51b`, the Physique Goal** (`docs/reports/physique-goal.md`), on the owner's word of
   2026-12-06: a setting for the proportions the lifter builds, a layer over the goals at the one
   place every engine reads a muscle's priority. Deploy Pages run 50996532519; the live marker reads
-  `f0bd51b`. Live suite from the owner's machine: 447 passed + 19 skipped by design, none failed. Six older limits found in passing wait for the owner's word (the
-  report, Review); change none of them without it.
+  `f0bd51b`. Live suite from the owner's machine: 447 passed + 19 skipped by design, none failed. Six older limits found in passing (the
+  report, Review) were given the owner's word the same day: the next entry.
+- **Live: `8e630a6`, the planning limits** (`docs/reports/planning-limits.md`), on the owner's word of
+  2026-12-22, "Yes approved", to six limits put to them: the week's extra sets after a hard start,
+  the last seven days counted by the calendar, and at most twenty leg sets in any seven days.
+  Deploy Pages run 51204803853; the live marker reads `8e630a6`. Live suite from the owner's machine:
+  453 passed + 19 skipped by design, none failed.
 - **Live: `f87cc7b`, the plate drawing** (`docs/reports/plate-drawing.md`): the plates and the
   bar drawn as the owner's reference draws them. Deploy Pages run 45111300899; the live marker
   reads `f87cc7b`. Live suite from the owner's machine: 431 passed + 14 skipped by design; 5 failed and the PWA projects (10) were held back by them. Two failures timed out loading the live page. The third, a coach test on all three widths, ran in the last hour of a Sunday: it seeds its sessions 7 to 28 days back in 24-hour days, and across the 1 November clock change the oldest fell on a Monday, in the same week as the next, leaving three weeks of training where the card needs four (the app read the dates rightly; a test-clock fault, outside this change). After midnight both specs passed, 27 of 27, and the PWA projects 5 passed + 5 skipped by design.

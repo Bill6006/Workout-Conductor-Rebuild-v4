@@ -142,9 +142,8 @@ worked hard too soon in one session of four. The Physique Goal's own report said
   session chosen and the split's order under it.
 - `src/engine/recalibration/weeksSets.test.ts` (new): the week's sets under a hard start through every
   change the screens can send, on a copy (marked on what came in for a lift part done), in storage, and
-  back with the plan; done out of order;
-  pinned; with a count set by hand; the fewest a lift keeps, one that came in for a lift part done
-  among them; moved sets, a deload week.
+  back with the plan; done out of order; pinned; with a count set by hand; the fewest a lift keeps, one
+  that came in for a lift part done among them; moved sets, a deload week.
 - `src/core/state/weeksSetsHeld.store.test.ts` (new): the same in the app, through a reload.
 - `src/features/plan/weekCarry.test.tsx` (new) and `weeklyPlan.test.ts`: Plan and the coach read the
   days ahead from today's workout with the sets the week's need gave it.
@@ -335,6 +334,12 @@ finds every anchor it found on main (Maintenance 24 and 25 miss the 63 and 106 t
     moves (Tests). Seeded a day earlier, the browser suite again: 448 passed at the three widths + 14
     skipped by design. The ten installed-app tests stopped there on a worker that took over twenty
     seconds to start, and on a connection their own local server dropped; alone they passed, 5 and 5.
+- **CI:** run 51199438882 on `8e630a6`: success, unit 4,354 passed + 5 skipped by design, the day rules
+  177 and 177, the browser suite 458 passed + 14 skipped by design, none on a second try.
+- **Deploy Pages** run 51204803853: the live marker reads `8e630a6`. Live suite from the owner's
+  machine: 453 passed + 19 skipped by design, none failed. Both phone steps below are walked in it, on
+  sessions of its own (`e2e/planningLimits.spec.ts`), and the Physique Goal's (1N) were walked again on
+  the live build in a fresh browser at 412 px: every one as written.
 
 ## Known limits
 
