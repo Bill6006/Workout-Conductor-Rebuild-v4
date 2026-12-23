@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { requireExercise } from '../../catalog/exercises/catalog';
+import { applyLook } from '../../core/look/look';
 import { tempoCue } from '../../features/workout/tempo';
 import { TempoBar } from './TempoBar';
 import { fillKeyframes, phaseWindows } from './tempoKeyframes';
@@ -74,6 +75,29 @@ describe('TempoBar', () => {
       // The legend is gone, but the fill is the point of the bar and must still run.
       expect(animations).toHaveLength(1);
       expect(animations[0]).toEqual(fillKeyframes(tempo.phases));
+    } finally {
+      Element.prototype.animate = original;
+    }
+  });
+
+  it('dims the phases that wait as it always did in Classic, and less on steel', () => {
+    const tempo = tempoCue('primary-strength', 'working', requireExercise('barbell-bench-press'));
+    const original = Element.prototype.animate;
+    try {
+      for (const [look, waiting] of [
+        ['classic', 0.45],
+        ['knurl', 0.62],
+      ] as const) {
+        applyLook({ look });
+        const dims: unknown[] = [];
+        Element.prototype.animate = function animate(keyframes: unknown) {
+          dims.push(...(keyframes as Keyframe[]).flatMap((frame) => frame.opacity ?? []));
+          return { cancel() {} } as unknown as Animation;
+        } as typeof Element.prototype.animate;
+        const view = render(<TempoBar phases={tempo.phases} totalSeconds={tempo.totalSeconds} />);
+        expect(new Set(dims)).toEqual(new Set([waiting, 1]));
+        view.unmount();
+      }
     } finally {
       Element.prototype.animate = original;
     }

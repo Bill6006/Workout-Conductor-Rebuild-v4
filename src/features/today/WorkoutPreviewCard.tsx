@@ -198,7 +198,12 @@ function EntryRow({
               <span className={styles.exerciseRest}>{parts}</span>
             </>
           ) : (
-            `${sets} · ${parts}`
+            // In the pieces it always came in: joined, a few letters are drawn a hair off.
+            <>
+              {warmup ? `${sets} · ${warmup}` : sets}
+              {' ·'} {rest} {'· '}
+              {gear}
+            </>
           )}
         </span>
       </span>

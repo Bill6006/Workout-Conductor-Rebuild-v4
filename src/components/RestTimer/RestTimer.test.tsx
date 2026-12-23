@@ -1,5 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { applyLook } from '../../core/look/look';
 import type { RestState } from '../../core/state/session';
 import { RestTimer } from './RestTimer';
 
@@ -36,5 +37,34 @@ describe('the rest timer', () => {
     });
     expect(screen.getByTestId('rest-timer')).toHaveAttribute('data-done', 'true');
     expect(vibrate).not.toHaveBeenCalled();
+  });
+
+  it('has the way on in the middle in Knurl, and at the end in Classic as before', () => {
+    const start = Date.now();
+    const rest: RestState = {
+      entryId: 'e1',
+      setIndex: 0,
+      seconds: 60,
+      startedAt: new Date(start).toISOString(),
+      endsAt: new Date(start + 60_000).toISOString(),
+      pausedRemaining: null,
+      nextLabel: 'Next: Bench Press · set 2 of 4',
+    };
+    for (const [look, buttons] of [
+      ['classic', ['−15 s', '+15 s', 'Skip']],
+      ['knurl', ['−15 s', 'Skip', '+15 s']],
+    ] as const) {
+      applyLook({ look });
+      const view = render(
+        <RestTimer
+          rest={rest}
+          paused={false}
+          onAdjust={() => undefined}
+          onSkip={() => undefined}
+        />,
+      );
+      expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(buttons);
+      view.unmount();
+    }
   });
 });

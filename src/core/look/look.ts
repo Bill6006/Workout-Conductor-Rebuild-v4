@@ -20,7 +20,7 @@ export const DEFAULT_LOOK: Look = 'knurl';
 export const DEFAULT_ACCENT: Accent = 'orange';
 
 /** The colour round the page on the phone (its status bar): the top of the page in each look. */
-const PAGE_TOP: Record<Look, string> = { knurl: '#2c3135', classic: '#0e1012' };
+const PAGE_TOP: Record<Look, string> = { knurl: '#2a2f34', classic: '#0e1012' };
 
 /** The two settings a look is read from; either may be absent. */
 export interface LookSettings {
