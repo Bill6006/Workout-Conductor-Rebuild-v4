@@ -283,6 +283,7 @@ test.describe('the Knurl look', () => {
     // What is behind it comes out from under it once it takes the focus.
     const logged = card.getByTestId('logged-value').first();
     await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(page.locator('[data-docked="true"]')).toHaveCount(1);
     await logged.focus();
     await expect
       .poll(async () => {

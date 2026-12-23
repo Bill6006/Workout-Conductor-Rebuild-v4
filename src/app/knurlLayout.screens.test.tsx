@@ -268,6 +268,13 @@ describe('the set in front of you', () => {
       'true',
     ]);
     expect(second).not.toBe('');
+    // The next round: its first move logged, the second comes up in its place, with no rest between.
+    await press(group.getByTestId('log-set'));
+    await act(async () => store.skipRest());
+    await waitFor(() => expect(settling()).toBe(false));
+    await press(group.getByTestId('log-set'));
+    expect(screen.queryByTestId('rest-timer')).toBeNull();
+    expect(settling(), 'the next move, the same set').toBe(true);
   });
 
   it('is in the page in Classic, docked nowhere', async () => {
@@ -387,17 +394,22 @@ describe('a workout under way in Knurl', () => {
     await quiet();
     await press(screen.getByTestId('skip-rest'));
     expect(settling(), 'Continue').toBe(true);
-    await log();
-    await press(screen.getAllByRole('button', { name: /^Edit / })[0]!);
-    await quiet();
-    await over();
-    expect(settling(), 'the last of the rest taken off').toBe(true);
-    await quiet();
-    await act(async () => store.adjustRest(120));
-    await quiet();
-    await press(screen.getByTestId('skip-rest'));
+    const correctLast = async () => {
+      await log();
+      await press(screen.getAllByRole('button', { name: /^Edit / }).at(-1)!);
+      await quiet();
+    };
+    await correctLast();
+    await press(screen.getByRole('button', { name: 'Skip' }));
     expect(settling(), 'Skip, a set being corrected').toBe(true);
     expect(screen.getByTestId('set-logger')).toHaveAttribute('data-mode', 'edit');
+    await quiet();
+    await press(screen.getByRole('button', { name: 'Remove' }));
+    expect(screen.getByTestId('set-logger')).toHaveAttribute('data-mode', 'log');
+    expect(settling(), 'Remove, with the same set to log there').toBe(true);
+    await correctLast();
+    await over();
+    expect(settling(), 'the last of the rest taken off').toBe(true);
     await press(screen.getByRole('button', { name: 'Cancel' }));
     await quiet();
     await press(screen.getByTestId('notes-tab'));
