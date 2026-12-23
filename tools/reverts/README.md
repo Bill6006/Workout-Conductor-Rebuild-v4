@@ -30,6 +30,7 @@ still pass means the rule has no test that guards it.
 | `mutate-plate-drawing.py` | The plate drawing, as the owner's reference draws it | 22 |
 | `mutate-physique-goal.py` | The Physique Goal | 132 |
 | `mutate-planning-limits.py` | The planning limits: the week by the calendar, the leg week, the week's extra sets | 154 |
+| `mutate-stand-in-sets.py` | The sets of what comes in for a lift stopped part done | 41 |
 
 The tables are data: each row is `(name, file, old, new, tests, nth)`. From M30 on, a round's table
 is written from its `table_mNN.txt`: edit the `.txt`, then run `python3 table_mNN.py`. Never write a

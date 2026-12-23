@@ -75,14 +75,19 @@ count (`stopped.owed`), because its unlogged sets are gone after the first close
 rebuild (a new length, another place, coming back from a pause) gives the slot a stand-in for the
 owed sets again, right after the stopped entry. A stand-in that is kept (started, or the exercise
 under way) carries the slot on its own, wherever it sits in the list; a stand-in stopped in turn
-hands on only what it still owed. An entry closed by a copy from before the count is known by
-having no working set left, and owes a whole prescription. The stand-in, not the stopped lift,
-is the session's main lift for the time fit. Before this, the first move was right and any later
-rebuild dropped the stand-in or moved it to the end of the list. Entries that are pinned, explicitly
-selected, accepted alternatives, or the current exercise are _locked_: never dropped or swapped,
-and their sets are kept unless the exact-end mode is on. A locked pick that can no longer be
-performed (the place changed, a joint now hurts) is unlocked and rebuilt, because keeping it would
-be pretending.
+hands on only what it still owed. A stand-in has the sets the stopped entry had left and no more:
+the week's sets (`carried`, below) are among them, and until 2026-12-22 a rebuild gave a
+stand-in not begun the week's sets again on top (`leftBySlot` in `generateWorkout`,
+`docs/reports/stand-in-sets.md`). A set of the stopped entry taken back after the stop (Undo) is
+one it had left: closed again at its logged sets, it owes that one too. A stand-in already begun,
+or picked by the lifter, keeps its own count, so that set goes to no one. An entry closed by a
+copy from before the count is known by having no working set left, and owes a whole
+prescription. The stand-in, not the stopped lift, is the session's main lift for the time fit.
+Before this, the first move was right and any later rebuild dropped the stand-in or moved it to
+the end of the list. Entries that are pinned, explicitly selected, accepted alternatives, or the
+current exercise are _locked_: never dropped or swapped, and their sets are kept unless the
+exact-end mode is on. A locked pick that can no longer be performed (the place changed, a joint
+now hurts) is unlocked and rebuilt, because keeping it would be pretending.
 
 Partial rebuilds reuse the generator (`generateWorkout` with `constraints`): kept entries return
 to their template slots, pairings whose members are all kept survive, the remaining budget is the
@@ -205,9 +210,14 @@ at the next change. Six rules go with it:
   (`weeksSetsWait`). Under a hard start the plan's own line, "This week is short of", goes with the last
   lift that held any, a skip or a finish early among the ways (`sayCarried`); with none it stays after
   those two, as it always has. A lift says it only for a muscle it works (`carriedMuscles`);
-- a saved copy leaves out a lift stopped part done, and marks the week's sets on what came in for it: as
-  many as that lift had, and no more than it holds over the slot's own count (`withoutStops`). The
-  copy's line counts the sets it holds, in its own minutes.
+- a lift stopped part done keeps its marks, and what came in for it carries on the same sets, as its
+  own or, once the plan is built again, marked again. So the two are read as one (`weeksSetsOver`): the
+  week's sets of a slot are those over its lift's own, never more than that lift was given. A set moved
+  to it for the Physique Goal went home with the stop, and counts only where it was given again. The
+  plan's line counts them so (`weeksSetsAt`), among the sets for the muscles they are for; where nothing
+  came in for the lift, by its marks, the most any lift stopped there has;
+- a saved copy leaves out a lift stopped part done, and marks the week's sets on what came in for it by
+  the same count (`withoutStops`). The copy's line counts the sets it holds, in its own minutes.
 
 A lift re-targeted on its own keeps the effort it carries: new weights at the place (`loading`, a
 lift kept through a change of place), a max, a swap, a stand-in, and a lift picked up again

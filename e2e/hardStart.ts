@@ -97,6 +97,28 @@ export async function judgeableStart(page: Page): Promise<string[]> {
   return names;
 }
 
+/**
+ * Puts first in today's workout, in its row and in the list, the first lift that holds two of the
+ * week's sets, so a test can begin it. As the plan built it.
+ */
+export async function leadWithTheWeeks(page: Page): Promise<StoredEntry> {
+  const session = await storedSession(page);
+  const { blocks } = session.workout;
+  const wanted = (entry: StoredEntry) => entry.carried === 2;
+  const block = blocks.find((one) => one.entries.some(wanted));
+  const lead = block?.entries.find(wanted);
+  if (!block || !lead) throw new Error('no lift with two of the week’s sets today');
+  block.entries = [lead, ...block.entries.filter((entry) => entry !== lead)];
+  session.workout.blocks = [block, ...blocks.filter((one) => one !== block)];
+  await page.evaluate(({ key, value }) => window.localStorage.setItem(key, value), {
+    key: SESSION_KEY,
+    value: JSON.stringify(session),
+  });
+  await page.reload();
+  await expect(page.getByTestId('start-workout')).toBeVisible();
+  return lead;
+}
+
 /** Logs the set in front: 5 reps at 0 in reserve (three short of 8 at 0), or as prefilled. */
 export async function logSet(page: Page, short: boolean): Promise<void> {
   const card = logger(page);

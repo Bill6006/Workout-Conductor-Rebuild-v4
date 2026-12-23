@@ -380,6 +380,20 @@ it, every other day off.
    takes", and a seventh does not go in. Take one off, and another does.
 4. Back to **Balanced muscular**: Today is the first plan again, the lateral raise at 3 sets.
 
+### 1O. The sore-joint swap
+
+1. **Settings**, **Schedule**: Sessions per week **2**, Typical workout length **90 min**. **Today**
+   shows "Upper body", with Barbell Row at 5 sets. From Monday to Wednesday it can show 3 or 4: then
+   read one less than it shows for the 4 below. At 3 the app before was right too, so another day
+   tells more.
+2. Tap **Barbell Bench Press**, then **Skip today**. **Start Workout**, and log one set of Barbell Row
+   as filled in (**Log set**).
+3. Back on **Today**, tap **Barbell Row**, pick **Shoulder** under "Which joint hurts?", then **Hurts,
+   protect it**. The row reads "Stopped: 1 of 5 sets done", and Chest-Supported Row comes after it with
+   the 4 sets left.
+4. For the length, pick **45 min**, then **Default: 90 min** again: Chest-Supported Row still has 4
+   sets. Before, it came back with 5.
+
 ## Part 2: on your installed app, now
 
 ### 2A. The update and the launcher icon
@@ -577,6 +591,7 @@ Before you train (the app chooses the day's workout, and Maintenance 31):
 
 | Gate | Closed by |
 |---|---|
+| The sets of a lift that comes in part way (the sore-joint swap) | 1O |
 | The planning limits | 2G, 3G |
 | The Physique Goal | 1N |
 | The plate drawing | 1M |

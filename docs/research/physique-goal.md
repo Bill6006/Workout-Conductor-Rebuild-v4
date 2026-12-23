@@ -290,8 +290,10 @@ far, the smallest change was made there, and it is said below.
      (skipped, swapped, planned again), the lift that gave it takes it back, unless it was begun
      since or its sets were set by hand. A lift that took it and is stopped under way by a change
      (swapped, a place left) sends the set still to come home, and what stands in for it owes its
-     own sets (the re-check). The plan's line for it is read from the link, so it is never left
-     standing (the review);
+     own sets (the re-check). Built again after that, what stands in may be given the set again, and
+     never has more than the lift had left (`stopped.moved`, 2026-12-22,
+     `docs/reports/stand-in-sets.md`). The plan's line for it is read from the link, so it is never
+     left standing (the review);
    - it comes back under the day's ease (the second review): the lift that gave it takes it into the
      plan the ease lies over and is eased again whole, so taking the ease off gives the plan with the
      move undone at both ends. Where an ease a lift keeps for good held it at its floor, the set

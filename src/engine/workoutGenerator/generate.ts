@@ -138,6 +138,7 @@ import {
   pushMarkOf,
   roundsOf,
   roundsRun,
+  weeksSetsOver,
   workingSets,
   type CatchUpSlot,
   type DurationChoice,
@@ -208,7 +209,7 @@ export function closeAtLogged(
   // A set moved for the Physique Goal still to come goes back to the lift that gave it, as when the
   // lift that took it goes before it begins (`settleGiven`): what stands in owes the lift's own sets
   // (the second pass of the re-check: a stand-in took the set as one of its own, past every hold).
-  dropMoved(entry, isDone);
+  const moved = dropMoved(entry, isDone);
   // A lift owes what it shows still to come: under a hard start's ease, the sets the ease left, as
   // a lift under way keeps the ease for good, and what stands in for it takes no set more
   // (Maintenance 26, the ninth pass of item 42: owed the plan's sets, a stand-in gave back the set
@@ -230,7 +231,21 @@ export function closeAtLogged(
   entry.warmupSets = entry.sets.filter((set) => set.kind === 'warmup').length;
   entry.dropSet = entry.sets.some((set) => set.kind === 'drop');
   if (entry.stopped === undefined && planned) {
-    entry.stopped = { owed, why, ...(record ? { record } : {}) };
+    entry.stopped = {
+      owed,
+      why,
+      ...(record ? { record } : {}),
+      ...(moved > 0 ? { moved } : {}),
+    };
+  } else if (entry.stopped !== undefined) {
+    // A set taken back since the stop (Undo) is left again, for what comes in: dropped here with no
+    // count, the slot came out a set short (docs/reports/stand-in-sets.md, Review).
+    const home = (entry.stopped.moved ?? 0) + moved;
+    entry.stopped = {
+      ...entry.stopped,
+      owed: entry.stopped.owed + owed,
+      ...(home > 0 ? { moved: home } : {}),
+    };
   }
 }
 
@@ -1054,12 +1069,46 @@ function carriedMuscles(entry: WorkoutEntry): MuscleId[] {
 const sayingCarried = (entry: WorkoutEntry) =>
   (entry.carried ?? 0) > 0 && carriedMuscles(entry).length > 0;
 
+/**
+ * The sets of the week's need held in one place of the plan, with the muscles they are for. A lift
+ * stopped part done keeps its marks, and what came in for it carries on the same sets, some of them
+ * marked again once the plan is built again: the two are read as one, by the place's sets for those
+ * muscles (`weeksSetsOver`). Added up, two sets were said as three or four. With nothing in for it,
+ * the marks are all there is to read: the most any lift stopped there has, as each marks the same sets.
+ */
+function weeksSetsAt(place: readonly WorkoutEntry[]): { sets: number; muscles: MuscleId[] }[] {
+  const marked = place
+    .filter(sayingCarried)
+    .map((entry) => ({ entry, sets: entry.carried ?? 0, muscles: carriedMuscles(entry) }));
+  const muscles = marked.filter(({ entry }) => isStopped(entry)).flatMap((one) => one.muscles);
+  if (muscles.length === 0) return marked;
+  if (place.every(isStopped)) {
+    return [{ sets: Math.max(...marked.map((one) => one.sets)), muscles }];
+  }
+  const live = marked.filter(({ entry }) => !isStopped(entry));
+  const works = place.filter((entry) =>
+    requireExercise(entry.exerciseId).primaryMuscles.some((muscle) => muscles.includes(muscle)),
+  );
+  const again = live.reduce((sum, one) => sum + (works.includes(one.entry) ? one.sets : 0), 0);
+  const over = weeksSetsOver(
+    place.filter(isStopped),
+    works.reduce((sum, entry) => sum + roundsOf(entry), 0),
+    again,
+  );
+  return [...live, { sets: over - again, muscles }];
+}
+
 /** The plan's line for the sets the week's need gave its lifts; null with none. */
 function carryReason(entries: readonly WorkoutEntry[], minutes: number): string | null {
-  const lifts = entries.filter(sayingCarried);
-  if (lifts.length === 0) return null;
-  const sets = lifts.reduce((sum, entry) => sum + (entry.carried ?? 0), 0);
-  const muscles = [...new Set(lifts.flatMap(carriedMuscles))];
+  const places = new Map<number | string, WorkoutEntry[]>();
+  for (const entry of entries) {
+    const at = entry.slot ?? entry.id;
+    places.set(at, [...(places.get(at) ?? []), entry]);
+  }
+  const held = [...places.values()].flatMap(weeksSetsAt).filter((one) => one.sets > 0);
+  if (held.length === 0) return null;
+  const sets = held.reduce((sum, one) => sum + one.sets, 0);
+  const muscles = [...new Set(held.flatMap((one) => one.muscles))];
   return `This week is short of the ${musclesInWords(muscles)}: ${sets === 1 ? 'a set' : `${sets} sets`} more for ${muscles.length === 1 ? 'it' : 'them'}, in the room ${minutes} min leaves.`;
 }
 
@@ -2469,10 +2518,17 @@ export function generateWorkout(input: GenerationInput): GeneratedWorkout {
   // before it owed and did some of it. A kept entry that can go on (a stand-in started, or
   // the exercise under way) carries the slot on its own.
   const owedBySlot = new Map<number, number>();
+  // The most sets what comes in there may have: those the lift had left as it stopped, one moved to
+  // it for the Physique Goal, which went home with the stop, among them.
+  const leftBySlot = new Map<number, number>();
   for (const [slot, kept] of keptBySlot) {
     if (!kept.every(isStopped)) continue;
     const owed = Math.min(...kept.map(owedBy));
     if (owed > 0) owedBySlot.set(slot, owed);
+    leftBySlot.set(
+      slot,
+      Math.min(...kept.map((entry) => owedBy(entry) + (entry.stopped?.moved ?? 0))),
+    );
   }
 
   // 1. Fill the template's slots from the catalog around the kept entries.
@@ -3904,6 +3960,10 @@ export function generateWorkout(input: GenerationInput): GeneratedWorkout {
         // set to it"; the review of Maintenance 34).
         entry.push === undefined &&
         (entry.carried ?? 0) < RULES.carryLiftSets.value &&
+        // What comes in for a lift part done carries on the sets that lift had left, the week's among
+        // them, and takes none past them: taken for a lift not begun, it was given the week's sets
+        // again (docs/reports/stand-in-sets.md).
+        workingCount(entry) < (leftBySlot.get(entry.slot ?? -1) ?? Infinity) &&
         fits(entry)
       );
     };

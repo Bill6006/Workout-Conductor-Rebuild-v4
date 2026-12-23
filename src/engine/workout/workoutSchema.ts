@@ -171,6 +171,8 @@ export const WorkoutEntrySchema = z.looseObject({
       // The plan an ease kept on the lift when it stopped (the third review of Maintenance 33):
       // optional, and dropped alone when unreadable.
       record: EasedRecordSchema.optional().catch(undefined),
+      // The sets moved for the Physique Goal that went home with the stop: optional, dropped alone.
+      moved: z.number().int().min(1).optional().catch(undefined),
     })
     .optional()
     .catch(undefined),

@@ -858,20 +858,43 @@ describe('the week’s sets on what comes in for a lift part done', () => {
     type: 'readiness',
     readiness: { ...cold, illness: undefined, jointDiscomfort: ['lower-back'] },
   };
+  /**
+   * As the app saved it until 2026-12-22 (docs/reports/stand-in-sets.md): the week's sets given to
+   * what came in as to a lift not begun, `more` of them past what the lift before it had left.
+   */
+  function givenAgain(state: State, exerciseId: string, more: number): State {
+    const workout = structuredClone(state.workout);
+    const block = workout.blocks.find((one) =>
+      one.entries.some((entry) => entry.exerciseId === exerciseId),
+    )!;
+    const entry = block.entries.find((one) => one.exerciseId === exerciseId)!;
+    const last = working(entry).at(-1)!;
+    for (let next = 1; next <= more; next += 1) {
+      entry.sets.push({ ...last, index: last.index + next });
+    }
+    entry.carried = more;
+    entry.carriedFor = ['glutes'];
+    block.rounds = working(entry).length;
+    return { ...state, workout };
+  }
 
   it('are held back to what the slot has left of its fewest, the sets done before counted', () => {
-    for (const [was, done, now, held] of [
+    for (const [was, done, now, more] of [
       // A squat stopped at three of its four sets for a sore back, and the hack squat after it.
-      ['back-squat', [0, 1, 2], 'hack-squat', '1+1'],
-      ['dumbbell-romanian-deadlift', [0, 1], 'kettlebell-swing', '1+2'],
+      ['back-squat', [0, 1, 2], 'hack-squat', 1],
+      ['dumbbell-romanian-deadlift', [0, 1], 'kettlebell-swing', 2],
     ] as const) {
       const begun = log(lower, was, [...done]);
       const swapped = after(begun, SORE_BACK);
-      expect(counts(swapped)[now], now).toBe(held);
-      // Read without the sets done, the slot was under its fewest, and the week's became its own.
+      // It has the one set left, and a hard start leaves it that.
+      expect(counts(swapped)[now], now).toBe('1');
       expect(counts(after(swapped, HARD))[now], now).toBe('1');
       expect(counts(after(begun, HARD, SORE_BACK))[now], now).toBe('1');
-      expect(counts(after(swapped, HARD, BACK))[now], now).toBe(held);
+      // Read without the sets done, the slot was under its fewest, and the week's became its own.
+      const before = givenAgain(swapped, now, more);
+      expect(counts(before)[now], now).toBe(`1+${more}`);
+      expect(counts(after(before, HARD))[now], now).toBe('1');
+      expect(counts(after(before, HARD, BACK))[now], now).toBe(`1+${more}`);
     }
   });
 
@@ -910,8 +933,10 @@ describe('the week’s sets on what comes in for a lift part done', () => {
     squat.carriedFor = ['quads'];
     const ramped = log({ ...lower, workout }, 'back-squat', [0, 1], 'warmup');
     const swapped = after(log(ramped, 'back-squat', [0]), SORE_BACK);
-    expect(counts(swapped)['hack-squat']).toBe('1+2');
-    expect(counts(after(swapped, HARD))['hack-squat']).toBe('2');
+    expect(counts(swapped)['hack-squat']).toBe('1');
+    const before = givenAgain(swapped, 'hack-squat', 2);
+    expect(counts(before)['hack-squat']).toBe('1+2');
+    expect(counts(after(before, HARD))['hack-squat']).toBe('2');
   });
 
   it('stay as they were on the lift that stopped, which a hard start does not touch', () => {

@@ -314,6 +314,12 @@ export interface StoppedWork {
    * back; a lift picked up again drops it with the rest of what stopped it.
    */
   record?: NonNullable<WorkoutEntry['eased']>;
+  /**
+   * The sets moved to it for the Physique Goal still to come as it stopped: they went home with the
+   * stop, no part of `owed`. What stands in for it may be given as many again, so it never has more
+   * sets than the lift had left. Absent with none.
+   */
+  moved?: number;
 }
 
 /** The lift to push in a plan (Maintenance 27, item 44): in its own place, or the extra exposure. */
@@ -510,18 +516,41 @@ export function planOwnExercise(blocks: readonly WorkoutBlock[], entry: WorkoutE
 }
 
 /**
- * What came in for a stopped lift, on a copy that leaves the stopped one out: of its sets, those over
- * the slot's own count are the week's (Maintenance 34), marked as on a lift that came in before a set
- * was done. On the day the marks stay with the lift that stopped.
+ * How many of a slot's `sets` are the week's (Maintenance 34) where a lift of it stopped part done:
+ * those over the slot's own count, never more than its lift was given. A lift that stops keeps its
+ * marks, and what comes in for it carries on the same sets, as its own or marked again, so no lift's
+ * marks count them alone. The slot's lift is the one given the most of them, of two given as many the
+ * one that had the most to do: each after it took on what the one before left. Never read by the list,
+ * where a pairing can put it later, nor by the sets alone, which the lifter may have added to. A set
+ * moved for the Physique Goal went home with the stop, so it counts only as far as what came in is
+ * marked again (`again`, its marks): else one the lifter added there would read as the week's.
+ */
+export function weeksSetsOver(
+  stopped: readonly WorkoutEntry[],
+  sets: number,
+  again: number,
+): number {
+  const marked = (first: WorkoutEntry) =>
+    Math.max(again, ...stopped.map((entry) => (entry === first ? 0 : (entry.carried ?? 0))));
+  const given = (entry: WorkoutEntry) =>
+    (entry.carried ?? 0) + Math.min(entry.stopped?.moved ?? 0, marked(entry));
+  const had = (entry: WorkoutEntry) => roundsOf(entry) + (entry.stopped?.owed ?? 0);
+  const [first] = [...stopped].sort((a, b) => given(b) - given(a) || had(b) - had(a));
+  if (!first) return 0;
+  const own = had(first) - (first.carried ?? 0);
+  return Math.max(0, Math.min(given(first), sets - own));
+}
+
+/**
+ * What came in for a stopped lift, on a copy that leaves the stopped one out: the week's sets among
+ * its own (`weeksSetsOver`), marked as on a lift that came in before a set was done. On the day the
+ * marks stay with the lift that stopped.
  */
 function withWeeksSetsOf(before: readonly WorkoutEntry[], entry: WorkoutEntry): WorkoutEntry {
-  const was = before.find((one) => (one.carried ?? 0) > 0 && one.stopped?.owed !== undefined);
-  if (!was || (entry.carried ?? 0) > 0) return entry;
-  const given = was.carried ?? 0;
-  const own = roundsOf(was) + (was.stopped?.owed ?? 0) - given;
-  const carried = Math.min(given, roundsOf(entry) - own);
-  if (carried <= 0) return entry;
-  return { ...entry, carried, ...(was.carriedFor ? { carriedFor: [...was.carriedFor] } : {}) };
+  const carried = weeksSetsOver(before, roundsOf(entry), entry.carried ?? 0);
+  if (carried <= (entry.carried ?? 0)) return entry;
+  const carriedFor = [...new Set([entry, ...before].flatMap((one) => one.carriedFor ?? []))];
+  return { ...entry, carried, ...(carriedFor.length > 0 ? { carriedFor } : {}) };
 }
 
 /**

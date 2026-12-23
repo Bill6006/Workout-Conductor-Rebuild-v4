@@ -378,10 +378,11 @@ finds every anchor it found on main (Maintenance 24 and 25 miss the 63 and 106 t
   for a move home, can be stood in for by one with the week's sets on top again, one or two more than
   were planned (50 of 66 such stand-ins for a sore joint, 20 of 120 for a move home). Barbell Bench Press
   with one of its four sets done, then a move home: Dumbbell Bench Press comes in with four, five in all.
-  A copy saved then can be one or two off in how many it marks as the week's, as on the live app.
+  A copy saved then can be one or two off in how many it marks as the week's, as on the live app. Fixed
+  after it, on the owner's word of the same day: `docs/reports/stand-in-sets.md`.
 - **A saved copy can mark one set too many as the week's:** a lift swapped part done, its last set taken
   back, and the place changed after that (8 of 2,122 copies with such a lift). Loaded on another day, a
-  hard start or a low check-in then holds back one set of the lift's own.
+  hard start or a low check-in then holds back one set of the lift's own. Fixed with the one above.
 - **Left as they are on the live app, small:** a lift set again (swapped, moved for busy equipment)
   keeps the week's set and loses the line that says so; with no hard start, the plan's "This week is
   short of" line still counts the sets of a lift skipped, or left by finishing early; a lift begun and

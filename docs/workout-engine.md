@@ -81,7 +81,9 @@ sends the set home for good (`heldCarry`). A change of the day's settings counts
 kept lift's moved set where it belongs and lays the move again on top, undone at both ends where
 the day leaves the lift that gave it at its floor (`settleKept`). A lift that took a set and is
 stopped under way by a change (`closeAtLogged`: a swap, a place left) sends the set still to come
-home, and what stands in owes its own sets (`movedToCome`). With no physique nothing moves.
+home, and what stands in owes its own sets (`movedToCome`). The stop counts the sets that went
+(`stopped.moved`): where the plan is built again, what stands in may be given as many again, by the
+week's need or by a move, and never has more than the lift had left. With no physique nothing moves.
 
 ## Time estimation
 
