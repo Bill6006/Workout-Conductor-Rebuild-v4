@@ -63,6 +63,41 @@ async function swipe(
   await touch.detach();
 }
 
+type Parts = Record<string, Locator>;
+
+/** How much of a part is in sight: on the screen, over the tabs and under nothing else. */
+const inSight = (part: Locator) =>
+  part.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const rows = Math.max(1, Math.floor(box.height));
+    let seen = 0;
+    for (let row = 0; row < rows; row += 1) {
+      const front = [0.1, 0.5, 0.9].every((across) => {
+        const there = document.elementFromPoint(box.left + box.width * across, box.top + row + 0.5);
+        return there !== null && (element.contains(there) || there.contains(element));
+      });
+      if (front) seen += 1;
+    }
+    return seen / rows;
+  });
+
+/** What stood at the bottom has changed: for a moment the page takes no press. */
+const settled = (page: Page) =>
+  expect
+    .poll(() => page.evaluate(() => 'settling' in document.documentElement.dataset))
+    .toBe(false);
+
+/** A workout under way in Knurl, its first working set in front. */
+async function begin(page: Page): Promise<void> {
+  await ensureProfile(page);
+  await pick(page, 'Look', 'Knurl');
+  await page.goto('./#/today');
+  await page.getByTestId('start-workout').click();
+  await expect(page.getByTestId('workout-stats')).toBeVisible();
+  await skipWarmupIfShown(page);
+  await settled(page);
+}
+
 test.describe('the Knurl look', () => {
   test('the look and the accent are picked in Settings, at once and for good', async ({ page }) => {
     await ensureProfile(page);
@@ -205,6 +240,58 @@ test.describe('the Knurl look', () => {
     await settled();
   });
 
+  test('what is docked leaves the page where it is, and hides nothing that takes the focus', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name === 'desktop', 'there is no finger on a desktop');
+    await begin(page);
+    const card = page.getByTestId('exercise-card').first();
+    await expect(card.getByTestId('set-logger')).toBeVisible();
+    // By place, as a finger does it: a click by name may scroll to the control first.
+    const scrolled = () => page.evaluate(() => Math.round(window.scrollY));
+    const tap = async (control: Locator) => {
+      const box = (await control.boundingBox())!;
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    const dock = page.locator('[data-docked="true"]');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(dock).toHaveCSS('position', 'sticky');
+    const before = await scrolled();
+    await tap(card.getByTestId('logger-weight'));
+    await expect(card.getByRole('spinbutton', { name: 'Weight' })).toBeFocused();
+    expect(await scrolled(), 'typing a weight').toBe(before);
+    await page.keyboard.press('Enter');
+    await tap(card.getByRole('button', { name: /^Increase weight/ }));
+    expect(await scrolled(), 'one step up').toBe(before);
+    // A weight that looks like a slip is asked about where the button was.
+    const typed = card.getByRole('spinbutton', { name: 'Weight' });
+    await tap(card.getByTestId('logger-weight'));
+    await typed.fill('1100');
+    await tap(card.getByTestId('log-set'));
+    // ... and the page moves only as far as its words need.
+    await expect.poll(() => inSight(card.getByTestId('slip-question'))).toBeGreaterThan(0.95);
+    expect(await scrolled(), 'a question').toBeLessThan(before + 120);
+    await card.getByTestId('logger-weight').click();
+    await typed.fill('45');
+    await page.keyboard.press('Enter');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await tap(card.getByTestId('log-set'));
+    await expect(page.getByTestId('rest-timer')).toBeVisible();
+    expect(await scrolled(), 'logging').toBe(before);
+    await page.getByTestId('skip-rest').click();
+
+    // What is behind it comes out from under it once it takes the focus.
+    const logged = card.getByTestId('logged-value').first();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await logged.focus();
+    await expect
+      .poll(async () => {
+        const [row, panel] = [(await logged.boundingBox())!, (await dock.boundingBox())!];
+        return row.y + row.height <= panel.y + 1;
+      })
+      .toBe(true);
+  });
+
   test('Start and Log are in reach, and cover neither the tabs nor the exercise', async ({
     page,
   }) => {
@@ -228,6 +315,215 @@ test.describe('the Knurl look', () => {
     const name = page.getByTestId('exercise-card').first().getByRole('heading').first();
     await expect(name).toBeInViewport({ ratio: 1 });
     expect(await bottomOf(name)).toBeLessThanOrEqual((await log.boundingBox())!.y);
+  });
+});
+
+/**
+ * What Knurl keeps in reach of the thumb at the bottom of a workout, and what the page does under it
+ * (docs/reports/knurl-look.md, the review).
+ */
+test.describe('the bottom of a workout in Knurl', () => {
+  test.skip(({ isMobile }) => !isMobile, 'there is no thumb on a desktop');
+  const tops = (page: Page) => page.evaluate(() => window.scrollTo(0, 0));
+
+  test('a finger that taps twice does what one tap does', async ({ page }) => {
+    await begin(page);
+    /** Two presses on one place, by the page's own clock: whatever is there takes each. */
+    const twice = async (part: Locator, gap: number) => {
+      await settled(page);
+      await part.evaluate(async (element, gap) => {
+        element.scrollIntoView({ block: 'center' });
+        const { left, top, width, height } = element.getBoundingClientRect();
+        const press = () =>
+          (
+            document.elementFromPoint(left + width / 2, top + height / 2) as HTMLElement | null
+          )?.click();
+        press();
+        await new Promise((done) => setTimeout(done, gap));
+        press();
+      }, gap);
+      await page.waitForTimeout(500);
+    };
+    const count = async () => (await storedSession(page)).completed.sets.length;
+    const rest = page.getByTestId('rest-timer');
+    const logger = page.locator('[data-testid="set-logger"][data-mode="log"]').first();
+    for (const gap of [60, 180, 400]) {
+      const before = await count();
+      await twice(logger.getByTestId('log-set'), gap);
+      expect(await count(), `Log, ${gap} ms apart`).toBe(before + 1);
+      await expect(rest, `the rest, ${gap} ms after`).toBeVisible();
+      const asked = await said(logger);
+      await twice(page.getByTestId('skip-rest'), gap);
+      expect(await count(), `Skip, ${gap} ms apart`).toBe(before + 1);
+      await expect(rest).toHaveCount(0);
+      expect(await said(logger), 'the numbers stay').toBe(asked);
+      await expect(page.getByRole('tabpanel')).toHaveCount(0);
+    }
+  });
+
+  test('nothing in use is under something else, on any of three phones', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.clock.install();
+    await page.clock.resume();
+    await begin(page);
+    const logger = (mode: 'log' | 'edit') =>
+      page.locator(`[data-testid="set-logger"][data-mode="${mode}"]`).first();
+    const rest = page.getByTestId('rest-timer');
+    const phones = [
+      { width: 412, height: 839 },
+      { width: 412, height: 780 },
+      { width: 360, height: 740 },
+    ];
+    /** At the top of the page, or after a short swipe where the page is longer than the phone. */
+    const onEachPhone = async (atOnce: Parts, bySwipe: Parts = {}) => {
+      for (const phone of phones) {
+        const seen = async (parts: Parts) => {
+          for (const [name, part] of Object.entries(parts)) {
+            await expect
+              .poll(() => inSight(part), `${name} at ${phone.width} by ${phone.height}`)
+              .toBeGreaterThan(0.8);
+          }
+        };
+        await page.setViewportSize(phone);
+        await tops(page);
+        await seen(atOnce);
+        await page.evaluate(() => window.scrollTo(0, 100));
+        await seen(bySwipe);
+      }
+    };
+    const skip = rest.getByRole('button', { name: 'Skip' });
+    const name = page.getByTestId('exercise-card').first().getByRole('heading').first();
+    await onEachPhone({ name, reps: logger('log').getByTestId('logger-reps') });
+
+    await logger('log').getByTestId('log-set').click();
+    await expect(rest).toHaveAttribute('data-form', 'large');
+    await onEachPhone({ name, rest, skip });
+
+    // A set corrected while the rest runs: its numbers have the bottom, the rest a line of theirs.
+    await page.getByTestId('logged-value').first().click();
+    const weight = logger('edit').getByTestId('logger-weight');
+    await onEachPhone({ weight, save: logger('edit').getByTestId('log-set') }, { skip });
+    // ... and the number typed is over the keyboard, which leaves half the screen.
+    await settled(page);
+    await weight.click();
+    const typed = logger('edit').getByRole('spinbutton', { name: 'Weight' });
+    await expect(typed).toBeFocused();
+    await page.setViewportSize({ width: 412, height: 420 });
+    await typed.scrollIntoViewIfNeeded();
+    await expect.poll(() => inSight(typed), 'the number typed').toBe(1);
+    await page.setViewportSize(phones[0]!);
+    await logger('edit').getByRole('button', { name: 'Cancel' }).click();
+
+    // Notes, with the rest running: the same.
+    await page.getByTestId('notes-tab').click();
+    await expect(rest).toHaveAttribute('data-form', 'line');
+    const note = page.getByRole('tabpanel').getByRole('textbox').first();
+    await settled(page);
+    await note.click();
+    await page.setViewportSize({ width: 412, height: 420 });
+    await note.scrollIntoViewIfNeeded();
+    await expect.poll(() => inSight(note), 'the note typed').toBeGreaterThan(0.95);
+    await page.setViewportSize(phones[0]!);
+    await page.getByTestId('notes-tab').click();
+
+    // The rest is over: the numbers again, with its line over the tools.
+    await page.clock.fastForward(10 * 60_000);
+    await expect(rest).toHaveAttribute('data-form', 'in-dock');
+    await onEachPhone(
+      {
+        name,
+        reps: logger('log').getByTestId('logger-reps'),
+        log: logger('log').getByTestId('log-set'),
+      },
+      { rest, tools: page.getByTestId('options-tab') },
+    );
+
+    // On its side there is room for the page only: the rest is one line, and nothing else stays.
+    await page.setViewportSize({ width: 839, height: 412 });
+    await expect(rest).toHaveAttribute('data-form', 'line');
+    const docked = page.locator('[data-docked="true"]');
+    await expect(docked).toHaveCount(1);
+    expect((await docked.boundingBox())!.height).toBeLessThan(80);
+  });
+
+  test('what a tap opens comes into view, and so does what takes the focus', async ({ page }) => {
+    await begin(page);
+    const fully = (part: Locator, what: string) =>
+      expect.poll(() => inSight(part), what).toBeGreaterThan(0.95);
+    for (const tab of ['notes-tab', 'plates-tab']) {
+      await tops(page);
+      await settled(page);
+      await page.getByTestId(tab).click();
+      await fully(page.getByRole('tabpanel'), tab);
+      await page.getByTestId(tab).click();
+    }
+
+    // During a rest, the keyboard's way through the page stops at nothing the rest covers.
+    await page.getByTestId('log-set').first().click();
+    await expect(page.getByTestId('rest-timer')).toBeVisible();
+    await tops(page);
+    const hidden: string[] = [];
+    let stops = 0;
+    for (; stops < 60; stops += 1) {
+      await page.keyboard.press('Tab');
+      const at = await page.evaluate(() => {
+        const element = document.activeElement;
+        if (!element || element === document.body) return null;
+        // The length's dropdown lies under its slider, which shows the focus.
+        const shown =
+          element.parentElement?.querySelector('[data-testid="length-slider"]') ?? element;
+        const box = shown.getBoundingClientRect();
+        const there = document.elementFromPoint(
+          box.left + box.width / 2,
+          Math.min(box.bottom - 2, box.top + box.height * 0.8),
+        );
+        return {
+          name: element.getAttribute('aria-label') ?? element.textContent ?? element.tagName,
+          seen: there !== null && (there.contains(shown) || shown.contains(there)),
+        };
+      });
+      if (!at) break;
+      if (!at.seen) hidden.push(at.name);
+    }
+    expect(stops).toBeGreaterThan(12);
+    expect(hidden).toEqual([]);
+
+    // An exercise opened from the list at the end of the page is shown from its top.
+    await page.getByText('Whole workout').click();
+    await page
+      .getByRole('list', { name: 'Active workout list' })
+      .getByRole('button')
+      .nth(1)
+      .click();
+    await fully(page.getByTestId('viewing-note'), 'the exercise viewed');
+
+    // What a new length changed is said under the length, where the finger is.
+    await page.getByRole('button', { name: 'Back to the current set' }).click();
+    const surface = page.getByTestId('length-slider');
+    await surface.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    await settled(page);
+    const box = (await surface.boundingBox())!;
+    await page.touchscreen.tap(box.x + (box.width * 3) / 8, box.y + 10);
+    const change = page.getByTestId('recalibration-summary');
+    await expect(change).toContainText('Recalibrated to 30 min');
+    await fully(change, 'what the length changed');
+  });
+
+  test('text twice as large fits the narrowest phone', async ({ page }) => {
+    await begin(page);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    await expectNoHorizontalOverflow(page);
+    await page.getByTestId('log-set').first().click();
+    await expect(page.getByTestId('rest-timer')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await page.getByTestId('logged-value').first().click();
+    await expectNoHorizontalOverflow(page);
+    for (const route of ['today', 'plan', 'progress', 'settings']) {
+      await page.goto(`./#/${route}`);
+      await expect(page.locator('h1')).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+    }
   });
 });
 
@@ -339,6 +635,7 @@ test('every word stands out from the steel, in every accent', async ({ page }, t
     // A message just shown lies over the page, and lets a tap through to it.
     const messages = page.locator('[role="status"][aria-live="polite"] > *');
     await expect(messages).toHaveCount(0, { timeout: 10_000 });
+    await settled(page);
     for (const accent of ACCENTS) {
       await page.evaluate((name) => {
         document.documentElement.dataset.accent = name;

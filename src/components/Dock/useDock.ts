@@ -1,31 +1,66 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, type RefObject } from 'react';
+import { settle } from './settle';
 
-/** The height of everything that stands at the bottom of the page now, for its scroll padding. */
+function say(name: string, height: number): void {
+  const room = `${height}px`;
+  const page = document.documentElement.style;
+  if (page.getPropertyValue(name) !== room) page.setProperty(name, room);
+}
+
+/** The height of what stands at the bottom of the page now, for what is behind it. */
 function leaveRoom(): void {
-  let height = 0;
-  for (const dock of document.querySelectorAll<HTMLElement>('[data-dock]')) {
-    if (getComputedStyle(dock).position === 'sticky') height += dock.offsetHeight;
-  }
-  document.documentElement.style.setProperty('--k-docked', `${height}px`);
+  say('--k-docked', document.querySelector<HTMLElement>('[data-docked="true"]')?.offsetHeight ?? 0);
+}
+
+/** Tells `onSize` now, and each time the element grows or shrinks. */
+function useSize(element: RefObject<HTMLElement | null>, on: boolean, onSize: () => void): void {
+  useEffect(() => {
+    if (!on || !element.current) return undefined;
+    onSize();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const watch = new ResizeObserver(onSize);
+    watch.observe(element.current);
+    return () => watch.disconnect();
+  }, [element, on, onSize]);
 }
 
 /**
  * Knurl keeps what the thumb needs at the bottom of a page while the page scrolls under it. The
- * page leaves that much room (`--k-docked`, src/styles/knurl.css), so what takes the focus, or is
- * scrolled to, is never left behind it. The element carries `data-dock`; whether it stands there
- * now is the styles' to say, so it is measured again after every render, and as it grows.
+ * element carries `data-docked="true"` while it stands there. What is behind it asks for that much
+ * room (`--k-docked`, src/styles/knurl.css), so what takes the focus, or is scrolled to, is never
+ * left there. `holds` names what it holds: each time that changes, and as it goes, the page takes no
+ * press for a moment (`settle`). Not as it comes with a page just opened: a first tap there counts.
  */
-export function useDock(dock: RefObject<HTMLElement | null>, on = true): void {
+export function useDock(dock: RefObject<HTMLElement | null>, holds: string | null): void {
+  const on = holds !== null;
+  useSize(dock, on, leaveRoom);
   useEffect(() => {
-    if (on) leaveRoom();
-  });
+    if (holds === null) return undefined;
+    leaveRoom();
+    return leaveRoom;
+  }, [holds]);
+  // Before the change is drawn: a second tap may already be on its way.
+  useLayoutEffect(() => (holds === null ? undefined : settle), [holds]);
+}
+
+/**
+ * The bar that stays on top of a page in Knurl: what is scrolled to clears it, however tall large
+ * text makes it (`--k-strip`). On a screen too short for it, its styles let it go with the page.
+ */
+export function useStrip(strip: RefObject<HTMLElement | null>, on = true): void {
   useEffect(() => {
-    if (!on || !dock.current) return undefined;
-    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(leaveRoom);
-    watch?.observe(dock.current);
+    if (!on || !strip.current) return undefined;
+    const element = strip.current;
+    const measure = () =>
+      say('--k-strip', getComputedStyle(element).position === 'sticky' ? element.offsetHeight : 0);
+    measure();
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    watch?.observe(element);
+    window.addEventListener('resize', measure);
     return () => {
       watch?.disconnect();
-      leaveRoom();
+      window.removeEventListener('resize', measure);
+      document.documentElement.style.removeProperty('--k-strip');
     };
-  }, [dock, on]);
+  }, [strip, on]);
 }

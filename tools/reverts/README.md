@@ -103,3 +103,9 @@ reads WRONG FAILURE, and so does a Vitest entry whose only failure is a time-out
 catch. Stop any server on ports 4173 and 4175 first: the browser entries start their own. On
 Windows the shell is `cmd.exe`, which reads `;` as part of an argument: a step that must run
 whatever its exit code is the entry's own `step`.
+
+## Outside the rounds: `mutate-knurl-look.py` (2026-12-23)
+
+The Knurl look (`docs/reports/knurl-look.md`): which look the page wears and that it is kept, what
+Knurl draws in place of a part, where it puts what both looks have, and what it docks at the bottom.
+How it looks is checked in a browser instead (`e2e/knurlLook.spec.ts`).

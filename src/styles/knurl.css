@@ -358,11 +358,40 @@
   }
 }
 
-/* The top bar, the tabs and what is docked over them (`useDock`) lie over a row a link or the
-   keyboard brings into view. */
+/* The top bar (`useStrip`) and the tabs lie over a row a link or the keyboard brings into view. */
 :root[data-look='knurl'] {
-  scroll-padding: calc(var(--safe-top) + 84px) 0
-    calc(var(--nav-height) + var(--safe-bottom) + var(--k-docked, 0px) + 12px);
+  scroll-padding: calc(var(--k-strip, calc(var(--safe-top) + 72px)) + 12px) 0
+    calc(var(--nav-height) + var(--safe-bottom) + 12px);
+}
+
+/* So does what is docked over the tabs (`useDock`), for what is behind it. Its own parts, and a
+   sheet's, are in view where they are: with room asked for them, a tap on a number to type it would
+   move the page. */
+:root[data-look='knurl']
+  :is(a, button, input, select, textarea, summary, [tabindex], [data-seek], [data-panels]):not(
+    [data-docked='true'] *,
+    [role='dialog'] *
+  ) {
+  scroll-margin-bottom: var(--k-docked, 0px);
+}
+
+/* A message, or the word of an update, stands over what is docked and never on it. Over an open
+   sheet there is nothing docked to clear. */
+:root[data-look='knurl'] {
+  --k-over-dock: var(--k-docked, 0px);
+}
+
+:root[data-look='knurl']:has([role='dialog']) {
+  --k-over-dock: 0px;
+}
+
+/* What stood at the bottom has just changed under the finger (`settle`): for a moment this takes the
+   press, over the page and under the tabs. */
+:root[data-look='knurl'][data-settling] body::after {
+  position: fixed;
+  z-index: 15;
+  content: '';
+  inset: 0;
 }
 
 :where(:root[data-look='knurl']) :is(h1, h2, h3) {

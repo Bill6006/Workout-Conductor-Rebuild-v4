@@ -504,7 +504,7 @@
     right: 0;
     left: 0;
     color: var(--k-dim);
-    font-size: 0.875rem;
+    font-size: min(0.875rem, 17cqw);
     font-weight: 500;
     line-height: 1.1;
     letter-spacing: 0;
@@ -578,7 +578,14 @@
   }
 
   .actions {
+    flex-wrap: wrap;
     gap: 10px;
+  }
+
+  /* Three in a row, on a phone: the one to press keeps its words on one line. */
+  .secondary ~ .primary {
+    padding: 8px 22px;
+    font-size: 1.125rem;
   }
 
   /* The one to press: the accent between two knurled ends. */

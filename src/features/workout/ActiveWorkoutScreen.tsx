@@ -1,5 +1,5 @@
 import { sectionHref } from '../../app/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getExercise, requireExercise } from '../../catalog/exercises/catalog';
 import { isHold } from '../../catalog/exercises/exerciseSchema';
 import { HoldTimer } from '../../components/HoldTimer/HoldTimer';
@@ -9,7 +9,11 @@ import { AdaptiveCoachCard } from '../../components/AdaptiveCoach/AdaptiveCoachC
 import { holdSounds, restSounds } from '../../core/alerts/restSounds';
 import { Button } from '../../components/Button/Button';
 import { Card } from '../../components/Card/Card';
+import { bottomOf } from '../../components/Dock/bottom';
 import { Dock } from '../../components/Dock/Dock';
+import { useStrip } from '../../components/Dock/useDock';
+import { useInView } from '../../components/Dock/useInView';
+import { useTall } from '../../components/Dock/useTall';
 import { DurationSelector } from '../../components/DurationSelector/DurationSelector';
 import { ExerciseCard } from '../../components/ExerciseCard/ExerciseCard';
 import {
@@ -97,6 +101,23 @@ interface Editing {
 interface Selection {
   entry: WorkoutEntry;
   block: WorkoutBlock;
+}
+
+/** Notes or plates open under an exercise. */
+interface OpenPanel {
+  entryId: string;
+  panel: 'notes' | 'plates';
+}
+
+/** The session, its clock and Pause, which stay on top of the page in Knurl. */
+function LiveStrip({ children }: { children: ReactNode }) {
+  const strip = useRef<HTMLDivElement>(null);
+  useStrip(strip);
+  return (
+    <div ref={strip} className={styles.live}>
+      {children}
+    </div>
+  );
 }
 
 function formatClock(seconds: number): string {
@@ -250,6 +271,22 @@ export function ActiveWorkoutScreen() {
   const active = session?.status === 'active';
   const now = useTicker(1000, active);
   const knurl = useLook() === 'knurl';
+  const tall = useTall();
+  /** The notes and plates open now, the last one opened last (Knurl). */
+  const [panels, setPanels] = useState<readonly OpenPanel[]>([]);
+  const onPanel = useCallback((entryId: string, panel: OpenPanel['panel'] | null) => {
+    setPanels((open) => {
+      const others = open.filter((one) => one.entryId !== entryId);
+      if (panel === null && others.length === open.length) return open;
+      return panel === null ? others : [...others, { entryId, panel }];
+    });
+  }, []);
+  // Knurl keeps the thumb at the bottom of a page that is long under it, so what a tap opens
+  // elsewhere on the page is brought into view.
+  const lastPanel = panels.at(-1);
+  useInView(knurl && lastPanel ? `[data-panels="${lastPanel.entryId}"]` : null, lastPanel?.panel);
+  useInView(knurl && viewingBlockId ? '[data-seek="viewing"]' : null, viewingBlockId, 'start');
+  useInView(knurl && saveProblem ? '[data-seek="not-saved"]' : null, saveProblem);
 
   if (!session || !profile || session.status === 'preview' || session.status === 'completed') {
     return null;
@@ -307,6 +344,37 @@ export function ActiveWorkoutScreen() {
       ? { entryId: lastLogged.entryId, setIndex: lastLogged.setIndex }
       : null;
   const paused = session.status === 'paused';
+
+  // What stands at the bottom of the screen in Knurl: the numbers of the set in front of the lifter
+  // (of a pair, the move being corrected comes before the one to log) or the rest.
+  const correcting =
+    editing &&
+    (viewingBlock ?? currentBlock)?.entries.some(
+      (entry) =>
+        entry.id === editing.entryId && entry.sets.some((set) => set.index === editing.setIndex),
+    )
+      ? editing
+      : null;
+  const front = correcting ?? (viewingBlock ? null : position);
+  const resting = session.rest && position ? session.rest : null;
+  const restOver = resting !== null && restSecondsLeft <= 0;
+  const bottom = bottomOf({
+    tall,
+    numbers: correcting ? 'correct' : front ? 'log' : null,
+    checking: correcting
+      ? session.completed.sets.some(
+          (set) =>
+            set.entryId === correcting.entryId &&
+            set.setIndex === correcting.setIndex &&
+            Boolean(set.reserveCheck),
+        )
+      : front !== null &&
+        checkSet?.entryId === front.entryId &&
+        checkSet.setIndex === front.setIndex,
+    panelHere: panels.some((open) => open.entryId === front?.entryId),
+    panelAnywhere: panels.length > 0,
+    rest: resting ? (restOver ? 'over' : 'running') : null,
+  });
 
   // Skip today has nothing to do once every set is logged; the button says so instead of failing.
   const skipReasonFor = (entry: WorkoutEntry) =>
@@ -502,6 +570,17 @@ export function ActiveWorkoutScreen() {
       setSaveProblem(explainSaveFailure(error));
     }
   };
+
+  const restIn = (form: 'large' | 'line' | 'in-dock') =>
+    resting && (form === 'in-dock') === (bottom.rest === 'in-dock') ? (
+      <RestTimer
+        rest={resting}
+        paused={paused}
+        onAdjust={(delta) => store.adjustRest(delta)}
+        onSkip={() => store.skipRest()}
+        form={form}
+      />
+    ) : null;
 
   const loggerFor = (entry: WorkoutEntry, block: WorkoutBlock) => {
     const exercise = requireExercise(entry.exerciseId);
@@ -799,7 +878,7 @@ export function ActiveWorkoutScreen() {
           ) : null}
         </>
       ) : null;
-    const panels = (
+    const tools = (
       <EntryPanels
         entry={entry}
         block={block}
@@ -830,6 +909,7 @@ export function ActiveWorkoutScreen() {
         onSaveNotes={(notes, cues) => store.saveExerciseNotes(entry.exerciseId, { notes, cues })}
         onHowTo={() => setHowTo({ entry, block })}
         onOptions={() => setSelected({ entry, block })}
+        onPanel={knurl ? onPanel : undefined}
       />
     );
     if (!knurl) {
@@ -837,25 +917,27 @@ export function ActiveWorkoutScreen() {
         <>
           {setsSoFar}
           {setLogger}
-          {panels}
+          {tools}
         </>
       );
     }
     // Knurl docks the numbers and the exercise's tools at the bottom of the screen, never higher
-    // than the exercise's name. A reserve check, with a fourth number and its own words, is too
-    // tall for a dock: it stays in the page.
-    const checking =
-      editingHere && editingSet
-        ? logged.some((set) => set.setIndex === editingSet.index && set.reserveCheck)
-        : checkHere !== null && checkHere === currentHere?.setIndex;
-    // One dock at a time: a set of the pair's other move being corrected has it until that is done.
-    const elsewhere = !editingHere && block.entries.some((one) => one.id === editing?.entryId);
+    // than the exercise's name (`bottomOf`).
+    const docked = bottom.docked && front?.entryId === entry.id;
+    // Start and Stop of a hold share one place too.
+    const counting = holdHere !== null && heldHere === null ? ' counting' : '';
+    const holds = editingSet
+      ? `correct ${entry.id} ${editingSet.index}`
+      : currentHere
+        ? `log ${entry.id} ${currentHere.setIndex}${counting}`
+        : '';
     return (
       <div className={styles.work} data-k="work">
         {setsSoFar}
-        <Dock className={styles.dock} docked={setLogger !== null && !checking && !elsewhere}>
+        <Dock className={styles.dock} docked={docked} holds={holds}>
           {setLogger}
-          {panels}
+          {docked ? restIn('in-dock') : null}
+          {tools}
         </Dock>
       </div>
     );
@@ -1123,18 +1205,13 @@ export function ActiveWorkoutScreen() {
     />
   ) : null;
 
-  const restTimer =
-    session.rest && position ? (
-      <RestTimer
-        rest={session.rest}
-        paused={paused}
-        onAdjust={(delta) => store.adjustRest(delta)}
-        onSkip={() => store.skipRest()}
-      />
-    ) : null;
-
   const notSaved = saveProblem ? (
-    <div className={styles.summary} role="alert" data-testid="save-problem">
+    <div
+      className={styles.summary}
+      role="alert"
+      data-testid="save-problem"
+      data-seek={knurl ? 'not-saved' : undefined}
+    >
       <p className={styles.summaryText}>{saveProblem}</p>
       <div className={styles.summaryActions}>
         <button
@@ -1162,7 +1239,11 @@ export function ActiveWorkoutScreen() {
 
   const viewing = viewingBlock ? (
     <>
-      <p className={styles.panelNote} data-testid="viewing-note">
+      <p
+        className={styles.panelNote}
+        data-testid="viewing-note"
+        data-seek={knurl ? 'viewing' : undefined}
+      >
         Viewing {viewingBlock.label}.{' '}
         <button
           type="button"
@@ -1255,16 +1336,22 @@ export function ActiveWorkoutScreen() {
     </details>
   );
 
+  // What a new length changed, and its undo, are said under the length, where the finger is.
+  const [latest, before] = session.log;
+  const byLength = (latest?.trigger === 'undo' ? before : latest)?.trigger === 'duration';
+
   // The same parts in both looks (docs/reports/knurl-look.md). Knurl keeps the session, its clock
   // and Pause in a strip that stays on top, and what the thumb needs at the bottom: the set in
   // front of you, or the rest. The length, and what is said once, stand under them.
   const page = knurl ? (
     <>
-      <div className={styles.live}>
+      <LiveStrip>
         <div className={styles.unseen}>
           <h1>{title}</h1>
           <p>{intro}</p>
           {setsDone}
+          {/* The rest's own words move into the dock as it ends, where a reader misses them. */}
+          <p aria-live="polite">{restOver ? 'Rest over' : ''}</p>
         </div>
         <SessionBar
           size="strip"
@@ -1274,21 +1361,21 @@ export function ActiveWorkoutScreen() {
           {stats}
           {pause}
         </div>
-      </div>
+      </LiveStrip>
       {paused ? <p className={styles.pausedLine}>{intro}</p> : null}
-      {changed}
-      {notSaved}
+      {byLength ? null : changed}
       {coach?.card ? coachCard : null}
-      <div className={styles.stage}>
-        {viewing}
-        {current}
-        {restTimer}
-      </div>
+      {viewing}
+      {current}
+      {currentBlock ? null : notSaved}
+      {bottom.rest === null || bottom.rest === 'in-dock' ? null : restIn(bottom.rest)}
       {coach?.card ? null : coachCard}
       {upNext}
       <Card eyebrow={paused ? 'Paused' : 'Active workout'} title={workout.title}>
         {length}
+        {byLength ? changed : null}
         {endEarly}
+        {currentBlock ? notSaved : null}
       </Card>
       {wholeWorkout}
     </>
@@ -1308,7 +1395,14 @@ export function ActiveWorkoutScreen() {
       </Card>
 
       {coachCard}
-      {restTimer}
+      {resting ? (
+        <RestTimer
+          rest={resting}
+          paused={paused}
+          onAdjust={(delta) => store.adjustRest(delta)}
+          onSkip={() => store.skipRest()}
+        />
+      ) : null}
       {notSaved}
       {viewing}
       {current}

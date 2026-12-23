@@ -37,23 +37,35 @@ dropped alone. No stored enum extended. An older copy of the app passes both by.
 - **The number wheels do not roll under a finger.** A swipe that starts on one scrolls the page, as
   today, so a scroll never changes a weight. The arrows and tapping the number to type it work as
   before.
-- **The rest** runs in the place of the numbers, with a smaller clock (84 px). Done, it is one line and
-  the numbers stand over it.
+- **The rest** runs in the place of the numbers, with a smaller clock (84 px). Over, or while a set is
+  corrected or notes or plates are open, it is one line, so nothing in use is under it.
 - **The exercise's sheet** is one page with a bar that jumps to its parts, not separate tabs, so
   nothing is a tap further away.
 - **Setup** has a filled bar for its steps, as in Classic, not seven plates.
 - **The rest, the hold and Stop** are yellow in the lime accent, as in the mock-up, so what is running
   never looks like the lime button that logs.
-- What a change did, with its Undo, stands right under the workout's top strip until it is put away;
-  on Today it is under the length.
+- What a change did, with its Undo, stands right under the workout's top strip until it is put away.
+  What a new length changed stands under the length, on Today and in a workout.
 
 ### Kept in reach
 
-The set in front of you is docked at the bottom of the screen with the exercise's tools, never over
-the exercise's name; Start and Done dock the same way. A reserve check is too tall for that and stays
-in the page, and so does a phone on its side. While a logged set of a superset's other move is being
-corrected, that one has the dock. The page leaves room for whatever is docked, so what takes the focus
-is never behind it.
+One thing at a time stands at the bottom of a workout (`src/components/Dock/bottom.ts`):
+
+- **The set in front of you,** with the exercise's tools, never over the exercise's name. While a
+  logged set of a superset's other move is corrected, that one stands there instead.
+- **The rest, large, while it runs.** Once it is over, the numbers come back with its one line over
+  the tools. A set corrected during a rest has the bottom, with the same line in it.
+- **Nothing but the rest's one line** while notes or plates are open, on a phone on its side, and while
+  the keyboard is up. A reserve check is too tall to dock and stays in the page.
+
+Start and Done dock the same way. The page leaves room for whatever is docked and for the strip on
+top, so what takes the focus is never behind either, and what a tap opens further down (notes, plates,
+another exercise, a save that failed) comes into view. Messages and the offer of a new version stand
+over the dock.
+
+**A double tap counts once.** Log, Skip and the next set's Log share one place, so for 450 ms after
+what stands there has changed, the page takes no press. That is as long as the log button has always
+waited by itself. A page just opened takes the first tap at once.
 
 ## Evidence
 

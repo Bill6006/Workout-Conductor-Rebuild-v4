@@ -94,6 +94,7 @@ describe("Knurl's wheels", () => {
     const onCommit = shown({ weight: 185, reps: 6, rir: 2 });
     act(() => applyLook({ look: 'classic' }));
     expect(either('weight')).toEqual([]);
+    expect(screen.getByTestId('set-logger').querySelector('.drum, .shade')).toBeNull();
     expect(screen.getByTestId('logger-weight')).toHaveTextContent('185');
     act(() => applyLook({ look: 'knurl' }));
     const user = userEvent.setup();

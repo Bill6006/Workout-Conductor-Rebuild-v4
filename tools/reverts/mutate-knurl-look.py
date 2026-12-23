@@ -39,6 +39,10 @@ REST = "src/components/RestTimer/RestTimer.tsx"
 HEADER = "src/components/Screen/Screen.tsx"
 ICON = "src/components/RowIcon/RowIcon.tsx"
 USEDOCK = "src/components/Dock/useDock.ts"
+BOTTOM = "src/components/Dock/bottom.ts"
+SETTLE = "src/components/Dock/settle.ts"
+TALL = "src/components/Dock/useTall.ts"
+PANELS = "src/features/workout/EntryPanels.tsx"
 ACTIVE = "src/features/workout/ActiveWorkoutScreen.tsx"
 TODAY = "src/features/today/WorkoutPreviewCard.tsx"
 
@@ -48,12 +52,16 @@ T_BAR = "src/components/SessionBar/barPlan.test.ts"
 T_LENGTH = "src/components/DurationSelector/DurationSelector.test.tsx"
 T_JUMPS = "src/components/ExerciseDetail/SheetJumps.test.tsx"
 T_WHEELS = "src/components/SetLogger/SetLogger.wheels.test.tsx"
+T_SLIP = "src/components/SetLogger/SetLogger.slip.test.tsx"
 T_WEEKS = "src/components/Charts/Bars.test.tsx"
 T_TEMPO = "src/components/TempoBar/TempoBar.test.tsx"
 T_REST = "src/components/RestTimer/RestTimer.test.tsx"
 T_HEADER = "src/components/Screen/Screen.test.tsx"
 T_ICON = "src/components/RowIcon/RowIcon.test.tsx"
 T_DOCK = "src/components/Dock/Dock.test.tsx"
+T_BOTTOM = "src/components/Dock/bottom.test.ts"
+T_TALL = "src/components/Dock/useTall.test.tsx"
+T_PANELS = "src/features/workout/EntryPanels.test.tsx"
 T_LAYOUT = "src/app/knurlLayout.screens.test.tsx"
 T_BOTH = "src/app/bothLooks.screens.test.tsx"
 
@@ -117,6 +125,14 @@ MUTATIONS = [
      "    if (picked === undefined || index === chosen) {", "    if (picked === undefined) {", [T_LENGTH], None),
     ("S4 a second finger or another button does nothing", SLIDER,
      "    if (!event.isPrimary || event.button !== 0) return;\n", "", [T_LENGTH], None),
+    ("S4b ... nor moves the puck beside the first", SLIDER,
+     "    if (start?.finger !== event.pointerId) return;\n", "    if (!start) return;\n", [T_LENGTH], None),
+    ("S4c ... nor sets the length as it lifts", SLIDER,
+     "    if (from.current?.finger !== event.pointerId) return;\n    from.current = null;\n    const index",
+     "    if (!from.current) return;\n    from.current = null;\n    const index", [T_LENGTH], None),
+    ("S4d ... nor takes it back as it goes", SLIDER,
+     "    if (from.current?.finger !== event.pointerId) return;\n    from.current = null;\n    setHeld(null);\n",
+     "    from.current = null;\n    setHeld(null);\n", [T_LENGTH], None),
     ("S5 the puck waits for the rebuilt session", SLIDER,
      "    void Promise.resolve(onPick(picked)).then(settle, settle);",
      "    void onPick(picked);\n    settle();", [T_LENGTH], None),
@@ -138,6 +154,11 @@ MUTATIONS = [
     ("W5 ... and Classic has none", LOGGER,
      "      {knurl ? <i className={styles.drum} aria-hidden=\"true\" /> : null}",
      "      <i className={styles.drum} aria-hidden=\"true\" />", [T_WHEELS], None),
+
+    ("W6 a question about a slip moves the page only as far as it needs", LOGGER,
+     "    if (knurl) changeRef.current?.scrollIntoView?.({ block: 'nearest' });\n", "", [T_SLIP], None),
+    ("W7 ... rather than put it in the middle", LOGGER,
+     "focus({ preventScroll: knurl });", "focus();", [T_SLIP], None),
 
     # The exercise's sheet.
     ("J1 a jump goes to its part", JUMPS,
@@ -164,38 +185,135 @@ MUTATIONS = [
      [("          {knurl ? skip : longer}\n", "          {skip}\n"), ("          {knurl ? longer : skip}\n", "          {longer}\n")],
      "", [T_REST], None),
     ("P5 a sentence stands under the title in Knurl", HEADER,
-     "useLook() === 'knurl' && intro !== undefined && intro.length > BESIDE_TITLE;", "false;", [T_HEADER], None),
+     "const below = knurl && intro !== undefined && intro.length > BESIDE_TITLE;", "const below = false;",
+     [T_HEADER], None),
     ("P6 ... and beside it in Classic", HEADER,
-     "useLook() === 'knurl' && intro !== undefined && intro.length > BESIDE_TITLE;",
-     "intro !== undefined && intro.length > BESIDE_TITLE;", [T_HEADER], None),
+     "const below = knurl && intro !== undefined && intro.length > BESIDE_TITLE;",
+     "const below = intro !== undefined && intro.length > BESIDE_TITLE;", [T_HEADER], None),
     ("P7 a row's sign is Knurl's alone", ICON,
      "  if (!knurl || name === undefined || !known(name)) return null;",
      "  if (name === undefined || !known(name)) return null;", [T_ICON], None),
 
+    # What stands at the bottom of a workout: one thing at a time.
+    ("E1 nothing but a rest's line on a short screen", BOTTOM,
+     "    state.tall &&\n    state.numbers !== null &&", "    state.numbers !== null &&", [T_BOTTOM], None),
+    ("E2 a reserve check is too tall to dock", BOTTOM, "    !state.checking &&\n", "", [T_BOTTOM], None),
+    ("E3 notes being typed have nothing over them", BOTTOM, "    !state.panelHere &&\n", "", [T_BOTTOM], None),
+    ("E4 a running rest has the bottom to itself", BOTTOM,
+     "    (state.rest !== 'running' || correcting);", "    true;", [T_BOTTOM], None),
+    ("E5 ... but for a set being corrected", BOTTOM,
+     "    (state.rest !== 'running' || correcting);", "    state.rest !== 'running';", [T_BOTTOM], None),
+    ("E6 the rest is large while it runs, and only then", BOTTOM,
+     "state.tall && state.rest === 'running' && !correcting", "state.tall && !correcting", [T_BOTTOM], None),
+    ("E7 ... one line on a short screen", BOTTOM,
+     "  const large = state.tall && ", "  const large = ", [T_BOTTOM], None),
+    ("E8 ... one line while a set is corrected in the page", BOTTOM,
+     " && !correcting && !state.panelAnywhere;", " && !state.panelAnywhere;", [T_BOTTOM], None),
+    ("E9 ... one line while notes are open", BOTTOM,
+     " && !correcting && !state.panelAnywhere;", " && !correcting;", [T_BOTTOM], None),
+    ("E10 the screen's height is followed as it changes", TALL,
+     "  media.addEventListener('change', onChange);\n", "", [T_TALL], None),
+    ("E11 ... from as tall as the numbers, the strip and the tabs need", TALL,
+     "'(min-height: 720px)'", "'(min-height: 420px)'", [T_TALL], None),
+
+    # The press just after what is docked has changed.
+    ("G1 the page takes no press for a moment", SETTLE, "  page.dataset.settling = '';\n", "", [T_DOCK], None),
+    ("G2 ... and only for a moment", SETTLE, "    delete page.dataset.settling;\n", "", [T_DOCK], None),
+    ("G3 ... from the last change", SETTLE, "  window.clearTimeout(ends);\n", "", [T_DOCK], None),
+    ("G4 ... as long as a double tap takes", SETTLE,
+     "SETTLE_MS = 450;", "SETTLE_MS = 90;", [T_DOCK], None),
+    ("G5 ... as what is docked changes or leaves", USEDOCK,
+     "(holds === null ? undefined : settle), [holds]);", "undefined, [holds]);", [T_DOCK], None),
+    ("G5b ... and not as a page opens, whose first tap counts", USEDOCK,
+     "  useLayoutEffect(() => (holds === null ? undefined : settle), [holds]);\n",
+     "  useLayoutEffect(() => {\n    if (holds !== null) settle();\n  }, [holds]);\n", [T_DOCK], None),
+    ("G6 ... and as another set stands in it", ACTIVE,
+     " docked={docked} holds={holds}>", " docked={docked}>", [T_LAYOUT], None),
+    ("G6b ... or a hold starts or stops", ACTIVE,
+     "${currentHere.setIndex}${counting}`", "${currentHere.setIndex}`", [T_LAYOUT], None),
+    ("G7 ... or the rest changes its form", REST,
+     "docked ? `rest ${form}` : null", "docked ? 'rest' : null", [T_DOCK], None),
+
     # Where things stand, and what is docked.
     ("D1 the page leaves room for what is docked", USEDOCK,
-     "  document.documentElement.style.setProperty('--k-docked', `${height}px`);\n", "", [T_DOCK], None),
+     "  if (page.getPropertyValue(name) !== room) page.setProperty(name, room);\n", "", [T_DOCK], None),
     ("D2 ... only while it stands there", USEDOCK,
-     "    if (getComputedStyle(dock).position === 'sticky') height += dock.offsetHeight;",
-     "    height += dock.offsetHeight;", [T_DOCK], None),
-    ("D3 ... all of it together", USEDOCK,
-     "height += dock.offsetHeight;", "height = dock.offsetHeight;", [T_DOCK], None),
+     "'[data-docked=\"true\"]'", "'[data-docked]'", [T_DOCK], None),
+    ("D3 ... as tall as it is now", USEDOCK, "    watch.observe(element.current);\n", "", [T_DOCK], None),
     ("D4 ... and none once it is gone", USEDOCK,
-     "      watch?.disconnect();\n      leaveRoom();\n", "      watch?.disconnect();\n", [T_DOCK], None),
-    ("D5 ... nor in Classic", REST, "  useDock(timer, knurl);", "  useDock(timer);", [T_DOCK], None),
+     "    leaveRoom();\n    return leaveRoom;\n", "    leaveRoom();\n    return undefined;\n", [T_DOCK], None),
+    ("D5 ... nor in Classic", REST,
+     "  const docked = knurl && form !== 'in-dock';", "  const docked = form !== 'in-dock';", [T_DOCK], None),
+    ("D5b a rest in the numbers' dock is no dock of its own", REST,
+     "  const docked = knurl && form !== 'in-dock';", "  const docked = knurl;", [T_DOCK], None),
     ("D6 a reserve check stays in the page", ACTIVE,
-     "docked={setLogger !== null && !checking && !elsewhere}", "docked={setLogger !== null && !elsewhere}",
-     [T_LAYOUT], None),
+     "        checkSet.setIndex === front.setIndex,\n", "        false,\n", [T_LAYOUT], None),
+    ("D6b ... and one being corrected", ACTIVE,
+     "            Boolean(set.reserveCheck),\n", "            false,\n", [T_LAYOUT], None),
     ("D7 one of a pair's sets is docked at a time, the one being corrected", ACTIVE,
-     "docked={setLogger !== null && !checking && !elsewhere}", "docked={setLogger !== null && !checking}",
+     "    const docked = bottom.docked && front?.entryId === entry.id;", "    const docked = bottom.docked;",
      [T_LAYOUT], None),
+    ("D7b ... before the one to log", ACTIVE,
+     "  const front = correcting ?? (viewingBlock ? null : position);",
+     "  const front = viewingBlock ? null : position;", [T_LAYOUT], None),
+    ("D7c ... and none of an exercise only looked at", ACTIVE,
+     "  const front = correcting ?? (viewingBlock ? null : position);",
+     "  const front = correcting ?? position;", [T_LAYOUT], None),
     ("D8 ... which says whose it is", ACTIVE,
      "          exerciseName={nameInPair}\n          noLoad", "          noLoad", [T_LAYOUT], None),
     ("D9 the set in front is docked", ACTIVE,
-     "docked={setLogger !== null && !checking && !elsewhere}", "docked={false}", [T_LAYOUT], None),
+     "    const docked = bottom.docked && front?.entryId === entry.id;", "    const docked = false;",
+     [T_LAYOUT], None),
     ("D10 what a new length changed stands under the length", TODAY,
      "          {endByToggle}\n          {changed}\n        </section>", "          {endByToggle}\n        </section>",
      [T_LAYOUT, T_BOTH], None),
+    ("D11 ... in a workout too", ACTIVE,
+     "  const byLength = (latest?.trigger === 'undo' ? before : latest)?.trigger === 'duration';",
+     "  const byLength = false;", [T_LAYOUT], None),
+    ("D12 ... and its undo", ACTIVE,
+     "  const byLength = (latest?.trigger === 'undo' ? before : latest)?.trigger === 'duration';",
+     "  const byLength = latest?.trigger === 'duration';", [T_LAYOUT], None),
+    ("D13 a finished rest is one line between the numbers and the tools", ACTIVE,
+     "          {docked ? restIn('in-dock') : null}\n", "", [T_LAYOUT], None),
+    ("D14 ... which the screen knows is over", ACTIVE,
+     "    rest: resting ? (restOver ? 'over' : 'running') : null,", "    rest: resting ? 'running' : null,",
+     [T_LAYOUT], None),
+    ("D15 ... and says to a reader", ACTIVE, "{restOver ? 'Rest over' : ''}", "{''}", [T_LAYOUT, T_BOTH], None),
+    ("D16 notes and plates open under the numbers let go of the bottom", ACTIVE,
+     "    panelHere: panels.some((open) => open.entryId === front?.entryId),\n", "    panelHere: false,\n",
+     [T_LAYOUT], None),
+    ("D17 ... and make the rest one line", ACTIVE,
+     "    panelAnywhere: panels.length > 0,\n", "    panelAnywhere: false,\n", [T_LAYOUT], None),
+    ("D18 a save that failed is said where the button was", ACTIVE,
+     [("      {currentBlock ? null : notSaved}\n", "      {notSaved}\n"), ("        {currentBlock ? notSaved : null}\n", "")],
+     "", [T_LAYOUT], None),
+
+    # What a tap opens comes into view.
+    ("V1 notes and plates", ACTIVE,
+     "  useInView(knurl && lastPanel ? `[data-panels=\"${lastPanel.entryId}\"]` : null, lastPanel?.panel);\n", "",
+     [T_LAYOUT], None),
+    ("V2 an exercise opened from the whole workout", ACTIVE,
+     "  useInView(knurl && viewingBlockId ? '[data-seek=\"viewing\"]' : null, viewingBlockId, 'start');\n", "",
+     [T_LAYOUT], None),
+    ("V3 a save that failed", ACTIVE,
+     "  useInView(knurl && saveProblem ? '[data-seek=\"not-saved\"]' : null, saveProblem);\n", "", [T_LAYOUT], None),
+    ("V4 ... in Knurl alone", ACTIVE,
+     "useInView(knurl && viewingBlockId ? '[data-seek=\"viewing\"]'", "useInView(viewingBlockId ? '[data-testid=\"viewing-note\"]'",
+     [T_LAYOUT], None),
+    ("V5 the panels say what is open", PANELS, "    onPanel?.(entry.id, shown);\n", "", [T_PANELS], None),
+    ("V6 ... and that nothing is once the exercise is gone", PANELS,
+     "    return () => onPanel?.(entry.id, null);\n", "", [T_PANELS], None),
+    ("V7 ... nor plates for a move with no weight", PANELS,
+     "  const shown = open === 'plates' && !weightsTab ? null : open;", "  const shown = open;", [T_PANELS], None),
+    ("V8 the bar on top says how tall it is", HEADER, "  useStrip(header, knurl);\n", "", [T_DOCK], None),
+    ("V9 ... in Knurl alone", HEADER, "  useStrip(header, knurl);\n", "  useStrip(header);\n", [T_DOCK], None),
+    ("V10 ... only while it stays there", USEDOCK,
+     "getComputedStyle(element).position === 'sticky' ? element.offsetHeight : 0", "element.offsetHeight",
+     [T_DOCK], None),
+    ("V11 ... and no longer once it is gone", USEDOCK,
+     "      document.documentElement.style.removeProperty('--k-strip');\n", "", [T_DOCK], None),
+    ("V12 ... measured again as the screen turns", USEDOCK,
+     "    window.addEventListener('resize', measure);\n", "", [T_DOCK], None),
 ]
 
 

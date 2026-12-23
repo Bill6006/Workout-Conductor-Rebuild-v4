@@ -243,6 +243,9 @@ describe('every page in both looks', () => {
   });
 
   it('has the same workout, from before the start to its summary', async () => {
+    // At the store's own time, so that the first rest runs.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(TEST_NOW);
     await lifter();
     await open('workout');
     await screen.findByTestId('start-workout');
@@ -262,12 +265,21 @@ describe('every page in both looks', () => {
     await closeSheet();
 
     await logNext();
-    await waitFor(() => expect(screen.getByTestId('rest-timer')).toBeInTheDocument());
+    const rest = await screen.findByTestId('rest-timer');
+    expect(rest).toHaveAttribute('data-done', 'false');
     expectSameIn('a rest');
 
     await act(async () => store.pauseWorkout());
     expectSameIn('a paused workout', { knurlSays: 'Paused. Resume when you are ready.' });
     await act(async () => store.resumeWorkout());
+    vi.useRealTimers();
+    // Over, its words move into the numbers' dock, so the top of the page says it to a reader.
+    await waitFor(
+      () => expect(screen.getByTestId('rest-timer')).toHaveAttribute('data-form', 'in-dock'),
+      { timeout: 4_000 },
+    );
+    const restOver = 'Rest over';
+    expectSameIn('a rest that is over', { knurlSays: restOver });
 
     // Every kind of part the plan has, a pair among them, then the end.
     const kinds = new Set<string>();
@@ -278,7 +290,10 @@ describe('every page in both looks', () => {
         kinds.add(kind);
         // A pair's logger stands away from its moves, so it names the one in front of you.
         const first = `A1 ${requireExercise(entries[0]!.exerciseId).name}`;
-        expectSameIn(`logging: ${kind}`, kind === 'superset' ? { knurlSays: first } : {});
+        const over = screen.queryByTestId('rest-timer') ? restOver : '';
+        expectSameIn(`logging: ${kind}`, {
+          knurlSays: [kind === 'superset' ? first : '', over].filter(Boolean).join(' '),
+        });
       }
       await act(async () => store.skipRest());
       await logNext();

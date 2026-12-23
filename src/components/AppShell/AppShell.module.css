@@ -101,7 +101,10 @@
   }
 
   .brandTagline {
-    display: none;
+    color: var(--k-dim);
+    font-size: 0.875rem;
+    letter-spacing: 0;
+    text-transform: none;
   }
 
   .shell {

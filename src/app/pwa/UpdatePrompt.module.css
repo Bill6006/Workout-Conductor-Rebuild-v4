@@ -55,6 +55,7 @@
 /* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
 :global(:where(:root[data-look='knurl'])) {
   .toast {
+    bottom: calc(var(--nav-height) + var(--safe-bottom) + var(--k-over-dock) + 12px);
     padding: 16px;
     border: 0;
     border-radius: 13px;

@@ -66,3 +66,55 @@ describe('the Plates panel', () => {
     expect(single).not.toHaveTextContent('Set the pin');
   });
 });
+
+/** Knurl lets go of the numbers at the bottom while something is read or typed under them. */
+describe('what is open under an exercise', () => {
+  it('is told as it opens, changes, closes and goes, for the exercise it is under', () => {
+    const exercise = requireExercise('barbell-bench-press');
+    const onPanel = vi.fn();
+    const panels = (id: string, weights = true) => (
+      <EntryPanels
+        entry={{ id, exerciseId: exercise.id } as unknown as WorkoutEntry}
+        block={{ id: 'block-1', kind: 'straight' } as unknown as WorkoutBlock}
+        exercise={weights ? exercise : requireExercise('plank')}
+        units="lb"
+        currentWeight={weights ? 185 : null}
+        instruction={undefined}
+        onSaveNotes={vi.fn(() => Promise.resolve())}
+        onHowTo={vi.fn()}
+        onOptions={vi.fn()}
+        loading={loadingFor(undefined, { missingPlates: [] }, exercise, 'lb')}
+        spec={null}
+        placeName="Gym"
+        missingPlates={[]}
+        onSaveLoading={vi.fn(() => Promise.resolve())}
+        onSetMissingPlates={vi.fn(() => Promise.resolve())}
+        onPanel={onPanel}
+      />
+    );
+    const told = () => {
+      const calls = onPanel.mock.calls.map(([id, panel]) => `${id} ${panel ?? 'none'}`);
+      onPanel.mockClear();
+      return calls;
+    };
+    const view = render(panels('entry-1'));
+    expect(view.container.querySelector('[data-panels="entry-1"]')).not.toBeNull();
+    expect(told()).toEqual(['entry-1 none']);
+    fireEvent.click(screen.getByTestId('notes-tab'));
+    expect(told().at(-1)).toBe('entry-1 notes');
+    fireEvent.click(screen.getByTestId('plates-tab'));
+    expect(told().at(-1)).toBe('entry-1 plates');
+    // A move with no weight has no Plates: nothing is open, whatever was.
+    view.rerender(panels('entry-1', false));
+    expect(screen.queryByTestId('plates-tab')).toBeNull();
+    expect(told().at(-1)).toBe('entry-1 none');
+    view.rerender(panels('entry-1'));
+    expect(told().at(-1)).toBe('entry-1 plates');
+    fireEvent.click(screen.getByTestId('plates-tab'));
+    expect(told().at(-1)).toBe('entry-1 none');
+    fireEvent.click(screen.getByTestId('notes-tab'));
+    told();
+    view.unmount();
+    expect(told()).toEqual(['entry-1 none']);
+  });
+});

@@ -1,6 +1,7 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { applyLook } from '../../core/look/look';
 import type { SlipQuestion } from '../../engine/progression/slips';
 import { SetLogger, type SetLoggerValues } from './SetLogger';
 
@@ -50,6 +51,30 @@ describe('SetLogger: numbers that look like slips (Maintenance 26, item 40)', ()
     await user.click(screen.getByTestId('log-set'));
     expect(onCommit).toHaveBeenCalledWith({ weight: 185, reps: 5, rir: 2 });
     expect(screen.queryByTestId('slip-question')).toBeNull();
+  });
+
+  it('moves the page only as far as the question needs where the numbers are docked', async () => {
+    const moved = vi.fn();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: moved,
+    });
+    const user = userEvent.setup();
+    for (const look of ['classic', 'knurl'] as const) {
+      applyLook({ look });
+      renderLogger();
+      await typeWeight(user, '1850');
+      const focused = vi.spyOn(HTMLElement.prototype, 'focus');
+      await user.click(screen.getByTestId('log-set'));
+      const change = screen.getByTestId('slip-change');
+      expect(change).toHaveFocus();
+      const at = focused.mock.contexts.indexOf(change);
+      expect(focused.mock.calls[at], look).toEqual([{ preventScroll: look === 'knurl' }]);
+      expect(moved.mock.calls, look).toEqual(look === 'knurl' ? [[{ block: 'nearest' }]] : []);
+      focused.mockRestore();
+      cleanup();
+    }
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   });
 
   it('asks once about a slip and logs nothing until the lifter answers', async () => {

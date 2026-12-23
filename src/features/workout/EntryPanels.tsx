@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import type { CatalogExercise } from '../../catalog/exercises/exerciseSchema';
 import type { CustomInstruction } from '../../core/validation/customExercise';
 import type { UnitSystem } from '../../core/validation/profile';
@@ -43,6 +43,8 @@ export interface EntryPanelsProps {
   onSetMissingPlates: (plates: number[]) => Promise<void>;
   /** Asks the Plates panel to open; a new `at` opens it again. */
   openRequest?: { panel: 'plates'; at: number } | null;
+  /** Told as notes or plates open, change or close, and as the exercise leaves the screen (Knurl). */
+  onPanel?: (entryId: string, panel: 'notes' | 'plates' | null) => void;
 }
 
 type Panel = 'notes' | 'plates' | null;
@@ -72,6 +74,7 @@ export function EntryPanels({
   hand,
   onSetMissingPlates,
   openRequest = null,
+  onPanel,
 }: EntryPanelsProps) {
   const [open, setOpen] = useState<Panel>(null);
   const [notes, setNotes] = useState(instruction?.notes ?? '');
@@ -101,6 +104,13 @@ export function EntryPanels({
 
   const toggle = (panel: Panel) => setOpen((current) => (current === panel ? null : panel));
 
+  // Before the panel is drawn, so the dock lets go of it at once.
+  const shown = open === 'plates' && !weightsTab ? null : open;
+  useLayoutEffect(() => {
+    onPanel?.(entry.id, shown);
+    return () => onPanel?.(entry.id, null);
+  }, [onPanel, entry.id, shown]);
+
   const save = async () => {
     setSaved('saving');
     try {
@@ -118,7 +128,7 @@ export function EntryPanels({
   };
 
   return (
-    <div className={styles.panels}>
+    <div className={styles.panels} data-panels={onPanel ? entry.id : undefined}>
       <div className={styles.panelTabs}>
         <div className={styles.tabGroup}>
           <button

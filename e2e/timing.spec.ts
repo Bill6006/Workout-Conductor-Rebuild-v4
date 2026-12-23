@@ -56,14 +56,19 @@ test.describe('timing that adds up', () => {
       const header = element.querySelector('header') as HTMLElement;
       const [main, aside] = Array.from(header.children) as HTMLElement[];
       const height = (item: Element | undefined) => item?.getBoundingClientRect().height ?? 0;
+      // Its own padding is no dead space: in Knurl the header has some, in Classic only the card has.
+      const { paddingTop, paddingBottom } = getComputedStyle(header);
       return {
-        header: height(header),
+        header: height(header) - parseFloat(paddingTop) - parseFloat(paddingBottom),
         main: main ? Array.from(main.children).reduce((sum, child) => sum + height(child), 0) : 0,
         asideControls: aside?.querySelectorAll('button').length ?? 0,
       };
     });
     // The demonstration has its column to itself, and the text column fills the header.
     expect(sizes.asideControls).toBe(1);
+    const picture = (await card.getByTestId('exercise-thumb').boundingBox())!;
+    expect(picture.width, 'the demonstration is seen').toBeGreaterThan(80);
+    expect(picture.height).toBeGreaterThan(50);
     expect(sizes.header - sizes.main).toBeLessThanOrEqual(16);
 
     // The notation sits on the bar's row and opens the same detail the bar does.

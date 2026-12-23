@@ -244,7 +244,7 @@ the reviews it closes.
    RIR 5", none cut off. Tap **Log warm-up set**: **Left** drops by the 5-minute warm-up plus the
    set. Log the second warm-up: the two fold into one line with **Undo**, and a tap opens them. The
    logger names the set, "SET 1 OF 3", and its small drawing shows the plates for 120 lb (35 and 2.5
-   each side), not a warm-up's. Turn the reps down to 0: the green button reads **Skip set**. Turn
+   each side), not a warm-up's. Turn the reps down to 0: the button under the numbers reads **Skip set**. Turn
    them back up. (M21, #22 step 4; M16, #17 step 2; M11, #12 steps 1-2; M8, #9 comment)
 10. **Plates**: one end of the bar is drawn as loaded. The heaviest plate sits against the collar,
     each plate shows its weight, and the bar shows 45 lb. Under it reads "120 lb = 45 lb bar + 37.5
@@ -391,8 +391,28 @@ it, every other day off.
 3. Back on **Today**, tap **Barbell Row**, pick **Shoulder** under "Which joint hurts?", then **Hurts,
    protect it**. The row reads "Stopped: 1 of 5 sets done", and Chest-Supported Row comes after it with
    the 4 sets left.
-4. For the length, pick **45 min**, then **Default: 90 min** again: Chest-Supported Row still has 4
-   sets. Before, it came back with 5.
+4. For the length, pick **45 min**, then the default, **90 min**, again: Chest-Supported Row still has
+   4 sets. Before, it came back with 5.
+
+### 1P. The Knurl look
+
+The app opens in Knurl. Every other block here works in either look: the words are the same (Knurl
+writes "Set 1 of 3" where Classic has "SET 1 OF 3"), and where a step says to pick a length, tap it or
+drag to it on the slider.
+
+1. **Today**: dark steel with one orange, and the session drawn as a loaded bar, a plate for each
+   exercise. Tap **30** under Workout length: the session changes once, and what changed is said right
+   under it, with **Undo**. Undo it.
+2. **Start Workout**. Swipe up with your finger starting on a number wheel: the page moves and the
+   weight stays. Tap an arrow: one step. Tap the number: you can type it.
+3. **Log set**: the rest runs, large. Tap the set you just logged: its numbers come up to be corrected,
+   and the rest runs on in one line under them. **Cancel**, then let the rest run out: the next set is
+   at the bottom again, with **Go** and **Continue** under the button, and **How to**, **Notes**,
+   **Plates** and **Options** under that. **Continue** puts the rest away.
+4. **Settings**, **Look**: try each accent color. In lime, the rest timer and Stop are yellow, so they
+   never look like the button that logs.
+5. Tap **Classic**: the app is as it was before this update, on every tab, and the workout is still
+   under way with your set in it. Tap **Knurl**: your accent is back.
 
 ## Part 2: on your installed app, now
 
@@ -409,7 +429,7 @@ it, every other day off.
    Conductor, then open and close the app once more.
 5. The launcher icon: the new dumbbell, silver plates with green rings on a dark grey backdrop,
    whole, reaching toward the tile's edges about as far as the widest icon beside it, the backdrop
-   to the edge. The logo in the app's header and the browser tab's icon show the same dumbbell,
+   to the edge. The logo in the app's header (in Classic) and the browser tab's icon show the same dumbbell,
    closer (after Reload in step 1).
 
 ### 2B. Coaching switches (Maintenance 34 and 36)
@@ -496,6 +516,12 @@ Look only. Change no setting, place, weight or schedule, and never touch the tok
 1. **Progress**, **Weekly coverage against targets**, **How this is calculated**: each muscle's line
    ends "last week N". N is about one week's sets. Before, this week's sets were counted in it again,
    so a muscle trained alike in both weeks read about double.
+
+### 2H. The Knurl look on your own log
+
+1. Open each tab: your sessions, charts, places and settings are the ones you had. Say if anything is
+   hard to read, hard to reach or missing.
+2. **Settings**, **Look**: keep the look and the accent you like. It stays on this phone.
 
 ## Part 3: as it comes up in your training
 
@@ -591,6 +617,7 @@ Before you train (the app chooses the day's workout, and Maintenance 31):
 
 | Gate | Closed by |
 |---|---|
+| The Knurl look, its accents and the way back to Classic | 1P, 2H |
 | The sets of a lift that comes in part way (the sore-joint swap) | 1O |
 | The planning limits | 2G, 3G |
 | The Physique Goal | 1N |

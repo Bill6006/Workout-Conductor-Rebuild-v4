@@ -98,7 +98,7 @@
   height: 30px;
   margin: 15px 20px 0 34px;
   color: var(--color-text-muted);
-  font-size: 0.875rem;
+  font-size: min(0.875rem, 5vw);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: 1;

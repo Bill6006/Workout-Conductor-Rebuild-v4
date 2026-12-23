@@ -94,6 +94,30 @@ describe("Knurl's slider", () => {
     expect(stopOn(surface)).toBe('45min');
   });
 
+  it('follows the first finger alone while a second one is laid beside it', () => {
+    const { surface, onChange } = shown();
+    const second = { pointerId: 2, isPrimary: false, button: 0 };
+    fireEvent.pointerDown(surface, { ...finger, clientX: 350 });
+    fireEvent.pointerMove(surface, { ...finger, clientX: 260 });
+    fireEvent.pointerDown(surface, { ...second, clientX: 40 });
+    fireEvent.pointerMove(surface, { ...second, clientX: 130 });
+    expect(stopOn(surface)).toBe('45min');
+    fireEvent.pointerUp(surface, { ...second, clientX: 40 });
+    fireEvent.pointerCancel(surface, { ...second, clientX: 40 });
+    expect(stopOn(surface)).toBe('45min');
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.pointerUp(surface, { ...finger, clientX: 260 });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(45);
+  });
+
+  it('takes the next finger even if the last one was never seen to lift', () => {
+    const { surface, onChange } = shown();
+    fireEvent.pointerDown(surface, { ...finger, clientX: 350 });
+    fireEvent.pointerDown(surface, { ...finger, pointerId: 3, clientX: 130 });
+    fireEvent.pointerUp(surface, { ...finger, pointerId: 3, clientX: 130 });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(30);
+  });
+
   it('goes back where it was when the swipe turns out to scroll the page', () => {
     const { surface, onChange } = shown();
     fireEvent.pointerDown(surface, { ...finger, clientX: 350 });

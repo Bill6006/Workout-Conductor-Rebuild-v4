@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { followLook, type Look } from '../core/look/look';
 import type { AppStore } from '../core/state/appStore';
@@ -211,6 +211,24 @@ describe('the set in front of you', () => {
     await logUntil((entryId, setIndex) => entryId === check.entryId && setIndex === check.setIndex);
     expect(within(loggerOf()).getByTestId('check-note')).toBeInTheDocument();
     expect(dockOf(loggerOf())?.dataset.docked).toBe('false');
+    // ... and so it does while the check, once logged, is corrected.
+    await act(async () => {
+      await store.logSet(check.entryId, check.setIndex, {
+        weight: 45,
+        reps: 5,
+        rir: 1,
+        reserveCheck: { total: 8 },
+      });
+      store.skipRest();
+    });
+    const card = document.querySelector<HTMLElement>(`[data-entry-id="${check.entryId}"]`)!;
+    await press(
+      within(card)
+        .getAllByRole('button', { name: /^Edit / })
+        .at(-1)!,
+    );
+    expect(loggerOf()).toHaveAttribute('data-mode', 'edit');
+    expect(dockOf(loggerOf())?.dataset.docked).toBe('false');
   });
 
   it('has the dock to itself while a set of the pair’s other move is corrected', async () => {
@@ -253,5 +271,221 @@ describe('the set in front of you', () => {
     await open('workout', 'classic');
     await act(async () => store.startWorkout());
     expect(dockOf(await screen.findByTestId('set-logger'))).toBeNull();
+  });
+});
+
+/** docs/reports/knurl-look.md: what stands at the bottom, and where an answer to a tap appears. */
+describe('a workout under way in Knurl', () => {
+  const shown = vi.fn<(element: Element, where: unknown) => void>();
+  beforeEach(() => {
+    // The clock stands still at the store's own time, so a rest that starts is running.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(TEST_NOW);
+    shown.mockClear();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      value(this: Element, where: unknown) {
+        shown(this, where);
+      },
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
+  async function begin(look: Look = 'knurl'): Promise<void> {
+    await open('workout', look);
+    await act(async () => store.startWorkout());
+    await press(await screen.findByTestId('skip-warmup'));
+  }
+  const log = () => press(screen.getAllByTestId('log-set')[0]!);
+  /** What is docked, the rest and its form, and whether the rest is in the numbers' dock. */
+  const bottom = () => {
+    const rest = screen.queryByTestId('rest-timer');
+    const docks = [...document.querySelectorAll<HTMLElement>('[data-docked="true"]')];
+    return [
+      docks.map((dock) => (dock === rest ? 'rest' : 'numbers')).join(' + ') || 'nothing',
+      rest ? rest.dataset.form : 'no rest',
+    ];
+  };
+  const over = () => act(async () => store.adjustRest(-600));
+
+  it('has the numbers at the bottom, then the rest, then both once it is over', async () => {
+    await begin();
+    expect(bottom()).toEqual(['numbers', 'no rest']);
+    await log();
+    expect(bottom()).toEqual(['rest', 'large']);
+    // Its own words move into the dock, where a reader misses them: the top of the page has them.
+    const said = () =>
+      document.querySelector('.live [aria-live="polite"]')?.textContent === 'Rest over';
+    expect(said()).toBe(false);
+    await over();
+    expect(bottom()).toEqual(['numbers', 'in-dock']);
+    expect(said()).toBe(true);
+    expect(
+      inPageOrder({
+        rest: screen.getByTestId('rest-timer'),
+        tools: screen.getByTestId('options-tab'),
+        log: screen.getByTestId('log-set'),
+      }),
+    ).toEqual(['log', 'rest', 'tools']);
+    await press(screen.getByTestId('skip-rest'));
+    expect(bottom()).toEqual(['numbers', 'no rest']);
+    expect(said()).toBe(false);
+  });
+
+  it('takes no press for a moment once another set stands where the last one did', async () => {
+    await begin();
+    const settling = () => 'settling' in document.documentElement.dataset;
+    await log();
+    expect(settling(), 'the rest, over Log').toBe(true);
+    await over();
+    await waitFor(() => expect(settling()).toBe(false));
+    await press(screen.getByTestId('skip-rest'));
+    await log();
+    await over();
+    const edits = () => screen.getAllByRole('button', { name: /^Edit / });
+    await press(edits()[0]!);
+    await waitFor(() => expect(settling()).toBe(false));
+    // One set corrected after another: the dock stays, and holds other numbers.
+    await press(edits().at(-1)!);
+    expect(bottom()).toEqual(['numbers', 'in-dock']);
+    expect(settling(), 'another set').toBe(true);
+  });
+
+  it('takes none as a hold starts or stops, which share one place', async () => {
+    await open('workout', 'knurl');
+    await act(async () => {
+      const first = allEntries(store.getSnapshot().session!.workout.blocks)[0]!;
+      await store.recalibrate({ type: 'replace', entryId: first.id, exerciseId: 'plank' });
+      store.startWorkout();
+    });
+    await logUntil(
+      (entryId) =>
+        allEntries(store.getSnapshot().session!.workout.blocks).find((one) => one.id === entryId)
+          ?.exerciseId === 'plank',
+    );
+    const settling = () => 'settling' in document.documentElement.dataset;
+    for (const button of ['hold-start', 'hold-stop']) {
+      await waitFor(() => expect(settling()).toBe(false));
+      await press(screen.getByTestId(button));
+      expect(settling(), button).toBe(true);
+    }
+  });
+
+  it('gives the bottom to the set being corrected while the rest runs on in one line', async () => {
+    await begin();
+    await log();
+    await press(screen.getAllByRole('button', { name: /^Edit / })[0]!);
+    expect(bottom()).toEqual(['numbers', 'in-dock']);
+    const dock = screen.getByTestId('rest-timer').closest<HTMLElement>('[data-docked]')!;
+    expect(within(dock).getByTestId('set-logger')).toHaveAttribute('data-mode', 'edit');
+    await press(within(dock).getByRole('button', { name: 'Cancel' }));
+    expect(bottom()).toEqual(['rest', 'large']);
+  });
+
+  it('has nothing over the notes or the plates that are open, and brings them into view', async () => {
+    await begin();
+    await press(screen.getByTestId('notes-tab'));
+    expect(bottom()).toEqual(['nothing', 'no rest']);
+    const panels = screen.getByTestId('notes-tab').closest('[data-panels]')!;
+    expect(shown.mock.lastCall).toEqual([panels, { block: 'nearest' }]);
+    await press(screen.getByTestId('plates-tab'));
+    expect(shown).toHaveBeenCalledTimes(2);
+    expect(bottom()).toEqual(['nothing', 'no rest']);
+    await press(screen.getByTestId('plates-tab'));
+    expect(shown).toHaveBeenCalledTimes(2);
+    expect(bottom()).toEqual(['numbers', 'no rest']);
+    await log();
+    await press(screen.getByTestId('notes-tab'));
+    expect(bottom()).toEqual(['rest', 'line']);
+    await over();
+    expect(bottom()).toEqual(['rest', 'line']);
+  });
+
+  it('docks no numbers on a screen too short for them', async () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    await begin();
+    expect(bottom()).toEqual(['nothing', 'no rest']);
+    await log();
+    expect(bottom()).toEqual(['rest', 'line']);
+  });
+
+  it('shows another exercise with its note in view, and only the rest under it', async () => {
+    await begin();
+    await log();
+    const rows = within(screen.getByRole('list', { name: 'Active workout list' }));
+    await press(rows.getAllByRole('button')[1]!);
+    const note = screen.getByTestId('viewing-note');
+    expect(shown.mock.lastCall).toEqual([note, { block: 'start' }]);
+    expect(bottom()).toEqual(['rest', 'large']);
+    await over();
+    expect(bottom()).toEqual(['rest', 'line']);
+    await act(async () => store.skipRest());
+    expect(bottom()).toEqual(['nothing', 'no rest']);
+  });
+
+  it('says what a new length changed under the length, its undo too, and the rest on top', async () => {
+    await begin();
+    const places = () =>
+      inPageOrder({
+        exercise: screen.getAllByTestId('exercise-card')[0]!,
+        change: screen.getByTestId('recalibration-summary'),
+        length: screen.getByTestId('duration-select'),
+      });
+    await act(async () => {
+      await store.setDurationChoice(30);
+    });
+    expect(places()).toEqual(['exercise', 'length', 'change']);
+    await press(
+      within(screen.getByTestId('recalibration-summary')).getByRole('button', { name: 'Undo' }),
+    );
+    expect(store.getSnapshot().session!.duration).toBe('default');
+    expect(places()).toEqual(['exercise', 'length', 'change']);
+    await press(screen.getByTestId('options-tab'));
+    await press(within(await screen.findByRole('dialog')).getByTestId('equipment-busy'));
+    await waitFor(() =>
+      expect(store.getSnapshot().session!.log[0]!.trigger).toBe('equipment-busy'),
+    );
+    expect(places()).toEqual(['change', 'exercise', 'length']);
+  });
+
+  it('says that a save did not go through where the button was, and brings it into view', async () => {
+    await begin();
+    await log();
+    vi.spyOn(store, 'finishWorkout').mockRejectedValue(
+      new DOMException('full', 'QuotaExceededError'),
+    );
+    await press(screen.getByTestId('end-early'));
+    await press(await screen.findByTestId('save-workout'));
+    const problem = screen.getByTestId('save-problem');
+    expect(shown.mock.lastCall).toEqual([problem, { block: 'nearest' }]);
+    expect(
+      inPageOrder({
+        exercise: screen.getAllByTestId('exercise-card')[0]!,
+        problem,
+        end: screen.getByTestId('end-early'),
+      }),
+    ).toEqual(['exercise', 'end', 'problem']);
+  });
+
+  it('leaves all of that as it was in Classic', async () => {
+    await begin('classic');
+    await log();
+    expect(bottom()).toEqual(['nothing', undefined]);
+    await press(screen.getByTestId('notes-tab'));
+    const rows = within(screen.getByRole('list', { name: 'Active workout list' }));
+    await press(rows.getAllByRole('button')[1]!);
+    expect(shown).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-seek], [data-panels]')).toBeNull();
+    expect(screen.queryByText('Rest over')).toBeNull();
+    await over();
+    expect(screen.queryByText('Rest over')).toBeNull();
   });
 });

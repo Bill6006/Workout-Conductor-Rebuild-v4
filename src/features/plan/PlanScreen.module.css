@@ -438,6 +438,8 @@
   }
 
   .priorityValue {
+    white-space: normal;
+    text-align: right;
     color: var(--k-dim);
     font-size: 0.9375rem;
     font-variant-numeric: tabular-nums;

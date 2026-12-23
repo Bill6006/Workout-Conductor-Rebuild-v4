@@ -644,11 +644,6 @@
 }
 
 /* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
-/* The strip that stays on top is taller than the other pages' bar: what is scrolled to clears it. */
-:global(:root[data-look='knurl']):has(.live) {
-  scroll-padding-top: calc(var(--safe-top) + 126px);
-}
-
 :global(:where(:root[data-look='knurl'])) {
   /* Under way: the session, its clock and Pause in a strip that stays on top. */
   .live {
@@ -681,13 +676,15 @@
 
   .liveRow {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    justify-content: flex-end;
+    gap: 8px 12px;
     margin-top: 9px;
   }
 
   .stats {
-    flex: 1;
+    flex: 1 1 11rem;
     gap: 10px;
     grid-template-columns: 1fr 1.3fr 0.8fr;
   }
@@ -737,40 +734,24 @@
     font-weight: 550;
   }
 
-  .stage {
-    display: contents;
-  }
-
   .work,
   .dock {
     display: flex;
     flex-direction: column;
   }
 
-  /* The dock: the numbers, the one button and the exercise's tools, in reach of the thumb while the
-     exercise is on the screen. With notes or plates open it is part of the page. */
+  /* The numbers, the one button and the exercise's tools: in reach of the thumb while the exercise is
+     on the screen, or part of the page (`bottomOf` says which). */
   .dock {
     margin: 0 calc(-1 * var(--k-side));
     background: var(--k-dock);
     box-shadow: var(--k-dock-edge);
   }
 
-  @media (min-height: 720px) {
-    .dock[data-docked='true']:not(:has(.panelBody)) {
-      position: sticky;
-      z-index: 10;
-      bottom: calc(var(--nav-height) + var(--safe-bottom));
-    }
-
-    /* The rest shares the bottom with it: while it runs, the rest has it; done, it is one line, and
-       the numbers stand over it. */
-    .stage:has(> [data-done='false']) .dock:nth-child(n) {
-      position: static;
-    }
-
-    .stage:has(> [data-done='true']) .dock:nth-child(n) {
-      bottom: calc(var(--nav-height) + var(--safe-bottom) + 66px);
-    }
+  .dock[data-docked='true'] {
+    position: sticky;
+    z-index: 10;
+    bottom: calc(var(--nav-height) + var(--safe-bottom));
   }
 
   /* What the last change did, with its way back. */
@@ -897,7 +878,6 @@
   }
 
   .panelTabs {
-    flex-wrap: nowrap;
     gap: 0;
   }
 
@@ -1270,12 +1250,6 @@
 
   .listRow[data-state='current'] .listMeta {
     color: var(--a24);
-  }
-
-  @media (max-width: 300px) {
-    .liveRow {
-      flex-wrap: wrap;
-    }
   }
 
   /* The session on its bar once every set is logged, and in the summary, under its name in large. */

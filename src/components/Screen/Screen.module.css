@@ -53,10 +53,10 @@
     z-index: 12;
     top: 0;
     flex: none;
-    flex-direction: row;
+    flex-flow: row wrap;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 12px;
+    gap: 2px 12px;
     margin: 0 calc(-1 * var(--k-side));
     padding: calc(var(--safe-top) + 16px) var(--k-side) 21px;
     background: var(--k-grain), var(--k-page-top);

@@ -10,6 +10,11 @@ interface RestTimerProps {
   paused: boolean;
   onAdjust: (deltaSeconds: number) => void;
   onSkip: () => void;
+  /**
+   * How Knurl draws it (`bottomOf`): large at the bottom of the screen, or one line, there by itself
+   * or in the dock of the numbers. Classic has one form.
+   */
+  form?: 'large' | 'line' | 'in-dock';
 }
 
 function format(seconds: number): string {
@@ -27,10 +32,11 @@ function format(seconds: number): string {
  * the app-wide alerts' job (`core/alerts/useWorkoutAlerts`), so they work from any
  * tab.
  */
-export function RestTimer({ rest, paused, onAdjust, onSkip }: RestTimerProps) {
+export function RestTimer({ rest, paused, onAdjust, onSkip, form = 'large' }: RestTimerProps) {
   const knurl = useLook() === 'knurl';
+  const docked = knurl && form !== 'in-dock';
   const timer = useRef<HTMLDivElement>(null);
-  useDock(timer, knurl);
+  useDock(timer, docked ? `rest ${form}` : null);
   const now = useTicker(500, !paused);
   const remaining =
     rest.pausedRemaining !== null && paused
@@ -64,7 +70,8 @@ export function RestTimer({ rest, paused, onAdjust, onSkip }: RestTimerProps) {
       aria-label={done ? 'Rest done' : `Rest, ${format(remaining)} left`}
       data-testid="rest-timer"
       data-done={done ? 'true' : 'false'}
-      data-dock={knurl || undefined}
+      data-form={knurl ? form : undefined}
+      data-docked={docked || undefined}
     >
       <div
         className={styles.ring}

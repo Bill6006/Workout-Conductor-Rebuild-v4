@@ -249,69 +249,84 @@
     color: var(--k-steel-ink);
   }
 
-  /* Done: one line, and the numbers dock over it. */
-  .timer[data-done='true'] {
+  /* One line where something else needs the room (`bottomOf`): over, or while a number or a note is
+     being changed. In the numbers' dock it stands over the tools. */
+  .timer:not([data-form='large']) {
+    display: flex;
+    flex-flow: row wrap;
     align-items: center;
-    gap: 0 12px;
-    padding: 10px 16px;
+    gap: 6px 10px;
+    padding: 6px 16px;
     animation: none;
-    grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
-  .timer[data-done='true'] .ring {
-    padding: 7px 10px;
+  .timer[data-form='in-dock'] {
+    position: static;
+    z-index: auto;
     margin: 0;
-    border-radius: 6px;
-    background: var(--k-hot-flat);
-    grid-row: 1 / 3;
+    border-top: 1px solid #000;
+    background: none;
+    box-shadow: 0 1px 0 var(--k-lift) inset;
   }
 
-  .timer[data-done='true'] .ring::before,
-  .timer[data-done='true'] .ring::after,
-  .timer[data-done='true'] .adjust:first-child {
+  .timer:not([data-form='large']) .ring {
+    padding: 0;
+    margin: 0;
+  }
+
+  .timer:not([data-form='large']) .ring::before,
+  .timer:not([data-form='large']) .ring::after,
+  .timer[data-done='true']:not([data-form='large']) .adjust:first-child {
     display: none;
   }
 
-  .timer[data-done='true'] .clock {
-    color: var(--a1);
-    font-size: 1.125rem;
-    font-weight: 650;
+  .timer:not([data-form='large']) .clock {
+    font-size: 1.375rem;
+    font-weight: 600;
     line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+
+  .timer[data-done='true']:not([data-form='large']) .ring {
+    padding: 6px 9px;
+    border-radius: 6px;
+    background: var(--k-hot-flat);
+  }
+
+  .timer[data-done='true']:not([data-form='large']) .clock {
+    color: var(--a1);
+    font-size: 1.0625rem;
+    font-weight: 650;
     letter-spacing: 0;
   }
 
-  .timer[data-done='true'] .title {
+  .timer:not([data-form='large']) .title {
+    flex: 1 1 auto;
     padding: 0;
-    grid-column: 2;
   }
 
-  .timer[data-done='true'] .programmed {
-    display: none;
-  }
-
-  .timer[data-done='true'] .next {
-    display: -webkit-box;
+  /* Said by the set over it, and still read out. */
+  .timer:not([data-form='large']) :is(.programmed, .next) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
     padding: 0;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-height: 1.25;
-    white-space: normal;
-    color: var(--k-dim);
-    font-size: 0.875rem;
-    grid-column: 2;
-    grid-row: 2;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
-  .timer[data-done='true'] .controls {
+  .timer:not([data-form='large']) .controls {
     display: flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    gap: 6px;
     margin: 0;
-    grid-column: 3;
-    grid-row: 1 / 3;
   }
 
-  .timer[data-done='true'] .adjust {
-    min-height: 46px;
-    padding: 5px 12px;
+  .timer:not([data-form='large']) .adjust {
+    min-height: 44px;
+    padding: 4px 11px;
     font-size: 0.9375rem;
   }
 }

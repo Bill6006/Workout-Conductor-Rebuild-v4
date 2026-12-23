@@ -163,9 +163,13 @@ export function SetLogger({
   }, [typing]);
 
   // The question takes the focus where the button that asked it stood: "Change it" is the safe one.
+  // Where the numbers stand at the bottom of the screen (Knurl), the page moves only as far as the
+  // question needs, not until it is in the middle.
   useEffect(() => {
-    if (asking) changeRef.current?.focus();
-  }, [asking]);
+    if (!asking) return;
+    changeRef.current?.focus({ preventScroll: knurl });
+    if (knurl) changeRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [asking, knurl]);
 
   const update = (next: SetLoggerValues) => {
     setAsking(null);

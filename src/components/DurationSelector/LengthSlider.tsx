@@ -25,7 +25,8 @@ const DRAG_PX = 6;
  */
 export function LengthSlider({ choice, defaultMinutes, children, onPick }: LengthSliderProps) {
   const surface = useRef<HTMLDivElement>(null);
-  const from = useRef<{ x: number; dragged: boolean } | null>(null);
+  /** The finger being followed: a second one laid beside it is no part of this. */
+  const from = useRef<{ finger: number; x: number; dragged: boolean } | null>(null);
   /** The stop under the finger, or the one picked while the session is being rebuilt. */
   const [held, setHeld] = useState<number | null>(null);
   const chosen = DURATION_CHOICES.indexOf(choice);
@@ -40,18 +41,18 @@ export function LengthSlider({ choice, defaultMinutes, children, onPick }: Lengt
 
   const down = (event: PointerEvent<HTMLDivElement>) => {
     if (!event.isPrimary || event.button !== 0) return;
-    from.current = { x: event.clientX, dragged: false };
+    from.current = { finger: event.pointerId, x: event.clientX, dragged: false };
     event.currentTarget.setPointerCapture?.(event.pointerId);
   };
   const move = (event: PointerEvent<HTMLDivElement>) => {
     const start = from.current;
-    if (!start) return;
+    if (start?.finger !== event.pointerId) return;
     if (!start.dragged && Math.abs(event.clientX - start.x) < DRAG_PX) return;
     start.dragged = true;
     setHeld(nearest(event.clientX));
   };
   const up = (event: PointerEvent<HTMLDivElement>) => {
-    if (!from.current) return;
+    if (from.current?.finger !== event.pointerId) return;
     from.current = null;
     const index = nearest(event.clientX);
     const picked = DURATION_CHOICES[index];
@@ -64,7 +65,8 @@ export function LengthSlider({ choice, defaultMinutes, children, onPick }: Lengt
     const settle = () => setHeld(null);
     void Promise.resolve(onPick(picked)).then(settle, settle);
   };
-  const cancel = () => {
+  const cancel = (event: PointerEvent<HTMLDivElement>) => {
+    if (from.current?.finger !== event.pointerId) return;
     from.current = null;
     setHeld(null);
   };
