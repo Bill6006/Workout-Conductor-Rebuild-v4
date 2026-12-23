@@ -1,10 +1,15 @@
+import type { ReactNode } from 'react';
 import { routeHref } from '../../app/navigation';
 import { exerciseEquipmentLabel, requireExercise } from '../../catalog/exercises/catalog';
 import { muscleName } from '../../catalog/muscles/muscles';
 import { Button } from '../../components/Button/Button';
 import { Card } from '../../components/Card/Card';
+import { Dock } from '../../components/Dock/Dock';
 import { DurationSelector } from '../../components/DurationSelector/DurationSelector';
 import { ExerciseThumb } from '../../components/ExerciseDetail/ExerciseMedia';
+import { SessionBar } from '../../components/SessionBar/SessionBar';
+import { sessionBar } from '../../components/SessionBar/barPlan';
+import { useLook } from '../../core/look/useLook';
 import type { LocationProfile } from '../../core/validation/location';
 import type { ChangeSummary, EntryChange } from '../../engine/recalibration/types';
 import {
@@ -18,6 +23,7 @@ import {
   type WorkoutEntry,
 } from '../../engine/workout/types';
 import { holdById, stoppedText } from '../../engine/workout/setText';
+import { currentPosition } from '../../engine/workout/sequence';
 import { withOrderLines } from '../../engine/workoutGenerator/orderLines';
 import {
   prioritiesToday,
@@ -35,7 +41,8 @@ interface WorkoutPreviewCardProps {
   /** Opens the place chooser; without it the control links to the Plan tab. */
   onChangeLocation?: () => void;
   onSelect: (entry: WorkoutEntry, block: WorkoutBlock) => void;
-  onDurationChange: (choice: DurationChoice) => void;
+  /** A promise it returns settles once the session has its new length. */
+  onDurationChange: (choice: DurationChoice) => unknown;
   /** The last recalibration's compact summary, until dismissed. */
   summary?: ChangeSummary | null;
   changes?: readonly EntryChange[];
@@ -67,6 +74,13 @@ interface WorkoutPreviewCardProps {
    * question, with the length to take and Not now.
    */
   longer?: { text: string; take: string; onTake: () => void; onDecline: () => void } | null;
+  /**
+   * Knurl's page (docs/reports/knurl-look.md) runs the coach and the check-in between the length
+   * and the session, and the profile after it, with Start in reach at the bottom all the way.
+   * Classic draws them as cards of their own after this one, and passes neither.
+   */
+  beforeSession?: ReactNode;
+  afterSession?: ReactNode;
 }
 
 const NONE_LOGGED: ReadonlySet<string> = new Set();
@@ -93,7 +107,7 @@ function paceText(minutes: number | undefined): string {
  * An exercise stopped at its logged sets (the place could not equip it, or it was swapped out
  * once started) says so, instead of reading as work still to do (Maintenance 22).
  */
-function setsLabel(entry: WorkoutEntry): string {
+function setsLabel(entry: WorkoutEntry): { sets: string; warmup: string } {
   const working = workingSets(entry).filter((set) => set.kind === 'working');
   const first = working[0];
   const hold = holdById(entry.exerciseId);
@@ -103,7 +117,7 @@ function setsLabel(entry: WorkoutEntry): string {
       : `${first.targetReps[0]}-${first.targetReps[1]}`
     : '';
   const rir = first && !hold ? ` @ RIR ${first.targetRir}` : '';
-  const warm = entry.warmupSets > 0 ? ` · ${entry.warmupSets} warm-up` : '';
+  const warmup = entry.warmupSets > 0 ? `${entry.warmupSets} warm-up` : '';
   const load = first && first.targetWeight !== null ? `${first.targetWeight} × ` : '';
   // A top set and its back-offs (Maintenance 32, item 11): "1 × 190 × 4-6 @ RIR 1, then 3 × 180
   // @ RIR 2".
@@ -111,9 +125,12 @@ function setsLabel(entry: WorkoutEntry): string {
   const backOff = backOffs[0];
   if (first?.tier === 'top' && backOff) {
     const then = `${backOffs.length} × ${backOff.targetWeight !== null ? `${backOff.targetWeight} ` : ''}@ RIR ${backOff.targetRir}`;
-    return `${working.length - backOffs.length} × ${load}${reps}${rir}, then ${then}${warm}`;
+    return {
+      sets: `${working.length - backOffs.length} × ${load}${reps}${rir}, then ${then}`,
+      warmup,
+    };
   }
-  return `${working.length} × ${load}${reps}${rir}${warm}`;
+  return { sets: `${working.length} × ${load}${reps}${rir}`, warmup };
 }
 
 function EntryRow({
@@ -135,6 +152,13 @@ function EntryRow({
 }) {
   const exercise = requireExercise(entry.exerciseId);
   const stopped = isStopped(entry);
+  const knurl = useLook() === 'knurl';
+  const { sets, warmup } = setsLabel(entry);
+  const rest = restLabel(
+    block.kind === 'straight' ? entry.restSeconds : block.restBetweenRoundsSeconds,
+  );
+  const gear = exerciseEquipmentLabel(exercise, new Set(location?.equipment ?? []));
+  const parts = [...(warmup ? [warmup] : []), rest, gear].join(' · ');
   return (
     <button
       type="button"
@@ -166,14 +190,15 @@ function EntryRow({
         <span className={styles.exerciseMeta} data-testid="entry-meta">
           {stopped ? (
             stoppedText(entry, logged)
-          ) : (
+          ) : knurl ? (
+            // The day's work on a line of its own, large; what goes with it under it.
             <>
-              {setsLabel(entry)} ·{' '}
-              {restLabel(
-                block.kind === 'straight' ? entry.restSeconds : block.restBetweenRoundsSeconds,
-              )}{' '}
-              · {exerciseEquipmentLabel(exercise, new Set(location?.equipment ?? []))}
+              <span className={styles.exerciseSets}>{sets}</span>
+              <span className={styles.exerciseJoin}> · </span>
+              <span className={styles.exerciseRest}>{parts}</span>
             </>
+          ) : (
+            `${sets} · ${parts}`
           )}
         </span>
       </span>
@@ -203,7 +228,10 @@ export function WorkoutPreviewCard({
   dayNote = null,
   longer = null,
   restToday = false,
+  beforeSession,
+  afterSession,
 }: WorkoutPreviewCardProps) {
+  const knurl = useLook() === 'knurl';
   const { duration } = workout;
   const fitted = duration.choice !== 'default' || (endBy?.on ?? false);
   // Today's priority muscles read from the plan and the log on the screen, for the chips and the
@@ -234,241 +262,338 @@ export function WorkoutPreviewCard({
     (dayNote !== null && sessionStatus === 'preview' && allEntries(workout.blocks).length === 0) ||
     (restToday && sessionStatus === 'preview');
 
+  const dayLine = dayNote ? (
+    <p className={styles.dayNote} data-testid="day-note">
+      <span data-testid="day-note-text">{dayNote.text}</span>
+      {dayNote.onAction && dayNote.actionLabel ? (
+        <button
+          type="button"
+          className={styles.link}
+          onClick={dayNote.onAction}
+          data-testid="day-note-action"
+        >
+          {dayNote.actionLabel}
+        </button>
+      ) : null}
+    </p>
+  ) : null;
+
+  const length = (
+    <DurationSelector
+      choice={duration.choice}
+      defaultMinutes={defaultEstimatedMinutes}
+      onChange={onDurationChange}
+    />
+  );
+
+  const place = onChangeLocation ? (
+    <button
+      type="button"
+      className={`${styles.meta} ${styles.metaButton}`}
+      onClick={onChangeLocation}
+      data-testid="location-open"
+    >
+      <span className={styles.metaLabel}>Location</span>
+      <span className={styles.metaValue}>
+        {location?.name ?? 'Not set'} <span className={styles.metaChevron}>›</span>
+      </span>
+    </button>
+  ) : (
+    <a className={styles.meta} href={routeHref('plan')}>
+      <span className={styles.metaLabel}>Location</span>
+      <span className={styles.metaValue}>{location?.name ?? 'Not set'} ›</span>
+    </a>
+  );
+
+  const longerOffer = longer ? (
+    <p className={styles.dayNote} data-testid="longer-offer">
+      <span data-testid="longer-text">{longer.text}</span>
+      <button
+        type="button"
+        className={styles.link}
+        onClick={longer.onTake}
+        data-testid="longer-take"
+      >
+        {longer.take}
+      </button>
+      <button
+        type="button"
+        className={styles.link}
+        onClick={longer.onDecline}
+        data-testid="longer-decline"
+      >
+        Not now
+      </button>
+    </p>
+  ) : null;
+
+  const barcode = onShowBarcode ? (
+    <button
+      type="button"
+      className={styles.link}
+      onClick={onShowBarcode}
+      data-testid="barcode-open"
+    >
+      Show barcode
+    </button>
+  ) : null;
+
+  const estimate = sayEstimate ? (
+    <p className={styles.estimate} data-testid="workout-estimate">
+      {fitted ? `Fitted to ${duration.targetMinutes} min: ` : 'Default time: '}
+      {estimateLabel}
+      {duration.overByMinutes > 1 ? '. It may run a few minutes over.' : '.'}
+    </p>
+  ) : null;
+
+  const endByToggle =
+    endBy && (duration.overByMinutes > 1 || endBy.on) ? (
+      <label className={styles.endBy}>
+        <input
+          type="checkbox"
+          checked={endBy.on}
+          onChange={(event) => onEndByChange?.(event.target.checked)}
+          data-testid="end-by-toggle"
+        />
+        <span>
+          End by exact time
+          {endBy.on && endBy.label
+            ? ` · ends by ${endBy.label}`
+            : ` · fit strictly to ${duration.targetMinutes} min, even if a set of the main lift has to go`}
+        </span>
+      </label>
+    ) : null;
+
+  const changed = summary ? (
+    <div className={styles.summary} role="status" data-testid="recalibration-summary">
+      <div className={styles.summaryBody}>
+        <span className={styles.summaryHeadline}>{summary.headline}</span>
+        {summary.details.length > 0 ? (
+          <details className={styles.summaryDetails}>
+            <summary>What changed</summary>
+            <ul>
+              {keyedLines(summary.details).map(({ key, line }) => (
+                <li key={key}>{line}</li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
+      </div>
+      <div className={styles.summaryActions}>
+        {canUndo ? (
+          <button type="button" className={styles.summaryButton} onClick={onUndo}>
+            Undo
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className={styles.summaryButton}
+          onClick={onDismissSummary}
+          aria-label="Dismiss summary"
+        >
+          ✕
+        </button>
+      </div>
+    </div>
+  ) : null;
+
+  const focus = (
+    <div className={styles.focus} aria-label="Muscle priorities">
+      {priorities.slice(0, 4).map((priority) => (
+        <span key={priority.muscle} className={styles.focusChip} title={priority.reason}>
+          {muscleName(priority.muscle)}
+        </span>
+      ))}
+    </div>
+  );
+
+  const warmup = nothing ? null : <p className={styles.warmup}>{workout.warmup.note}</p>;
+
+  const list = (
+    <ol className={styles.exercises} aria-label="Session list">
+      {workout.blocks.map((block, index) => (
+        <li
+          key={block.id}
+          className={styles.blockRow}
+          data-testid="workout-block"
+          data-kind={block.kind}
+        >
+          {block.kind === 'straight' ? (
+            <EntryRow
+              entry={block.entries[0]!}
+              block={block}
+              prefix={String(index + 1)}
+              location={location}
+              change={changeOf(block.entries[0]!)}
+              logged={logged}
+              onSelect={onSelect}
+            />
+          ) : (
+            <div className={styles.group}>
+              <span className={styles.groupLabel}>
+                {index + 1}. {block.label}
+                {block.kind === 'circuit'
+                  ? ''
+                  : ` · ${block.rounds} rounds · ${restLabel(block.restBetweenRoundsSeconds)}`}
+              </span>
+              {block.entries.map((entry, entryIndex) => (
+                <EntryRow
+                  key={entry.id}
+                  entry={entry}
+                  block={block}
+                  prefix={block.kind === 'superset' ? `A${entryIndex + 1}` : String(entryIndex + 1)}
+                  location={location}
+                  change={changeOf(entry)}
+                  logged={logged}
+                  onSelect={onSelect}
+                />
+              ))}
+            </div>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+
+  const why = (
+    <details className={styles.why}>
+      <summary className={styles.whySummary}>Why this workout</summary>
+      <ul className={styles.whyList}>
+        {keyedLines(reasons).map(({ key, line }) => (
+          <li key={key}>{line}</li>
+        ))}
+        {keyedLines(workout.explanation.fittingSteps).map(({ key, line }) => (
+          <li key={key}>{line}</li>
+        ))}
+        {keyedLines(workout.compromises).map(({ key, line }) => (
+          <li key={key} className={styles.compromise}>
+            {line}
+          </li>
+        ))}
+        <li data-testid="time-breakdown">
+          Time: {workout.explanation.time.warmupMinutes} min warm-up,{' '}
+          {workout.explanation.time.workMinutes} min work, {workout.explanation.time.restMinutes}{' '}
+          min rest, {workout.explanation.time.transitionMinutes} min setup
+          {paceText(workout.explanation.time.paceMinutes)}. Confidence {workout.confidence}.
+        </li>
+      </ul>
+    </details>
+  );
+
+  const start = (
+    <Button
+      variant="primary"
+      onClick={onStart}
+      aria-describedby="start-workout-hint"
+      data-testid="start-workout"
+    >
+      {sessionStatus === 'preview'
+        ? 'Start Workout'
+        : sessionStatus === 'completed'
+          ? 'See the summary'
+          : 'Continue workout'}
+    </Button>
+  );
+
+  const hint = (
+    <p id="start-workout-hint" className={styles.hint}>
+      Change the length above and the session recalibrates at once. Tap an exercise for its
+      demonstration, alternatives, and session-only changes: swap, pin, busy station, skip, hurts.
+      Start opens the active workout with one-tap set logging and the rest timer.
+    </p>
+  );
+
+  if (knurl) {
+    const isDone = (block: WorkoutBlock) =>
+      sessionStatus === 'completed' ||
+      block.entries.every((entry) =>
+        entry.sets.every((set) => done.has(`${entry.id}:${set.index}`)),
+      );
+    const underWay =
+      sessionStatus === 'preview'
+        ? null
+        : {
+            isDone,
+            currentId:
+              currentPosition(workout, (entryId, index) => done.has(`${entryId}:${index}`))
+                ?.blockId ?? null,
+          };
+    // The title stands over this line, large, so the line does not begin with it again.
+    const said = workout.explanation.summary;
+    const opening = `${workout.title}: `;
+    return (
+      <>
+        <section className={styles.day}>
+          <h2 className={styles.dayTitle}>{workout.title}</h2>
+          <p className={styles.demoNote}>
+            {said.startsWith(opening) ? said.slice(opening.length) : said}
+          </p>
+          {dayLine}
+          {workout.blocks.length > 0 ? (
+            <div className={styles.dayBar}>
+              <SessionBar
+                plan={sessionBar(workout, underWay)}
+                minutes={Math.round(duration.estimatedMinutes)}
+              />
+            </div>
+          ) : null}
+        </section>
+        {/* A change goes under the length, as in Classic: the slider stays under the thumb. */}
+        <section className={styles.part}>
+          {length}
+          {estimate}
+          {longerOffer}
+          {endByToggle}
+          {changed}
+        </section>
+        <div className={styles.placeRow}>
+          {place}
+          {barcode}
+        </div>
+        {beforeSession}
+        <section className={styles.part} data-open="true">
+          <h2 className={styles.partTitle}>The session</h2>
+          {focus}
+          {warmup}
+        </section>
+        {list}
+        {why}
+        {afterSession}
+        {nothing ? null : (
+          <>
+            {hint}
+            <Dock className={styles.dock}>{start}</Dock>
+          </>
+        )}
+      </>
+    );
+  }
+
   return (
     <Card tone="accent" eyebrow="Today's workout" title={workout.title}>
       <p className={styles.demoNote}>{workout.explanation.summary}</p>
 
-      {dayNote ? (
-        <p className={styles.dayNote} data-testid="day-note">
-          <span data-testid="day-note-text">{dayNote.text}</span>
-          {dayNote.onAction && dayNote.actionLabel ? (
-            <button
-              type="button"
-              className={styles.link}
-              onClick={dayNote.onAction}
-              data-testid="day-note-action"
-            >
-              {dayNote.actionLabel}
-            </button>
-          ) : null}
-        </p>
-      ) : null}
+      {dayLine}
 
       <div className={styles.metaRow}>
-        <DurationSelector
-          choice={duration.choice}
-          defaultMinutes={defaultEstimatedMinutes}
-          onChange={onDurationChange}
-        />
-        {onChangeLocation ? (
-          <button
-            type="button"
-            className={`${styles.meta} ${styles.metaButton}`}
-            onClick={onChangeLocation}
-            data-testid="location-open"
-          >
-            <span className={styles.metaLabel}>Location</span>
-            <span className={styles.metaValue}>
-              {location?.name ?? 'Not set'} <span className={styles.metaChevron}>›</span>
-            </span>
-          </button>
-        ) : (
-          <a className={styles.meta} href={routeHref('plan')}>
-            <span className={styles.metaLabel}>Location</span>
-            <span className={styles.metaValue}>{location?.name ?? 'Not set'} ›</span>
-          </a>
-        )}
+        {length}
+        {place}
       </div>
 
-      {longer ? (
-        <p className={styles.dayNote} data-testid="longer-offer">
-          <span data-testid="longer-text">{longer.text}</span>
-          <button
-            type="button"
-            className={styles.link}
-            onClick={longer.onTake}
-            data-testid="longer-take"
-          >
-            {longer.take}
-          </button>
-          <button
-            type="button"
-            className={styles.link}
-            onClick={longer.onDecline}
-            data-testid="longer-decline"
-          >
-            Not now
-          </button>
-        </p>
-      ) : null}
-
-      {onShowBarcode ? (
-        <button
-          type="button"
-          className={styles.link}
-          onClick={onShowBarcode}
-          data-testid="barcode-open"
-        >
-          Show barcode
-        </button>
-      ) : null}
-
-      {sayEstimate ? (
-        <p className={styles.estimate} data-testid="workout-estimate">
-          {fitted ? `Fitted to ${duration.targetMinutes} min: ` : 'Default time: '}
-          {estimateLabel}
-          {duration.overByMinutes > 1 ? '. It may run a few minutes over.' : '.'}
-        </p>
-      ) : null}
-
-      {endBy && (duration.overByMinutes > 1 || endBy.on) ? (
-        <label className={styles.endBy}>
-          <input
-            type="checkbox"
-            checked={endBy.on}
-            onChange={(event) => onEndByChange?.(event.target.checked)}
-            data-testid="end-by-toggle"
-          />
-          <span>
-            End by exact time
-            {endBy.on && endBy.label
-              ? ` · ends by ${endBy.label}`
-              : ` · fit strictly to ${duration.targetMinutes} min, even if a set of the main lift has to go`}
-          </span>
-        </label>
-      ) : null}
-
-      {summary ? (
-        <div className={styles.summary} role="status" data-testid="recalibration-summary">
-          <div className={styles.summaryBody}>
-            <span className={styles.summaryHeadline}>{summary.headline}</span>
-            {summary.details.length > 0 ? (
-              <details className={styles.summaryDetails}>
-                <summary>What changed</summary>
-                <ul>
-                  {keyedLines(summary.details).map(({ key, line }) => (
-                    <li key={key}>{line}</li>
-                  ))}
-                </ul>
-              </details>
-            ) : null}
-          </div>
-          <div className={styles.summaryActions}>
-            {canUndo ? (
-              <button type="button" className={styles.summaryButton} onClick={onUndo}>
-                Undo
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className={styles.summaryButton}
-              onClick={onDismissSummary}
-              aria-label="Dismiss summary"
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      <div className={styles.focus} aria-label="Muscle priorities">
-        {priorities.slice(0, 4).map((priority) => (
-          <span key={priority.muscle} className={styles.focusChip} title={priority.reason}>
-            {muscleName(priority.muscle)}
-          </span>
-        ))}
-      </div>
-
-      {nothing ? null : <p className={styles.warmup}>{workout.warmup.note}</p>}
-
-      <ol className={styles.exercises} aria-label="Session list">
-        {workout.blocks.map((block, index) => (
-          <li
-            key={block.id}
-            className={styles.blockRow}
-            data-testid="workout-block"
-            data-kind={block.kind}
-          >
-            {block.kind === 'straight' ? (
-              <EntryRow
-                entry={block.entries[0]!}
-                block={block}
-                prefix={String(index + 1)}
-                location={location}
-                change={changeOf(block.entries[0]!)}
-                logged={logged}
-                onSelect={onSelect}
-              />
-            ) : (
-              <div className={styles.group}>
-                <span className={styles.groupLabel}>
-                  {index + 1}. {block.label}
-                  {block.kind === 'circuit'
-                    ? ''
-                    : ` · ${block.rounds} rounds · ${restLabel(block.restBetweenRoundsSeconds)}`}
-                </span>
-                {block.entries.map((entry, entryIndex) => (
-                  <EntryRow
-                    key={entry.id}
-                    entry={entry}
-                    block={block}
-                    prefix={
-                      block.kind === 'superset' ? `A${entryIndex + 1}` : String(entryIndex + 1)
-                    }
-                    location={location}
-                    change={changeOf(entry)}
-                    logged={logged}
-                    onSelect={onSelect}
-                  />
-                ))}
-              </div>
-            )}
-          </li>
-        ))}
-      </ol>
-
-      <details className={styles.why}>
-        <summary className={styles.whySummary}>Why this workout</summary>
-        <ul className={styles.whyList}>
-          {keyedLines(reasons).map(({ key, line }) => (
-            <li key={key}>{line}</li>
-          ))}
-          {keyedLines(workout.explanation.fittingSteps).map(({ key, line }) => (
-            <li key={key}>{line}</li>
-          ))}
-          {keyedLines(workout.compromises).map(({ key, line }) => (
-            <li key={key} className={styles.compromise}>
-              {line}
-            </li>
-          ))}
-          <li data-testid="time-breakdown">
-            Time: {workout.explanation.time.warmupMinutes} min warm-up,{' '}
-            {workout.explanation.time.workMinutes} min work, {workout.explanation.time.restMinutes}{' '}
-            min rest, {workout.explanation.time.transitionMinutes} min setup
-            {paceText(workout.explanation.time.paceMinutes)}. Confidence {workout.confidence}.
-          </li>
-        </ul>
-      </details>
+      {longerOffer}
+      {barcode}
+      {estimate}
+      {endByToggle}
+      {changed}
+      {focus}
+      {warmup}
+      {list}
+      {why}
 
       {nothing ? null : (
         <>
-          <Button
-            variant="primary"
-            onClick={onStart}
-            aria-describedby="start-workout-hint"
-            data-testid="start-workout"
-          >
-            {sessionStatus === 'preview'
-              ? 'Start Workout'
-              : sessionStatus === 'completed'
-                ? 'See the summary'
-                : 'Continue workout'}
-          </Button>
-          <p id="start-workout-hint" className={styles.hint}>
-            Change the length above and the session recalibrates at once. Tap an exercise for its
-            demonstration, alternatives, and session-only changes: swap, pin, busy station, skip,
-            hurts. Start opens the active workout with one-tap set logging and the rest timer.
-          </p>
+          {start}
+          {hint}
         </>
       )}
     </Card>

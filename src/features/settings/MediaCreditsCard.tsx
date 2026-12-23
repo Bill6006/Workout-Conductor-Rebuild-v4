@@ -1,6 +1,7 @@
 import { requireExercise } from '../../catalog/exercises/catalog';
 import { DOW_NOTICE, EXERCISE_MEDIA } from '../../catalog/media/exerciseMedia';
 import { creditLine, type MediaAsset } from '../../catalog/media/mediaManifest';
+import { useLook } from '../../core/look/useLook';
 import styles from './Settings.module.css';
 
 interface SourceGroup {
@@ -39,6 +40,7 @@ function bySource(): SourceGroup[] {
  */
 export function MediaCreditsCard() {
   const groups = bySource();
+  const knurl = useLook() === 'knurl';
   return (
     <div className={styles.credits} data-testid="media-credits">
       <p className={styles.body}>
@@ -75,6 +77,19 @@ export function MediaCreditsCard() {
       <p className={styles.body} data-testid="dow-notice">
         {DOW_NOTICE}
       </p>
+      {knurl ? (
+        <p className={styles.body} data-testid="font-credit">
+          The Knurl look is lettered in Roboto Flex, by The Roboto Flex Project Authors, under the
+          SIL Open Font License 1.1 ·{' '}
+          <a
+            href="https://openfontlicense.org/open-font-license-official-text/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            licence
+          </a>
+        </p>
+      ) : null}
     </div>
   );
 }

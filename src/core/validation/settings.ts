@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ACCENTS, LOOKS } from '../look/look';
 
 /**
  * Small settings kept in localStorage. Durable data (profile, locations,
@@ -18,6 +19,10 @@ export const LocalSettingsSchema = z.looseObject({
   restSounds: z.boolean().default(true),
   /** Notifications while the app is in the background; off until the switch is turned on. */
   notifications: z.boolean().default(false),
+  /** The look the app wears on this device; absent until chosen, and one it does not know is absent. */
+  look: z.enum(LOOKS).optional().catch(undefined),
+  /** Knurl's accent colour, kept while Classic is on. */
+  accent: z.enum(ACCENTS).optional().catch(undefined),
 });
 
 export type LocalSettings = z.infer<typeof LocalSettingsSchema>;

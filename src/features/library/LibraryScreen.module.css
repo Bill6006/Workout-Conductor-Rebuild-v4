@@ -117,3 +117,103 @@
   background: var(--color-accent-soft);
   color: var(--color-accent);
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  .groups {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .groupChip,
+  .chip {
+    min-height: 48px;
+    padding: 5px 12px;
+    border: 0;
+    border-radius: 11px;
+    background: var(--k-key);
+    box-shadow: var(--k-key-edge);
+    color: var(--k-ink);
+    font-size: 0.9375rem;
+    font-weight: 550;
+    font-stretch: 106%;
+    line-height: 1.2;
+  }
+
+  .groupChip {
+    padding: 5px 2px;
+  }
+
+  .groupChip[aria-pressed='true'],
+  .chip[aria-pressed='true'] {
+    background: var(--k-steel);
+    color: var(--k-steel-ink);
+  }
+
+  .chipRow {
+    gap: 9px;
+  }
+
+  .count {
+    color: var(--k-dim);
+    font-size: 0.9375rem;
+  }
+
+  .list {
+    margin-top: -4px;
+    border-top: 0;
+  }
+
+  .row {
+    gap: 14px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--k-cut);
+    box-shadow: var(--k-line);
+  }
+
+  .rowName {
+    gap: 7px;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.18;
+  }
+
+  .rowMeta {
+    color: var(--k-dim);
+    font-size: 0.875rem;
+    line-height: 1.38;
+  }
+
+  .badge {
+    padding: 5px 8px;
+    border-radius: 5px;
+    background: linear-gradient(#f4f5f6, #bfc5cb);
+    color: var(--k-steel-ink);
+    font-size: 0.875rem;
+    font-weight: 600;
+    font-stretch: 106%;
+    line-height: 1.1;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .badgeWarn {
+    background: #0d0f11;
+    box-shadow:
+      0 1px 0 var(--k-lift),
+      0 0 0 1px #000 inset;
+    color: #dfe3e6;
+  }
+
+  @media (max-width: 300px) {
+    .groups {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  /* The page's own row, under the sentence that opens it. */
+  .chipRow:not([role]) {
+    padding-top: 14px;
+  }
+}

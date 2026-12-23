@@ -55,3 +55,110 @@
   font-weight: 700;
   text-decoration: none;
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  /* A rack's upright, with the pin in the hole of the place you are at. */
+  .list {
+    position: relative;
+    gap: 0;
+    padding-left: 48px;
+  }
+
+  .list::before {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 30px;
+    border-radius: 4px;
+    background:
+      var(--k-brush),
+      linear-gradient(90deg, #292e33, #767f87 16%, #a8b0b7 44%, #687179 78%, #23282c);
+    box-shadow:
+      0 0 0 1px #07090a,
+      0 6px 12px -4px #000c;
+    content: '';
+  }
+
+  .option,
+  .option[aria-selected='true'] {
+    position: relative;
+    min-height: 64px;
+    padding: 11px 0;
+    border: 0;
+    border-bottom: 1px solid var(--k-cut);
+    border-radius: 0;
+    background: none;
+    box-shadow: var(--k-line);
+  }
+
+  .list li:last-child .option {
+    border-bottom: 0;
+    box-shadow: none;
+  }
+
+  .option::before {
+    position: absolute;
+    top: 50%;
+    left: -41px;
+    width: 16px;
+    height: 16px;
+    margin-top: -8px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 30%, #000, #15181b);
+    box-shadow:
+      0 1px 0 #ffffff59,
+      0 1px 2px #000 inset;
+    content: '';
+  }
+
+  .option[aria-selected='true']::before {
+    left: -45px;
+    width: 24px;
+    height: 24px;
+    margin-top: -12px;
+    background: radial-gradient(circle at 38% 32%, var(--a31), var(--a18) 46%, var(--a8));
+    box-shadow:
+      0 0 0 2px #0c0d0f,
+      0 4px 7px #000b;
+  }
+
+  .option[aria-selected='true']::after {
+    position: absolute;
+    top: 50%;
+    left: -19px;
+    width: 12px;
+    height: 8px;
+    margin-top: -4px;
+    border-radius: 0 3px 3px 0;
+    background: var(--k-slider);
+    box-shadow: 0 0 0 1px #0a0c0d;
+    content: '';
+  }
+
+  .name {
+    font-weight: 600;
+  }
+
+  .kind,
+  .option[aria-selected='true'] .kind {
+    color: var(--k-dim);
+    font-size: 0.9rem;
+  }
+
+  .note {
+    font-size: 0.9rem;
+  }
+
+  .manage {
+    min-height: 44px;
+    align-content: center;
+    color: var(--k-ink);
+    font-weight: 550;
+    text-decoration: underline;
+    text-decoration-color: var(--a18);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
+}

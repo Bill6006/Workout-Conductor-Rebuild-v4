@@ -12,3 +12,20 @@
   background: var(--color-accent);
   transition: width 0.2s ease;
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  .track {
+    height: 10px;
+    border-radius: 5px;
+    background: #0b0d0e;
+    box-shadow:
+      0 1px 0 #ffffff26,
+      0 1px 3px #000 inset;
+  }
+
+  .fill {
+    border-radius: 5px;
+    background: linear-gradient(var(--a21), var(--a14));
+  }
+}

@@ -46,3 +46,25 @@
     transform: translateY(0);
   }
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  /* A tag of light steel. */
+  .toast {
+    border: 0;
+    border-radius: 11px;
+    background: var(--k-steel);
+    box-shadow:
+      0 0 0 1px #050606,
+      0 12px 22px -8px #000;
+    color: var(--k-steel-ink);
+    font-size: 0.9375rem;
+    font-weight: 550;
+  }
+
+  .error {
+    background: var(--k-slab);
+    box-shadow: var(--k-slab-edge);
+    color: var(--k-care-text);
+  }
+}

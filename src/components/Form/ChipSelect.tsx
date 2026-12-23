@@ -6,7 +6,8 @@ interface ChipSelectProps<T extends string> {
   values: readonly T[];
   options: readonly LabelledOption<T>[];
   onChange: (values: T[]) => void;
-  layout?: 'wrap' | 'grid-2' | 'grid-3';
+  /** Four stand four across in Knurl, and side by side in Classic. */
+  layout?: 'wrap' | 'grid-2' | 'grid-3' | 'four';
   compact?: boolean;
   /**
    * The most that can be picked. Once that many are, the others are marked unavailable and take no
@@ -27,7 +28,13 @@ export function ChipSelect<T extends string>({
   max,
 }: ChipSelectProps<T>) {
   const containerClass =
-    layout === 'grid-2' ? styles.chipsGrid : layout === 'grid-3' ? styles.chipsGrid3 : styles.chips;
+    layout === 'grid-2'
+      ? styles.chipsGrid
+      : layout === 'grid-3'
+        ? styles.chipsGrid3
+        : layout === 'four'
+          ? `${styles.chips} ${styles.chipsFour}`
+          : styles.chips;
   const chipClass = compact ? `${styles.chip} ${styles.chipCompact}` : styles.chip;
 
   const full = max !== undefined && values.length >= max;

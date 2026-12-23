@@ -33,6 +33,7 @@ import { MediaCreditsCard } from './MediaCreditsCard';
 import { CoachSwitchesRows } from './CoachSwitchesRows';
 import { EquipmentPresets } from './EquipmentPresets';
 import { LifeMirrorRow } from './LifeMirrorRow';
+import { LookRows } from './LookRows';
 import { PlaceWeights } from './PlaceWeights';
 import { SnapshotsCard } from './SnapshotsCard';
 import { StorageCard } from './StorageCard';
@@ -82,6 +83,11 @@ export function SettingsScreen() {
 
       {/* Install from the app's own page, while the browser offers it (2026-10-24). */}
       <InstallCard />
+
+      {/* Which look the app wears here, and its accent colour (docs/reports/knurl-look.md). */}
+      <Group title="Look" testId="settings-look">
+        <LookRows />
+      </Group>
 
       <>
         {draft ? (
@@ -146,6 +152,7 @@ export function SettingsScreen() {
                 summary={`${EXERCISES.length} exercises and how to do each; add your own`}
                 href={routeHref('library')}
                 testId="library-link"
+                icon="library"
               />
               <DisclosureRow
                 name="limitations"
@@ -188,6 +195,7 @@ export function SettingsScreen() {
               <PlainRow testId="gym-access">
                 <Toggle
                   label="I have gym access"
+                  icon="access"
                   description={
                     hasGymAccess(draft)
                       ? 'A Gym with a full commercial setup is saved. Change it under Where you train.'
@@ -202,6 +210,7 @@ export function SettingsScreen() {
                 summary={places ? `${places} · on Plan` : 'On Plan'}
                 href={sectionHref('plan', 'places')}
                 testId="places-link"
+                icon="places"
               />
               <DisclosureRow
                 name="weights"

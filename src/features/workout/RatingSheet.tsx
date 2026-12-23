@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { JOINTS, type Joint } from '../../catalog/exercises/exerciseSchema';
 import { jointName } from '../../catalog/exercises/joints';
 import { Button } from '../../components/Button/Button';
+import formStyles from '../../components/Form/Form.module.css';
 import { Sheet } from '../../components/Sheet/Sheet';
 import type { SessionRating } from '../../core/validation/workoutRecord';
 import styles from './ActiveWorkout.module.css';
@@ -122,7 +123,7 @@ export function RatingSheet({ open, endedEarly, onClose, onSave, onDiscard }: Ra
             Where?
           </p>
           <div
-            className={styles.ratingGroup}
+            className={`${styles.ratingGroup} ${formStyles.chipsFour}`}
             role="radiogroup"
             aria-labelledby="pain-where-label"
             data-testid="rating-pain-where"
@@ -146,7 +147,7 @@ export function RatingSheet({ open, endedEarly, onClose, onSave, onDiscard }: Ra
         Energy after
       </p>
       <div
-        className={styles.ratingGroup}
+        className={`${styles.ratingGroup} ${formStyles.chipsScale}`}
         role="radiogroup"
         aria-labelledby="energy-after-label"
         data-testid="energy-after"

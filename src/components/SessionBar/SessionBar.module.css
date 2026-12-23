@@ -1,0 +1,162 @@
+/* The session as a loaded bar, on the page only in Knurl (docs/reports/knurl-look.md). */
+.session {
+  margin: 0 calc(-1 * var(--k-side));
+}
+
+.bar {
+  position: relative;
+  display: flex;
+  height: 150px;
+  align-items: center;
+  padding: 0 16px 0 34px;
+}
+
+.shaft,
+.collar,
+.sleeve {
+  position: absolute;
+  box-shadow: 0 0 0 1px var(--color-border-strong);
+}
+
+.shaft {
+  left: 0;
+  width: 22px;
+  height: 30px;
+  background: var(--k-grip);
+  box-shadow: none;
+}
+
+.collar {
+  left: 20px;
+  width: 14px;
+  height: 62px;
+  border-radius: 3px;
+  background: var(--k-collar);
+}
+
+.sleeve {
+  right: 6px;
+  left: 34px;
+  height: 38px;
+  border-radius: 0 5px 5px 0;
+  background: var(--k-rod);
+}
+
+.bare {
+  flex: none;
+}
+
+.part {
+  position: relative;
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  align-items: center;
+}
+
+.plate {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  place-items: center;
+  margin: 0 1px;
+  overflow: hidden;
+  border-radius: 5px;
+  box-shadow:
+    0 0 0 1px #07090a,
+    0 14px 18px -10px #000c;
+}
+
+.plate b {
+  font-size: 1.5625rem;
+  font-weight: 650;
+  font-stretch: 130%;
+  line-height: 1;
+}
+
+.plate[data-state='steel'] {
+  background:
+    linear-gradient(90deg, #fff5, #fff0 8%, #0000 90%, #0005), var(--k-brush),
+    linear-gradient(#f4f5f6, #bcc2c8 42%, #6c747c 86%, #495157);
+  color: #111316;
+}
+
+.plate[data-state='now'] {
+  background: linear-gradient(90deg, #fff7, #fff0 9%, #0000 90%, #0003), var(--k-hot);
+  color: var(--a1);
+}
+
+.plate[data-state='todo'] {
+  background:
+    linear-gradient(90deg, #fff2, #fff0 10%, #0000 90%, #0005),
+    linear-gradient(#4d555c, #353c41 50%, #24292d);
+}
+
+/* The minutes, on a ruler under the bar. */
+.scale {
+  position: relative;
+  height: 30px;
+  margin: 15px 20px 0 34px;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.scale::before {
+  position: absolute;
+  height: 7px;
+  background: repeating-linear-gradient(90deg, #8b949b 0 1px, #0000 1px calc(100% / var(--marks)));
+  content: '';
+  inset: 0 0 auto;
+}
+
+.scale span {
+  position: absolute;
+  top: 13px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.scale span:first-child {
+  transform: none;
+}
+
+.scale span:last-child {
+  transform: translateX(-100%);
+}
+
+/* Low and bare, on top of a workout under way. */
+.session[data-size='strip'] {
+  margin: 0;
+}
+
+.session[data-size='strip'] .bar {
+  height: 36px;
+  padding: 0 6px 0 16px;
+}
+
+.session[data-size='strip'] .shaft {
+  width: 12px;
+  height: 9px;
+}
+
+.session[data-size='strip'] .collar {
+  left: 10px;
+  width: 6px;
+  height: 20px;
+  border-radius: 2px;
+}
+
+.session[data-size='strip'] .sleeve {
+  right: 0;
+  left: 16px;
+  height: 12px;
+  border-radius: 0 3px 3px 0;
+}
+
+.session[data-size='strip'] .plate {
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px #07090a;
+}

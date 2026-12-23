@@ -1,0 +1,443 @@
+/*
+ * Knurl (docs/reports/knurl-look.md): dark steel you could grip. Engraved lines in place of cards,
+ * light steel where the thumb goes, number wheels, and one accent colour, the lifter's choice, for
+ * what is live, what leads, and the one thing to press. The only other colours are the exercise
+ * pictures and the plates' own.
+ *
+ * Only a page that wears Knurl matches any of this (`data-look` on the root, src/core/look/look.ts).
+ * Here are its font, its colours, its materials, and the app's own tokens set to them. Each part's
+ * share is the last block of its own style file. `:where()` gives those rules no weight of their
+ * own, so each stands in for the rule above it and nothing more, and Classic keeps every rule it had.
+ */
+
+/* Roboto Flex, cut down to the letters the app writes and renamed (public/licenses/roboto-flex.txt). */
+@font-face {
+  font-family: 'WC Flex';
+  src: url('../assets/knurl/flex.woff2') format('woff2');
+  font-weight: 100 1000;
+  font-stretch: 25% 151%;
+  font-display: swap;
+}
+
+/* The accent, from dark to light, one row for each colour on offer; --r is the rest bar's own row. */
+:root[data-look='knurl'] {
+  --a1: #1a0700;
+  --a2: #3a1405;
+  --a3: #4c3b36;
+  --a4: #8a3514;
+  --a5: #8a4a35;
+  --a6: #a43a0c;
+  --a7: #a8360f;
+  --a8: #b23a12;
+  --a9: #b8420f;
+  --a10: #c4450f;
+  --a11: #cf4d17;
+  --a12: #d8582a;
+  --a13: #e2522a;
+  --a14: #e2561f;
+  --a15: #f3622a;
+  --a16: #f3662f;
+  --a17: #f8682f;
+  --a18: #ff6b42;
+  --a19: #ff8656;
+  --a20: #ff8a55;
+  --a21: #ff8a5c;
+  --a22: #ff8a60;
+  --a23: #ff8a63;
+  --a24: #ff9a7a;
+  --a25: #ffab86;
+  --a26: #ffb070;
+  --a27: #ffb199;
+  --a29: #ffb79c;
+  --a30: #ffbd9d;
+  --a31: #ffc3ae;
+  --a32: #ffe3d5;
+  --a33: #f6e6df;
+  --a34: #ffe9df;
+  --r1: #40170a;
+  --r2: #8c2f0f;
+  --r3: #e0531c;
+  --r4: #ff9950;
+  --r5: #fff0d8;
+  --r6: #ffb070;
+}
+
+:root[data-look='knurl'][data-accent='red'] {
+  --a1: #180201;
+  --a2: #360706;
+  --a3: #432f2d;
+  --a4: #a33935;
+  --a5: #9b4c47;
+  --a6: #b63231;
+  --a7: #ba2c30;
+  --a8: #c12b30;
+  --a9: #c43031;
+  --a10: #cc2c30;
+  --a11: #d32f32;
+  --a12: #d63839;
+  --a13: #df2b36;
+  --a14: #df2e33;
+  --a15: #e93336;
+  --a16: #e83839;
+  --a17: #eb3739;
+  --a18: #ee3a40;
+  --a19: #f36158;
+  --a20: #f5655a;
+  --a21: #f4665d;
+  --a22: #f3675f;
+  --a23: #f36861;
+  --a24: #f57e76;
+  --a25: #f99286;
+  --a26: #ff927c;
+  --a27: #f79c94;
+  --a29: #f9a299;
+  --a30: #fba99d;
+  --a31: #fab2aa;
+  --a32: #fedad4;
+  --a33: #f3dfdc;
+  --a34: #fee2de;
+  --r1: #450f0d;
+  --r2: #890919;
+  --r3: #ea004b;
+  --r4: #f87068;
+  --r5: #ffeee8;
+  --r6: #fd9884;
+}
+
+:root[data-look='knurl'][data-accent='gold'] {
+  --a1: #151103;
+  --a2: #32260b;
+  --a3: #4f4a40;
+  --a4: #785d1f;
+  --a5: #7f6b41;
+  --a6: #8d6c1a;
+  --a7: #916b12;
+  --a8: #9a7215;
+  --a9: #9f791f;
+  --a10: #a9811e;
+  --a11: #b48a28;
+  --a12: #be9438;
+  --a13: #c6952d;
+  --a14: #c5982f;
+  --a15: #d5a63c;
+  --a16: #d5a943;
+  --a17: #daac44;
+  --a18: #e3b04b;
+  --a19: #e2be6b;
+  --a20: #e1c06e;
+  --a21: #e3bf70;
+  --a22: #e4bf71;
+  --a23: #e5bf72;
+  --a24: #e7c787;
+  --a25: #e7d198;
+  --a26: #e1d695;
+  --a27: #ecd3a4;
+  --a29: #ecd6a9;
+  --a30: #ebdaae;
+  --a31: #efddb8;
+  --a32: #f5efdd;
+  --a33: #f3efe5;
+  --a34: #f8f2e5;
+  --r1: #443615;
+  --r2: #826719;
+  --r3: #d1aa00;
+  --r4: #efd07e;
+  --r5: #fdf8e9;
+  --r6: #f2da9d;
+}
+
+:root[data-look='knurl'][data-accent='lime'] {
+  --a1: #151902;
+  --a2: #2d3808;
+  --a3: #595f4e;
+  --a4: #6a8312;
+  --a5: #7b9049;
+  --a6: #7b9800;
+  --a7: #799a00;
+  --a8: #81a300;
+  --a9: #8aab00;
+  --a10: #92b500;
+  --a11: #9dc100;
+  --a12: #a8ce29;
+  --a13: #a6d300;
+  --a14: #abd400;
+  --a15: #bce624;
+  --a16: #bfe832;
+  --a17: #c3ed32;
+  --a18: #c6f542;
+  --a19: #d2f669;
+  --a20: #d5f66b;
+  --a21: #d4f670;
+  --a22: #d3f672;
+  --a23: #d2f674;
+  --a24: #d7f78c;
+  --a25: #e0f89c;
+  --a26: #e8f78e;
+  --a27: #e0f9ab;
+  --a29: #e3f9af;
+  --a30: #e7f9b2;
+  --a31: #e7fabe;
+  --a32: #f5fde0;
+  --a33: #f6fbeb;
+  --a34: #f7fde7;
+  --r1: #4a3c15;
+  --r2: #8a7102;
+  --r3: #d9b900;
+  --r4: #f9de76;
+  --r5: #fefae9;
+  --r6: #fae59b;
+}
+
+:root[data-look='knurl'][data-accent='blue'] {
+  --a1: #020a15;
+  --a2: #081c31;
+  --a3: #2f363f;
+  --a4: #1d4876;
+  --a5: #335275;
+  --a6: #1d548d;
+  --a7: #1c5491;
+  --a8: #1f599a;
+  --a9: #225f9f;
+  --a10: #2365a9;
+  --a11: #296cb3;
+  --a12: #3474ba;
+  --a13: #3276c3;
+  --a14: #3077c3;
+  --a15: #3983d1;
+  --a16: #3c85d1;
+  --a17: #3d87d6;
+  --a18: #468bdb;
+  --a19: #5f9cdf;
+  --a20: #619fe0;
+  --a21: #649fe0;
+  --a22: #669fdf;
+  --a23: #679fdf;
+  --a24: #7babe2;
+  --a25: #8cb8e6;
+  --a26: #83bceb;
+  --a27: #98bce7;
+  --a29: #9ec1e9;
+  --a30: #a2c6eb;
+  --a31: #aecbeb;
+  --a32: #d7e6f6;
+  --a33: #dde5ee;
+  --a34: #e0ebf7;
+  --r1: #0f283f;
+  --r2: #1f5581;
+  --r3: #3992d4;
+  --r4: #70b7eb;
+  --r5: #e6f5fe;
+  --r6: #8dc7f0;
+}
+
+:root[data-look='knurl'] {
+  /* What means wait or careful: the colour, the same for words on dark steel and on light, and a key. */
+  --k-care: var(--a18);
+  --k-care-text: var(--a24);
+  --k-care-ink: color-mix(in srgb, var(--a8), #000 18%);
+  --k-care-key: var(--k-hot);
+  --k-care-key-ink: var(--a1);
+
+  /* Ink, and the two lines an engraving is drawn with: the cut, and the light on its lower lip. */
+  --k-ink: #f2f3f5;
+  --k-dim: #a8b0b7;
+  --k-steel-ink: #131518;
+  --k-cut: #000000aa;
+  --k-lift: #ffffff14;
+  --k-line: 0 1px 0 var(--k-lift);
+
+  /* Materials. Knurling shaded like a round bar; brushed steel; a slider; the bar and its collar. */
+  --k-knurl: url('../assets/knurl/knurl.webp');
+  --k-brush: url('../assets/knurl/brush.webp') 0 0 / 128px auto;
+  --k-grain: url('../assets/knurl/grain.webp') 0 0 / 64px;
+  --k-grip:
+    linear-gradient(#000c, #0003 24%, #fff3 40%, #0000 56%, #0006 82%, #000d),
+    var(--k-knurl) 0 0 / 60px auto;
+  --k-grip-upright:
+    linear-gradient(90deg, #000a, #fff2 35%, #fff0 60%, #000b), var(--k-knurl) 0 0 / 48px auto;
+  --k-grip-end:
+    linear-gradient(#0009, #0000 30%, #fff3 44%, #0000 60%, #0009), var(--k-knurl) 0 0 / 48px auto;
+  --k-slider: linear-gradient(#899199, #fcfcfd 38%, #c1c7cd 55%, #535c63);
+  --k-rod: linear-gradient(#4d555b, #dfe3e6 32%, #98a0a8 56%, #2d3237);
+  --k-collar: linear-gradient(#697179, #f5f6f7 30%, #b5bbc1 55%, #3a4146);
+
+  /* Keys: light steel for what is chosen, dark steel for the rest, the accent for the one to press. */
+  --k-steel: var(--k-brush), linear-gradient(#f4f5f6, #bfc5cb);
+  --k-hot: var(--k-brush), linear-gradient(var(--a30), var(--a19) 14%, var(--a17) 48%, var(--a10));
+  --k-hot-edge:
+    0 0 0 1px #050606, 0 1px 0 var(--a32) inset, 0 -2px 0 #0003 inset, 0 12px 22px -10px #000d;
+  --k-hot-flat: var(--k-brush), linear-gradient(var(--a21), var(--a15));
+  /* The rest and hold bars: hot steel, the knurling still there under the colour. */
+  --k-heat:
+    linear-gradient(#0008, #0000 24%, #ffffff30 40%, #0000 58%, #0009),
+    var(--k-knurl) 0 0 / 60px auto, var(--k-knurl) 0 0 / 60px auto,
+    linear-gradient(90deg, var(--r1), var(--r2) 28%, var(--r3) 62%, var(--r4) 86%, var(--r5));
+  --k-switch-on: linear-gradient(var(--a11), var(--a16));
+  --k-key: linear-gradient(#3a4146, #292e33);
+  --k-key-edge: 0 0 0 1px #07090a, 0 1px 0 #ffffff24 inset, 0 4px 8px -4px #0009;
+  --k-well: #0d0e10;
+  --k-well-edge: 0 1px 0 #ffffff24, 0 2px 5px #000 inset;
+  --k-slab: linear-gradient(#353c41, #262b2f);
+  --k-slab-edge: 0 0 0 1px #07090a, 0 1px 0 #ffffff24 inset, 0 12px 22px -10px #000c;
+  --k-dock: linear-gradient(#2a3035, #1b1f23);
+  --k-dock-edge: 0 -1px 0 #000, 0 1px 0 #ffffff1f inset, 0 -14px 24px -12px #000b;
+
+  /* The page: grain over a steel that is lighter at the top, still while the page scrolls over it. */
+  --k-page: radial-gradient(120% 60% at 50% -10%, #33393e, #1c2024 60%, #16191c);
+  --k-page-top: radial-gradient(120% 60vh at 50% -10vh, #33393e, #1c2024 60%, #16191c);
+
+  /* How far the page keeps from the edge of the screen. */
+  --k-side: 20px;
+
+  /* The app's own tokens, in steel. */
+  --color-bg: #16191c;
+  --color-bg-elevated: #22272b;
+  --color-bg-raised: #30363b;
+  --color-border: #000000aa;
+  --color-border-strong: #0a0c0d;
+  --color-accent: var(--a18);
+  --color-accent-strong: var(--a16);
+  --color-accent-soft: color-mix(in srgb, var(--a18) 16%, transparent);
+  --color-on-accent: var(--a1);
+  --color-gold: #dfe3e6;
+  --color-gold-soft: #dfe3e629;
+  --color-on-gold: var(--k-steel-ink);
+  --color-yellow: var(--k-care-text);
+  --color-yellow-soft: color-mix(in srgb, var(--k-care) 16%, transparent);
+  --color-danger: var(--k-care-text);
+  --color-text: var(--k-ink);
+  --color-text-muted: var(--k-dim);
+  --color-text-subtle: #9aa2a9;
+  --radius-card: 13px;
+  --radius-control: 11px;
+  --radius-pill: 9px;
+  --shadow-card: var(--k-slab-edge);
+  --nav-height: 72px;
+  --font-sans: 'WC Flex', Roboto, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+/* Red and blue are darker: their switch is a step lighter, so On stays easy to read. */
+:root[data-look='knurl']:is([data-accent='red'], [data-accent='blue']) {
+  --k-switch-on: linear-gradient(var(--a16), var(--a19));
+}
+
+/* Lime means go: what means wait or careful takes the app's yellow in its place, as in Classic. */
+:root[data-look='knurl'][data-accent='lime'] {
+  --k-care: #f5c542;
+  --k-care-text: #f5c542;
+  --k-care-ink: #7a5c00;
+  --k-care-key: var(--k-brush), linear-gradient(#f5e5b0, #f3cf69 14%, #ecc03a 48%, #b79000);
+  --k-care-key-ink: #1a1406;
+}
+
+:where(:root[data-look='knurl']) body {
+  background: transparent;
+  font-stretch: 100%;
+}
+
+:where(:root[data-look='knurl']) body::before {
+  position: fixed;
+  z-index: -1;
+  background: var(--k-grain), var(--k-page);
+  content: '';
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Past a phone's width the page keeps to its column, on a darker ground. */
+@media (min-width: 481px) {
+  :root[data-look='knurl'] {
+    background: #0c0e10;
+  }
+
+  :where(:root[data-look='knurl']) body::before {
+    right: auto;
+    left: 50%;
+    width: var(--shell-max-width);
+    transform: translateX(-50%);
+  }
+}
+
+/* The top bar, the tabs and what is docked over them (`useDock`) lie over a row a link or the
+   keyboard brings into view. */
+:root[data-look='knurl'] {
+  scroll-padding: calc(var(--safe-top) + 84px) 0
+    calc(var(--nav-height) + var(--safe-bottom) + var(--k-docked, 0px) + 12px);
+}
+
+:where(:root[data-look='knurl']) :is(h1, h2, h3) {
+  font-stretch: 125%;
+  text-wrap: balance;
+}
+
+:where(:root[data-look='knurl']) p {
+  text-wrap: pretty;
+}
+
+:where(:root[data-look='knurl']) ::selection {
+  background: var(--a4);
+  color: #fff;
+}
+
+/* A box to tick is a switch: a knurled puck in a groove, which says On or Off beside it. */
+:where(:root[data-look='knurl']) input[type='checkbox'] {
+  position: relative;
+  flex: none;
+  width: 64px;
+  height: 34px;
+  margin: 0;
+  border-radius: 9px;
+  appearance: none;
+  background: #0b0d0e;
+  box-shadow:
+    0 1px 0 #ffffff2e,
+    0 2px 4px #000 inset;
+  cursor: pointer;
+}
+
+:where(:root[data-look='knurl']) input[type='checkbox']::before {
+  position: absolute;
+  top: 0;
+  right: 8px;
+  color: var(--k-dim);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 34px;
+  content: 'Off';
+}
+
+:where(:root[data-look='knurl']) input[type='checkbox']::after {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: 27px;
+  border-radius: 6px;
+  background:
+    linear-gradient(#8b949b, #8b949b) 50% / 3px 18px no-repeat,
+    var(--k-grip-upright);
+  box-shadow:
+    0 0 0 1px #050606,
+    0 1px 0 #fff6 inset;
+  content: '';
+}
+
+:where(:root[data-look='knurl']) input[type='checkbox']:checked {
+  background: var(--k-switch-on);
+}
+
+:where(:root[data-look='knurl']) input[type='checkbox']:checked::before {
+  right: auto;
+  left: 9px;
+  color: var(--a1);
+  content: 'On';
+}
+
+:where(:root[data-look='knurl']) input[type='checkbox']:checked::after {
+  right: 3px;
+  left: auto;
+  background:
+    linear-gradient(#fff, #fff) 50% / 3px 18px no-repeat,
+    var(--k-grip-upright);
+}

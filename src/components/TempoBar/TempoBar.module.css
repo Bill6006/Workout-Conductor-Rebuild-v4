@@ -93,3 +93,74 @@
     opacity: 1;
   }
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  .bar {
+    gap: 7px 14px;
+    align-items: center;
+    margin: 0;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .trackRow {
+    display: contents;
+  }
+
+  /* The notation stands before the bar and its words. */
+  .trackRow > :not(.track) {
+    grid-column: 1;
+    grid-row: 1 / 3;
+  }
+
+  .trackRow > .track {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .track {
+    height: 9px;
+    border-radius: 4px;
+    background: #0b0d0e;
+    box-shadow:
+      0 1px 0 #ffffff26,
+      0 1px 3px #000 inset;
+  }
+
+  .fill {
+    border-radius: 4px;
+    background: linear-gradient(90deg, #6d767e, #dfe3e6 70%, #f7f8f9);
+    box-shadow: none;
+  }
+
+  .edge {
+    display: none;
+  }
+
+  .legend {
+    justify-content: space-between;
+    gap: 2px 10px;
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .phaseLabel {
+    color: var(--k-ink);
+    font-size: 0.84375rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .phaseTime {
+    color: var(--k-ink);
+    font-size: 0.84375rem;
+    font-weight: 400;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .phase {
+      opacity: 0.62;
+    }
+  }
+}

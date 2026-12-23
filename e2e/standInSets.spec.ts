@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { leadWithTheWeeks, logger, storedLifts, type StoredEntry } from './hardStart';
-import { ensureProfile, expectNoHorizontalOverflow, skipWarmupIfShown } from './helpers';
+import { ensureProfile, expectNoHorizontalOverflow, sayJoint, skipWarmupIfShown } from './helpers';
 
 /**
  * A lift that hurts partway (docs/reports/stand-in-sets.md) in a real browser: what comes in for it
@@ -53,7 +53,7 @@ test('a lift that hurts partway leaves the sets it had left, however the day is 
   const row = (id: string) =>
     page.locator(`[data-testid="workout-entry"][data-exercise-id="${id}"]`);
   await row(lift.exerciseId).click();
-  await page.getByRole('combobox', { name: 'Which joint hurts?' }).selectOption('shoulder');
+  await sayJoint(page, 'Shoulder');
   await page.getByRole('button', { name: 'Hurts, protect it' }).click();
   const summary = page.getByTestId('recalibration-summary');
   await expect(summary).toContainText(/Protecting your shoulder: /);

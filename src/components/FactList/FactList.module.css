@@ -18,3 +18,38 @@
   font-variant-numeric: tabular-nums;
   color: var(--color-text);
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  /* Engraved rows. */
+  .facts {
+    grid-template-columns: minmax(98px, 0.42fr) minmax(0, 1fr);
+    gap: 0;
+    font-size: 1rem;
+  }
+
+  .facts dt,
+  .facts dd {
+    padding: 11px 0;
+    border-bottom: 1px solid var(--k-cut);
+    box-shadow: var(--k-line);
+  }
+
+  .facts dt {
+    padding-right: 12px;
+    color: var(--k-dim);
+    font-size: 0.9375rem;
+    font-weight: 400;
+    line-height: 1.55;
+  }
+
+  .facts dd {
+    font-weight: 500;
+  }
+
+  .facts dt:nth-last-child(2),
+  .facts dd:last-child {
+    border-bottom: 0;
+    box-shadow: none;
+  }
+}

@@ -123,3 +123,64 @@
     animation-duration: 1600ms;
   }
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  .backdrop {
+    background: #060707d9;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .card {
+    padding: 24px 22px 22px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--k-grain), linear-gradient(#353c41, #1f2327);
+    box-shadow: var(--k-slab-edge);
+  }
+
+  .spinner {
+    width: 34px;
+    height: 34px;
+    border: 5px solid #0b0d0e;
+    border-top-color: var(--a18);
+  }
+
+  .eyebrow {
+    color: var(--k-dim);
+    font-size: 0.875rem;
+    font-weight: 450;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .eyebrowError {
+    color: var(--k-care-text);
+  }
+
+  .title {
+    font-size: 1.4375rem;
+    font-weight: 600;
+    line-height: 1.12;
+    letter-spacing: -0.012em;
+  }
+
+  .item {
+    color: #dfe3e6;
+    font-size: 0.9375rem;
+  }
+
+  .item::before {
+    background: #dfe3e6;
+  }
+
+  .note {
+    color: var(--k-dim);
+    font-size: 0.875rem;
+  }
+
+  .error {
+    font-size: 0.96875rem;
+  }
+}

@@ -18,6 +18,7 @@ export function LifeMirrorRow() {
     <PlainRow testId="life-mirror-switch">
       <Toggle
         label="Use Life Mirror’s check-in"
+        icon="lifeMirror"
         description="Fills in energy, sleep and motivation from today’s Life Mirror check-in, and reads its stress and mood, when both apps share this cloud copy. Soreness, joints, illness and time are always asked here."
         checked={on}
         disabled={saving}

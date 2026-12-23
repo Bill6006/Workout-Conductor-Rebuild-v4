@@ -480,3 +480,424 @@
   flex-direction: column;
   gap: 16px;
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  /* A picture in a steel frame, in its own colours. */
+  .thumb {
+    width: 88px;
+    height: 66px;
+    border-radius: 7px;
+    background: #cfd4d8;
+    box-shadow:
+      0 0 0 1px #07090a,
+      0 1px 0 1px var(--k-lift);
+  }
+
+  .thumbLarge {
+    width: 118px;
+    height: 88px;
+  }
+
+  .demo {
+    margin: 0 calc(-1 * var(--k-side));
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow:
+      0 1px 0 #000,
+      0 2px 0 var(--k-lift);
+  }
+
+  .demoBar {
+    gap: 10px;
+    padding: 10px var(--k-side) 14px;
+    border-top: 0;
+  }
+
+  .demoLabel,
+  .demoStatus,
+  .demoNotice,
+  .creditDetails {
+    color: var(--k-dim);
+    font-size: 0.875rem;
+    line-height: 1.38;
+  }
+
+  .demoStatus,
+  .demoNotice,
+  .demoNote,
+  .creditDetails {
+    padding-right: var(--k-side);
+    padding-left: var(--k-side);
+  }
+
+  .demoNote {
+    font-size: 0.9375rem;
+  }
+
+  .creditSummary {
+    min-height: 44px;
+    color: var(--k-ink);
+    text-decoration: underline;
+    text-decoration-color: var(--a18);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
+
+  .creditText a {
+    color: var(--k-ink);
+    text-decoration-color: var(--a18);
+  }
+
+  .demoButton,
+  .overlayButton,
+  .actionButton,
+  .prefButton,
+  .useButton {
+    min-height: 46px;
+    padding: 5px 14px;
+    border: 0;
+    border-radius: 11px;
+    background: var(--k-key);
+    box-shadow: var(--k-key-edge);
+    color: var(--k-ink);
+    font-size: 0.9375rem;
+    font-weight: 550;
+    font-stretch: 108%;
+    line-height: 1.2;
+  }
+
+  .demoButtonAccent {
+    color: var(--k-ink);
+  }
+
+  .demoButton[aria-pressed='true'],
+  .overlayButton[aria-pressed='true'],
+  .actionButton[aria-pressed='true'],
+  .prefButton[aria-pressed='true'] {
+    background: var(--k-steel);
+    color: var(--k-steel-ink);
+  }
+
+  .actionButton:disabled {
+    opacity: 1;
+    background: #22272b;
+    color: #8a929a;
+  }
+
+  .useButton {
+    min-width: 64px;
+    background: var(--k-steel);
+    color: var(--k-steel-ink);
+  }
+
+  /* Small steel tags; the muscles it works first are the light ones. */
+  .chips {
+    gap: 8px;
+  }
+
+  .chip {
+    padding: 5px 8px;
+    border-radius: 5px;
+    background: #0d0f11;
+    box-shadow:
+      0 1px 0 var(--k-lift),
+      0 0 0 1px #000 inset;
+    color: #dfe3e6;
+    font-size: 0.875rem;
+    font-weight: 550;
+    font-stretch: 106%;
+    line-height: 1;
+  }
+
+  .chipPrimary {
+    background: linear-gradient(#f4f5f6, #bfc5cb);
+    box-shadow: none;
+    color: var(--k-steel-ink);
+  }
+
+  .chipWarn {
+    color: var(--k-care-text);
+  }
+
+  /* Facts and parts of the sheet, engraved. */
+  .facts {
+    gap: 0;
+    grid-template-columns: minmax(98px, 0.42fr) minmax(0, 1fr);
+    font-size: 1rem;
+  }
+
+  .facts dt,
+  .facts dd {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--k-cut);
+    box-shadow: var(--k-line);
+  }
+
+  .facts dt {
+    color: var(--k-dim);
+    font-size: 0.90625rem;
+    font-weight: 450;
+    line-height: 1.6;
+  }
+
+  .facts dd {
+    font-weight: 500;
+  }
+
+  .facts dt:last-of-type,
+  .facts dd:last-of-type {
+    border-bottom: 0;
+    box-shadow: none;
+  }
+
+  .section {
+    gap: 10px;
+    padding-top: 20px;
+    border-top: 1px solid #ffffff14;
+    box-shadow: 0 -1px 0 var(--k-cut);
+  }
+
+  .sectionTitle {
+    margin: 0;
+    color: var(--k-ink);
+    font-size: 1.3125rem;
+    font-weight: 600;
+    line-height: 1.12;
+    letter-spacing: -0.012em;
+    text-transform: none;
+  }
+
+  .text,
+  .empty {
+    font-size: 0.96875rem;
+    line-height: 1.45;
+  }
+
+  .text {
+    color: var(--k-dim);
+  }
+
+  .actionGrid {
+    gap: 10px;
+    margin: 2px 0;
+  }
+
+  .painRow {
+    gap: 10px;
+    margin: 0;
+  }
+
+  .painRow select,
+  .painRow input {
+    min-height: 52px;
+    padding: 8px 14px;
+    border: 0;
+    border-radius: 10px;
+    background-color: var(--k-well);
+    box-shadow: var(--k-well-edge);
+    color: var(--k-ink);
+    font-size: 1.0625rem;
+    font-weight: 560;
+    font-stretch: 108%;
+  }
+
+  .painRow .actionButton {
+    min-height: 52px;
+  }
+
+  /* Setup, a plate for each step; cues, a dash; what to avoid, a cross. */
+  .steps,
+  .list {
+    gap: 0;
+    padding: 0;
+    font-size: 0.96875rem;
+    line-height: 1.45;
+    list-style: none;
+  }
+
+  .steps {
+    counter-reset: step;
+  }
+
+  .steps li {
+    position: relative;
+    min-height: 44px;
+    align-content: center;
+    padding: 8px 0 8px 42px;
+    counter-increment: step;
+  }
+
+  .steps li::before {
+    position: absolute;
+    top: 6px;
+    left: 0;
+    display: grid;
+    width: 28px;
+    height: 32px;
+    place-items: center;
+    border-radius: 5px;
+    background:
+      linear-gradient(90deg, #fff5, #fff0 12%, #0000 86%, #0005), var(--k-brush),
+      linear-gradient(#f3f6f8, #bcc3c9 42%, #737b83 90%);
+    box-shadow:
+      0 0 0 1px #06080b,
+      0 6px 8px -4px #000a;
+    color: #101415;
+    font-size: 1.0625rem;
+    font-weight: 680;
+    font-stretch: 106%;
+    line-height: 1;
+    content: counter(step);
+  }
+
+  .list li {
+    position: relative;
+    padding: 7px 0 7px 22px;
+  }
+
+  .list li::before {
+    position: absolute;
+    top: calc(7px + 0.62em);
+    left: 2px;
+    width: 10px;
+    height: 2px;
+    background: #8b949b;
+    content: '';
+  }
+
+  .avoid li::before {
+    top: calc(7px + 0.36em);
+    height: 10px;
+    background:
+      linear-gradient(45deg, #0000 44%, var(--k-care) 44% 56%, #0000 56%),
+      linear-gradient(-45deg, #0000 44%, var(--k-care) 44% 56%, #0000 56%);
+  }
+
+  /* What to swap to, best first. */
+  .alternatives {
+    gap: 0;
+  }
+
+  .alternative {
+    position: relative;
+    gap: 14px;
+    padding: 16px 0 15px;
+    border: 0;
+    border-bottom: 1px solid var(--k-cut);
+    border-radius: 0;
+    background: none;
+    box-shadow: var(--k-line);
+  }
+
+  .alternativeBody {
+    flex: 1;
+    gap: 4px;
+  }
+
+  .alternativeHead {
+    align-items: baseline;
+  }
+
+  .alternativeName {
+    font-size: 1.0625rem;
+    font-weight: 600;
+    font-stretch: 115%;
+    line-height: 1.15;
+  }
+
+  .score {
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    color: var(--k-ink);
+    font-size: 1.375rem;
+    font-weight: 600;
+    font-stretch: 125%;
+    letter-spacing: -0.02em;
+  }
+
+  .alternativeMeta,
+  .alternativeWarn {
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+
+  .alternativeMeta {
+    color: var(--k-dim);
+  }
+
+  .demoFrame:focus-visible,
+  .demoPick:focus-visible {
+    outline-color: var(--a18);
+  }
+
+  /* The parts of the exercise's sheet, and the segment that goes to each. */
+  .jumps {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 3px;
+    margin: 0 var(--k-side) 12px;
+    padding: 4px;
+    border-radius: 11px;
+    background: #0d0e10;
+    box-shadow:
+      0 1px 0 #ffffff24,
+      0 2px 4px #000 inset;
+  }
+
+  .jumps > button {
+    min-height: 46px;
+    flex: 1 1 auto;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: #cfd4d8;
+    font-size: 0.9375rem;
+    font-weight: 550;
+    font-stretch: 104%;
+    line-height: 1.15;
+    cursor: pointer;
+  }
+
+  .jumps > button[aria-current='true'] {
+    background: var(--k-steel);
+    box-shadow: 0 1px 3px #000;
+    color: var(--k-steel-ink);
+  }
+
+  .part {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .part + .part {
+    padding-top: 20px;
+    border-top: 1px solid var(--k-cut);
+    box-shadow: 0 1px 0 var(--k-lift) inset;
+  }
+
+  .part > :first-child {
+    padding-top: 0;
+    border-top: 0;
+    box-shadow: none;
+  }
+
+  .protect {
+    min-height: 52px;
+    padding: 5px 14px;
+    border: 0;
+    border-radius: 11px;
+    background: var(--k-hot);
+    box-shadow: var(--k-hot-edge);
+    color: var(--a1);
+    font-size: 1.0625rem;
+    font-weight: 650;
+    font-stretch: 116%;
+    cursor: pointer;
+  }
+}

@@ -29,9 +29,35 @@ const localURL = `http://127.0.0.1:${port}${base}`;
 const deployedURL = process.env.E2E_BASE_URL;
 const baseURL = deployedURL ?? localURL;
 
+/**
+ * The app wears Knurl until the lifter chooses (docs/reports/knurl-look.md), so the suite sees
+ * Knurl. In Classic the setting is saved before the first page opens: the `classic` project runs the
+ * main paths there, and E2E_LOOK=classic runs every test there.
+ */
+const classicLook = {
+  cookies: [],
+  origins: [baseURL, `http://127.0.0.1:4175${base}`].map((url) => ({
+    origin: new URL(url).origin,
+    localStorage: [
+      {
+        name: 'wc.v1.settings',
+        value: JSON.stringify({
+          schemaVersion: 1,
+          onboardingCompletedAt: null,
+          lastExportAt: null,
+          lastImportAt: null,
+          look: 'classic',
+        }),
+      },
+    ],
+  })),
+};
+const allClassic = process.env.E2E_LOOK === 'classic';
+
 const pixel7 = { ...devices['Pixel 7'], deviceScaleFactor: 2 };
 const smokeSpecs =
-  /(smoke|onboarding|library|duration|recalibration|activeWorkout|startingLoads|coachRound|sessionPolish|cloud|cloudSetup|cloudRecovery|loggerFixes|loadingRound|plates|sessionContext|alerts|maxAndWeights|styles|timing|sessionReopen|barcode|storage|midWorkout|swaps|bodyweight|roundF|roundG|roundH|roundI|roundIPhone|roundK|roundL|roundM|holdAndPain|coachAndHints|coach|progress|media|howTo|dataSafety|a11y|zoom|screenshots|physiqueGoal|planningLimits|standInSets)\.spec\.ts/;
+  /(smoke|onboarding|library|duration|recalibration|activeWorkout|startingLoads|coachRound|sessionPolish|cloud|cloudSetup|cloudRecovery|loggerFixes|loadingRound|plates|sessionContext|alerts|maxAndWeights|styles|timing|sessionReopen|barcode|storage|midWorkout|swaps|bodyweight|roundF|roundG|roundH|roundI|roundIPhone|roundK|roundL|roundM|holdAndPain|coachAndHints|coach|progress|media|howTo|dataSafety|a11y|zoom|screenshots|physiqueGoal|planningLimits|standInSets|knurlLook)\.spec\.ts/;
+const classicSpecs = /(smoke|activeWorkout|recalibration|plates|a11y|zoom)\.spec\.ts/;
 const pwaSpecs = /pwa\.spec\.ts/;
 /**
  * The installed app moving to a new release (Maintenance 25): two real builds served one at a
@@ -56,6 +82,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     serviceWorkers: 'block',
+    ...(allClassic ? { storageState: classicLook } : {}),
   },
   projects: [
     {
@@ -75,9 +102,14 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
     },
     {
+      name: 'classic',
+      testMatch: classicSpecs,
+      use: { ...pixel7, storageState: classicLook },
+    },
+    {
       name: 'pwa',
       testMatch: pwaSpecs,
-      dependencies: ['android-412', 'android-360', 'desktop'],
+      dependencies: ['android-412', 'android-360', 'desktop', 'classic'],
       use: { ...pixel7, serviceWorkers: 'allow' },
     },
     {

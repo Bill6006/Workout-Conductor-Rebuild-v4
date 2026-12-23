@@ -1,4 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import type { Look } from '../../core/look/look';
+import { useLook } from '../../core/look/useLook';
 import type { TempoPhase } from '../../features/workout/tempo';
 import { useReducedMotion } from '../ExerciseDetail/useReducedMotion';
 import { fillKeyframes, phaseWindows } from './tempoKeyframes';
@@ -13,6 +15,9 @@ interface TempoBarProps {
   trackEnd?: ReactNode;
 }
 
+/** How far a phase dims while another plays: on Knurl's steel it stays bright enough to read. */
+const WAITING: Record<Look, number> = { classic: 0.45, knurl: 0.62 };
+
 /**
  * One rep as a loading bar: the fill rises at the lifting pace, holds at the
  * top for the squeeze, drops at the lowering pace, and pauses at the bottom,
@@ -24,6 +29,7 @@ export function TempoBar({ phases, totalSeconds, showLegend = true, trackEnd }: 
   const fillRef = useRef<HTMLSpanElement>(null);
   const legendRef = useRef<HTMLUListElement>(null);
   const reducedMotion = useReducedMotion();
+  const waiting = WAITING[useLook()];
   const shown = phases.filter((phase) => phase.seconds > 0);
   const description = shown
     .map(
@@ -50,12 +56,12 @@ export function TempoBar({ phases, totalSeconds, showLegend = true, trackEnd }: 
       animations.push(
         item.animate(
           [
-            { opacity: 0.45, offset: 0 },
-            { opacity: 0.45, offset: window.start },
+            { opacity: waiting, offset: 0 },
+            { opacity: waiting, offset: window.start },
             { opacity: 1, offset: window.start },
             { opacity: 1, offset: window.end },
-            { opacity: 0.45, offset: window.end },
-            { opacity: 0.45, offset: 1 },
+            { opacity: waiting, offset: window.end },
+            { opacity: waiting, offset: 1 },
           ],
           options,
         ),
@@ -66,7 +72,7 @@ export function TempoBar({ phases, totalSeconds, showLegend = true, trackEnd }: 
     };
     // The signature captures every phase's seconds; phases itself is a new array each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signature, totalSeconds, reducedMotion]);
+  }, [signature, totalSeconds, reducedMotion, waiting]);
 
   return (
     <div

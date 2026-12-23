@@ -299,3 +299,486 @@
   opacity: 0.4;
   cursor: not-allowed;
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  .label {
+    font-weight: 600;
+  }
+
+  .hint {
+    font-size: 0.875rem;
+  }
+
+  .error {
+    font-size: 0.875rem;
+    color: var(--k-care-text);
+  }
+
+  /* Keys: what is picked is light steel. */
+  .chip {
+    min-height: 46px;
+    padding: 7px 13px;
+    border: 0;
+    border-radius: 11px;
+    background: var(--k-key);
+    box-shadow: var(--k-key-edge);
+    color: var(--k-ink);
+    font-size: 0.9375rem;
+    font-weight: 550;
+    font-stretch: 106%;
+    line-height: 1.2;
+    transition: none;
+  }
+
+  .chipCompact {
+    padding: 6px 12px;
+    text-align: center;
+  }
+
+  .chip[aria-checked='true'],
+  .chip[aria-pressed='true'] {
+    background: var(--k-steel);
+    color: var(--k-steel-ink);
+  }
+
+  .chipDescription {
+    font-size: 0.875rem;
+    font-weight: 400;
+    font-stretch: 100%;
+    line-height: 1.36;
+  }
+
+  .chip[aria-checked='true'] .chipDescription,
+  .chip[aria-pressed='true'] .chipDescription {
+    color: #2f3539;
+  }
+
+  /* A longer list, a line to each choice: a rack's upright, with the pin in the hole you picked. */
+  .chipsStack {
+    position: relative;
+    gap: 0;
+    padding-left: 48px;
+  }
+
+  .chipsStack::before {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 30px;
+    border-radius: 4px;
+    background:
+      var(--k-brush),
+      linear-gradient(90deg, #292e33, #767f87 16%, #a8b0b7 44%, #687179 78%, #23282c);
+    box-shadow:
+      0 0 0 1px #07090a,
+      0 6px 12px -4px #000c;
+    content: '';
+  }
+
+  .chipsStack .chip,
+  .chipsStack .chip[aria-checked='true'] {
+    position: relative;
+    justify-content: center;
+    min-height: 60px;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--k-cut);
+    border-radius: 0;
+    background: none;
+    box-shadow: var(--k-line);
+    color: var(--k-ink);
+    font-size: 1.0625rem;
+    font-weight: 600;
+    font-stretch: 100%;
+  }
+
+  .chipsStack .chip:last-child {
+    border-bottom: 0;
+    box-shadow: none;
+  }
+
+  .chipsStack .chip .chipDescription {
+    color: var(--k-dim);
+  }
+
+  .chipsStack .chip::before {
+    position: absolute;
+    top: 50%;
+    left: -41px;
+    width: 16px;
+    height: 16px;
+    margin-top: -8px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 30%, #000, #15181b);
+    box-shadow:
+      0 1px 0 #ffffff59,
+      0 1px 2px #000 inset;
+    content: '';
+  }
+
+  .chipsStack .chip[aria-checked='true']::before {
+    left: -45px;
+    width: 24px;
+    height: 24px;
+    margin-top: -12px;
+    background: radial-gradient(circle at 38% 32%, var(--a31), var(--a18) 46%, var(--a8));
+    box-shadow:
+      0 0 0 2px #0c0d0f,
+      0 4px 7px #000b;
+  }
+
+  .chipsStack .chip[aria-checked='true']::after {
+    position: absolute;
+    top: 50%;
+    left: -19px;
+    width: 12px;
+    height: 8px;
+    margin-top: -4px;
+    border-radius: 0 3px 3px 0;
+    background: var(--k-slider);
+    box-shadow: 0 0 0 1px #0a0c0d;
+    content: '';
+  }
+
+  /* A switch: a knurled puck in a groove. */
+  .toggle {
+    min-height: 60px;
+    padding: 8px 0;
+  }
+
+  .toggleLabel {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .toggleDescription {
+    font-size: 0.875rem;
+    line-height: 1.38;
+  }
+
+  .track {
+    width: 64px;
+    height: 34px;
+    border: 0;
+    border-radius: 9px;
+    background: #0b0d0e;
+    box-shadow:
+      0 1px 0 #ffffff2e,
+      0 2px 4px #000 inset;
+  }
+
+  .track::before {
+    position: absolute;
+    top: 0;
+    right: 8px;
+    color: var(--k-dim);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 34px;
+    content: 'Off';
+  }
+
+  .knob,
+  .toggle[aria-checked='true'] .knob {
+    width: 27px;
+    height: 28px;
+    border-radius: 6px;
+    background: var(--k-grip-upright);
+    box-shadow:
+      0 0 0 1px #050606,
+      0 1px 0 #fff6 inset;
+  }
+
+  .knob::after {
+    position: absolute;
+    top: 5px;
+    bottom: 5px;
+    left: 12px;
+    width: 3px;
+    border-radius: 2px;
+    background: #8b949b;
+    content: '';
+  }
+
+  .toggle[aria-checked='true'] .track {
+    background: var(--k-switch-on);
+  }
+
+  .toggle[aria-checked='true'] .track::before {
+    right: auto;
+    left: 9px;
+    color: var(--a1);
+    content: 'On';
+  }
+
+  .toggle[aria-checked='true'] .knob {
+    transform: translateX(31px);
+  }
+
+  .toggle[aria-checked='true'] .knob::after {
+    background: #fff;
+  }
+
+  /* Fields are sunk into the steel. */
+  .input,
+  .textarea {
+    min-height: 54px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--k-well);
+    box-shadow: var(--k-well-edge);
+    font-size: 1.0625rem;
+    font-weight: 500;
+  }
+
+  .textarea {
+    min-height: 92px;
+    font-size: 1rem;
+    font-weight: 400;
+  }
+
+  .input::placeholder,
+  .textarea::placeholder {
+    font-weight: 400;
+  }
+
+  /* A list to pick from: the browser's own menu, under an arrow of the app's. */
+  select.input {
+    padding-right: 44px;
+    appearance: none;
+    background:
+      linear-gradient(45deg, #0000 50%, var(--k-dim) 50%) calc(100% - 23px) 52% / 6px 6px no-repeat,
+      linear-gradient(-45deg, #0000 50%, var(--k-dim) 50%) calc(100% - 17px) 52% / 6px 6px no-repeat,
+      var(--k-well);
+  }
+
+  /* A file to choose: its button is one of the app's keys. */
+  .input[type='file'] {
+    padding: 6px;
+    color: var(--k-dim);
+    font-size: 0.9375rem;
+    line-height: 42px;
+  }
+
+  .input[type='file']::file-selector-button {
+    min-height: 42px;
+    margin-right: 12px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 7px;
+    background: var(--k-key);
+    box-shadow: var(--k-key-edge);
+    color: var(--color-text);
+    font: inherit;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .unit {
+    font-size: 0.9375rem;
+    font-weight: 450;
+  }
+
+  .tag {
+    min-height: 40px;
+    border: 0;
+    border-radius: 9px;
+    background: var(--k-steel);
+    color: var(--k-steel-ink);
+    font-size: 0.9375rem;
+    font-weight: 550;
+  }
+
+  .tagRemove {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    background: #0002;
+    color: var(--k-steel-ink);
+  }
+
+  .suggestion {
+    min-height: 40px;
+    padding: 6px 12px;
+    border: 1px dashed #8b949b99;
+    border-radius: 9px;
+    color: var(--k-ink);
+    font-size: 0.9rem;
+  }
+
+  .suggestion:hover {
+    border-color: #dfe3e6;
+  }
+
+  .addButton {
+    min-height: 54px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--k-key);
+    box-shadow: var(--k-key-edge);
+    font-weight: 550;
+  }
+
+  /* Four across, each as wide as the next; fewer where the words need the room. */
+  .chipsFour[role] {
+    display: grid;
+    grid-auto-columns: auto;
+    grid-auto-flow: row;
+    grid-template-columns: repeat(auto-fit, minmax(min(4.5rem, 100%), 1fr));
+    gap: 8px;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .chipsFour > button {
+    min-height: 48px;
+    align-items: center;
+    justify-content: center;
+    padding: 5px 2px;
+    border: 0;
+    border-radius: 11px;
+    background: var(--k-key);
+    box-shadow: var(--k-key-edge);
+    color: var(--k-ink);
+    font-size: 0.9375rem;
+    font-weight: 550;
+    font-stretch: 100%;
+    line-height: 1.15;
+    text-align: center;
+  }
+
+  .chipsFour > button[aria-checked='true'],
+  .chipsFour > button[aria-pressed='true'] {
+    background: var(--k-steel);
+    color: var(--k-steel-ink);
+  }
+
+  /* A short choice in one groove. */
+  .chipsSegment[role] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    padding: 4px;
+    border-radius: 11px;
+    background: #0d0e10;
+    box-shadow:
+      0 1px 0 #ffffff24,
+      0 2px 4px #000 inset;
+  }
+
+  .chipsSegment > button {
+    min-height: 46px;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: none;
+    box-shadow: none;
+    color: #cfd4d8;
+    text-align: center;
+  }
+
+  .chipsSegment > button[aria-checked='true'] {
+    background: var(--k-steel);
+    box-shadow: 0 1px 3px #000;
+    color: var(--k-steel-ink);
+  }
+
+  /* A scale: a groove with a stop to each word, and a knurled puck on the one picked. Where the page
+     is zoomed or the text large, its words need more room than a stop gives, and it is chips. */
+  @media (min-width: 20.5em) {
+    .chipsScale[role] {
+      position: relative;
+      display: grid;
+      grid-auto-columns: minmax(0, 1fr);
+      grid-auto-flow: column;
+      grid-template-columns: none;
+      gap: 0;
+      padding: 0 0 14px;
+      border-bottom: 1px solid var(--k-cut);
+      border-radius: 0;
+      background: none;
+      box-shadow: var(--k-line);
+    }
+
+    .chipsScale::before {
+      position: absolute;
+      top: 20px;
+      right: 10%;
+      left: 10%;
+      height: 8px;
+      border-radius: 4px;
+      background: #0b0d0e;
+      box-shadow:
+        0 1px 0 #ffffff26,
+        0 1px 3px #000 inset;
+      content: '';
+    }
+
+    .chipsScale > button[role] {
+      position: relative;
+      min-height: 72px;
+      justify-content: flex-start;
+      padding: 49px 1px 2px;
+      border: 0;
+      border-radius: 8px;
+      background: none;
+      box-shadow: none;
+      color: var(--k-dim);
+      font-size: min(0.875rem, 3.7vw);
+      font-weight: 450;
+      font-stretch: 100%;
+      line-height: 1.2;
+      text-align: center;
+    }
+
+    .chipsScale > button[aria-checked='true'] {
+      color: #fff;
+      font-weight: 600;
+      font-stretch: 106%;
+    }
+
+    .chipsScale > button::before {
+      position: absolute;
+      top: 22px;
+      left: 50%;
+      width: 4px;
+      height: 4px;
+      margin-left: -2px;
+      border-radius: 50%;
+      background: #7c858c;
+      content: '';
+    }
+
+    .chipsScale > button[aria-checked='true']::before {
+      top: 4px;
+      width: 36px;
+      height: 40px;
+      margin-left: -18px;
+      border-radius: 8px;
+      background:
+        linear-gradient(var(--a18), var(--a18)) 50% / 4px 24px no-repeat,
+        var(--k-grip-upright);
+      box-shadow:
+        0 0 0 1px #050606,
+        0 1px 0 #fff6 inset,
+        0 8px 12px -4px #000c;
+    }
+  }
+
+  .input::placeholder,
+  .textArea::placeholder {
+    color: #969fa6;
+    opacity: 1;
+  }
+
+  .chipCompact:has(.chipDescription) {
+    align-items: flex-start;
+    justify-content: flex-start;
+    text-align: left;
+  }
+}

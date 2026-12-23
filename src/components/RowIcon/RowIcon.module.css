@@ -1,0 +1,23 @@
+/* A setting's sign on a steel tile, on the page only in Knurl (docs/reports/knurl-look.md). */
+.tile {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  place-items: center;
+  border-radius: 10px;
+  background: linear-gradient(#3d454e, #262c33);
+  box-shadow: var(--k-key-edge);
+  color: var(--a22);
+}
+
+.tile svg {
+  display: block;
+  width: 23px;
+  height: 23px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.1;
+}

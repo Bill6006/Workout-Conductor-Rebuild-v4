@@ -642,3 +642,667 @@
 .tabGroup {
   display: contents;
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+/* The strip that stays on top is taller than the other pages' bar: what is scrolled to clears it. */
+:global(:root[data-look='knurl']):has(.live) {
+  scroll-padding-top: calc(var(--safe-top) + 126px);
+}
+
+:global(:where(:root[data-look='knurl'])) {
+  /* Under way: the session, its clock and Pause in a strip that stays on top. */
+  .live {
+    position: sticky;
+    z-index: 12;
+    top: 0;
+    flex: none;
+    margin: 0 calc(-1 * var(--k-side));
+    padding: calc(var(--safe-top) + 12px) 16px 12px;
+    background: var(--k-grain), var(--k-page-top);
+    box-shadow:
+      0 1px 0 #000,
+      0 2px 0 var(--k-lift);
+  }
+
+  @media (max-height: 500px) {
+    .live {
+      position: relative;
+    }
+  }
+
+  .unseen {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .liveRow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 9px;
+  }
+
+  .stats {
+    flex: 1;
+    gap: 10px;
+    grid-template-columns: 1fr 1.3fr 0.8fr;
+  }
+
+  .stat {
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+    gap: 4px;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .statLabel {
+    color: var(--k-dim);
+    font-size: 0.875rem;
+    font-weight: 400;
+    line-height: 1.1;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .statValue {
+    font-size: 1.0625rem;
+    font-weight: 600;
+    font-stretch: 122%;
+    line-height: 1.05;
+    letter-spacing: -0.01em;
+  }
+
+  .pauseButton {
+    min-width: 82px;
+    min-height: 46px;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 11px;
+    background: var(--k-key);
+    box-shadow: var(--k-key-edge);
+    font-size: 0.9375rem;
+    font-weight: 550;
+    font-stretch: 108%;
+  }
+
+  .pausedLine {
+    padding: 14px 0 0;
+    color: var(--k-ink);
+    font-weight: 550;
+  }
+
+  .stage {
+    display: contents;
+  }
+
+  .work,
+  .dock {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* The dock: the numbers, the one button and the exercise's tools, in reach of the thumb while the
+     exercise is on the screen. With notes or plates open it is part of the page. */
+  .dock {
+    margin: 0 calc(-1 * var(--k-side));
+    background: var(--k-dock);
+    box-shadow: var(--k-dock-edge);
+  }
+
+  @media (min-height: 720px) {
+    .dock[data-docked='true']:not(:has(.panelBody)) {
+      position: sticky;
+      z-index: 10;
+      bottom: calc(var(--nav-height) + var(--safe-bottom));
+    }
+
+    /* The rest shares the bottom with it: while it runs, the rest has it; done, it is one line, and
+       the numbers stand over it. */
+    .stage:has(> [data-done='false']) .dock:nth-child(n) {
+      position: static;
+    }
+
+    .stage:has(> [data-done='true']) .dock:nth-child(n) {
+      bottom: calc(var(--nav-height) + var(--safe-bottom) + 66px);
+    }
+  }
+
+  /* What the last change did, with its way back. */
+  .summary {
+    gap: 10px;
+    margin: 14px 0 0;
+    padding: 12px 12px 12px 16px;
+    border: 0;
+    border-radius: 13px;
+    background: var(--k-slab);
+    box-shadow: var(--k-slab-edge);
+  }
+
+  .summaryText {
+    font-size: 0.96875rem;
+    line-height: 1.38;
+  }
+
+  .summaryActions {
+    gap: 8px;
+  }
+
+  .endEarly,
+  .smallButton,
+  .undo {
+    min-height: 46px;
+    padding: 5px 14px;
+    border: 0;
+    border-radius: 11px;
+    background: var(--k-key);
+    box-shadow: var(--k-key-edge);
+    color: var(--k-ink);
+    font-size: 0.9375rem;
+    font-weight: 550;
+    font-stretch: 108%;
+    line-height: 1.2;
+    text-decoration: none;
+  }
+
+  .endEarly {
+    align-self: stretch;
+    min-height: 52px;
+  }
+
+  /* The sets done, and those to come. */
+  .sets {
+    margin: 0 0 14px;
+  }
+
+  .setRow,
+  .setRow[data-state='upcoming'] {
+    min-height: 46px;
+    gap: 0 10px;
+    padding: 2px 0;
+    border-bottom: 1px solid var(--k-cut);
+    box-shadow: var(--k-line);
+  }
+
+  .setRow:last-child {
+    border-bottom: 0;
+    box-shadow: none;
+  }
+
+  .setName {
+    min-width: 4.8rem;
+    color: var(--k-dim);
+    font-size: 0.9375rem;
+    font-weight: 500;
+  }
+
+  .setRow[data-state='upcoming'] .setName {
+    color: var(--k-ink);
+  }
+
+  .setValue {
+    gap: 10px;
+    min-height: 42px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    font-stretch: 112%;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .check {
+    width: 20px;
+    height: 24px;
+    border-radius: 4px;
+    background:
+      linear-gradient(90deg, #fff5, #fff0 12%, #0000 86%, #0005), var(--k-brush),
+      linear-gradient(#f3f6f8, #bcc3c9 42%, #737b83 90%);
+    box-shadow: 0 0 0 1px #06080b;
+    color: #101415;
+    font-size: 0.8125rem;
+  }
+
+  .setTarget {
+    font-size: 0.9375rem;
+  }
+
+  .setAside {
+    color: var(--k-dim);
+    font-size: 0.875rem;
+  }
+
+  .setsToggle {
+    min-height: 42px;
+    color: var(--k-dim);
+    font-size: 0.9375rem;
+    font-weight: 450;
+  }
+
+  .warmupActions,
+  .dock > .panelNote {
+    padding: 0 16px 10px;
+  }
+
+  /* The exercise's own tools, on the same steel as the numbers. */
+  .panels {
+    gap: 0;
+    padding: 0 16px 8px;
+  }
+
+  .panelTabs {
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+
+  .panelTab {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 48px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: #e3e6e9;
+    font-size: 0.9375rem;
+    font-weight: 550;
+  }
+
+  .tabGroup ~ .panelTab,
+  .panelTab + .tabGroup .panelTab,
+  .panelTab + .panelTab {
+    box-shadow:
+      -1px 0 0 #000,
+      -2px 0 0 var(--k-lift);
+  }
+
+  .panelTab[aria-selected='true'] {
+    color: #fff;
+  }
+
+  .panelTab[aria-selected='true']::after {
+    position: absolute;
+    right: 22%;
+    bottom: 6px;
+    left: 22%;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--a18);
+    content: '';
+  }
+
+  .panelBody {
+    gap: 12px;
+    margin: 4px -16px 0;
+    padding: 16px 20px;
+    border: 0;
+    border-top: 1px solid #000;
+    border-radius: 0;
+    background: none;
+    box-shadow: 0 1px 0 var(--k-lift) inset;
+  }
+
+  .panelTitle,
+  .panelLabel {
+    color: var(--k-ink);
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .panelLabel {
+    color: var(--k-dim);
+    font-size: 0.90625rem;
+    font-weight: 450;
+  }
+
+  .panelNote,
+  .panelList {
+    color: var(--k-dim);
+    font-size: 0.90625rem;
+    line-height: 1.42;
+  }
+
+  .textarea {
+    min-height: 92px;
+    padding: 12px 14px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--k-well);
+    box-shadow: var(--k-well-edge);
+    font-size: 1rem;
+  }
+
+  .linkButton,
+  .textButton {
+    min-height: 44px;
+    padding: 0 2px;
+    color: var(--k-ink);
+    font-size: 0.9375rem;
+    font-weight: 550;
+    text-decoration: underline;
+    text-decoration-color: var(--a18);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
+
+  .finishButton {
+    position: relative;
+    min-height: 64px;
+    padding: 8px 40px;
+    overflow: hidden;
+    border-radius: 13px;
+    background: var(--k-hot);
+    box-shadow: var(--k-hot-edge);
+    color: var(--a1);
+    font-size: 1.21875rem;
+    font-weight: 650;
+    font-stretch: 122%;
+    letter-spacing: -0.01em;
+  }
+
+  .finishButton::before,
+  .finishButton::after {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 30px;
+    background: var(--k-grip-end);
+    box-shadow: 0 0 0 1px #0007;
+    content: '';
+  }
+
+  .finishButton::before {
+    left: 0;
+  }
+
+  .finishButton::after {
+    right: 0;
+  }
+
+  /* A segment of light steel in a sunk groove: what is chosen. */
+  .ratingGroup,
+  .modeSwitch {
+    gap: 3px;
+    padding: 4px;
+    border: 0;
+    border-radius: 11px;
+    background: #0d0e10;
+    box-shadow:
+      0 1px 0 #ffffff24,
+      0 2px 4px #000 inset;
+  }
+
+  .ratingGroup {
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    grid-template-columns: none;
+  }
+
+  @media (max-width: 300px) {
+    .ratingGroup {
+      grid-auto-flow: row;
+    }
+  }
+
+  .ratingChip,
+  .modeButton {
+    min-height: 46px;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: #cfd4d8;
+    font-size: 0.9375rem;
+    font-weight: 550;
+    font-stretch: 104%;
+    line-height: 1.15;
+  }
+
+  .ratingChip[aria-checked='true'],
+  .modeButton[aria-pressed='true'] {
+    background: var(--k-steel);
+    box-shadow: 0 1px 3px #000;
+    color: var(--k-steel-ink);
+  }
+
+  .ratingActions {
+    gap: 10px;
+  }
+
+  .completionGrid {
+    gap: 0;
+    margin: 4px calc(-1 * var(--k-side)) 0;
+    border-top: 1px solid var(--k-cut);
+  }
+
+  .completionGrid > * {
+    padding: 14px 14px 13px var(--k-side);
+    border-bottom: 1px solid var(--k-cut);
+    box-shadow: var(--k-line);
+  }
+
+  .completionGrid > :nth-child(even) {
+    border-left: 1px solid var(--k-cut);
+  }
+
+  .completionGrid .statValue {
+    font-size: 1.875rem;
+    letter-spacing: -0.03em;
+  }
+
+  .completionGrid .statSub {
+    order: -1;
+  }
+
+  .statSub {
+    color: var(--k-dim);
+    font-size: 0.875rem;
+  }
+
+  .chips {
+    gap: 8px;
+  }
+
+  .chip {
+    padding: 5px 8px;
+    border-radius: 5px;
+    background: #0d0f11;
+    box-shadow:
+      0 1px 0 var(--k-lift),
+      0 0 0 1px #000 inset;
+    color: #dfe3e6;
+    font-size: 0.875rem;
+    font-weight: 550;
+    font-stretch: 106%;
+    line-height: 1.1;
+  }
+
+  .prChip {
+    background: linear-gradient(#f4f5f6, #bfc5cb);
+    box-shadow: none;
+    color: var(--k-steel-ink);
+  }
+
+  .rangeRow {
+    gap: 10px;
+  }
+
+  .rangeLabel {
+    color: var(--k-dim);
+    font-size: 0.875rem;
+    font-weight: 450;
+  }
+
+  .plateText {
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+
+  .plateButtons {
+    gap: 7px;
+  }
+
+  .plateChip {
+    min-height: 52px;
+    border: 0;
+    border-radius: 7px;
+    background:
+      linear-gradient(#fff3, #fff0 30%), var(--plate-fill, linear-gradient(#4d555c, #353c41));
+    box-shadow:
+      0 0 0 1px #07090a,
+      0 1px 0 #ffffff59 inset;
+    color: var(--plate-ink, #fff);
+    font-size: 1.0625rem;
+    font-weight: 650;
+  }
+
+  .plateChip[data-state='off'] {
+    background: #0d0f11;
+    box-shadow: 0 0 0 1px #4a5259 inset;
+    color: var(--k-dim);
+  }
+
+  /* Every part of the day, and where you are in it. */
+  .listDetails {
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .listSummary {
+    display: flex;
+    min-height: 60px;
+    align-items: center;
+    padding: 0;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    list-style: none;
+  }
+
+  .listSummary::-webkit-details-marker {
+    display: none;
+  }
+
+  .listSummary::after {
+    width: 9px;
+    height: 9px;
+    margin-right: 5px;
+    margin-left: auto;
+    border: solid var(--k-dim);
+    border-width: 2px 2px 0 0;
+    transform: rotate(45deg);
+    content: '';
+  }
+
+  .listDetails[open] .listSummary::after {
+    transform: rotate(135deg);
+  }
+
+  .list {
+    padding: 0 0 12px;
+    counter-reset: part;
+  }
+
+  .listRow {
+    border-top: 1px solid #ffffff14;
+    box-shadow: 0 -1px 0 var(--k-cut);
+    counter-increment: part;
+  }
+
+  .listButton {
+    min-height: 56px;
+    gap: 12px;
+  }
+
+  .listButton::before {
+    display: grid;
+    width: 28px;
+    height: 34px;
+    flex: none;
+    place-items: center;
+    border-radius: 5px;
+    background: linear-gradient(#4d555c, #353c41 50%, #24292d);
+    box-shadow: 0 0 0 1px #06080b;
+    color: #cdd2d7;
+    font-size: 1.0625rem;
+    font-weight: 680;
+    content: counter(part);
+  }
+
+  .listRow[data-state='done'] .listButton::before {
+    background: linear-gradient(#f3f6f8, #bcc3c9 42%, #737b83 90%);
+    color: #101415;
+  }
+
+  .listRow[data-state='current'] .listButton::before {
+    background: var(--k-hot);
+    color: var(--a1);
+  }
+
+  .listLabel {
+    flex: 1;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .listRow[data-state='done'] .listLabel {
+    color: var(--k-dim);
+    text-decoration: none;
+  }
+
+  .listRow[data-state='current'] .listLabel {
+    color: #fff;
+  }
+
+  .listMeta {
+    color: var(--k-dim);
+    font-size: 0.9375rem;
+    font-weight: 550;
+  }
+
+  .listRow[data-state='current'] .listMeta {
+    color: var(--a24);
+  }
+
+  @media (max-width: 300px) {
+    .liveRow {
+      flex-wrap: wrap;
+    }
+  }
+
+  /* The session on its bar once every set is logged, and in the summary, under its name in large. */
+  .savedBar {
+    padding-top: 14px;
+  }
+
+  h2:has(+ .savedBar) {
+    font-size: min(2.5rem, 11vw);
+    font-stretch: 130%;
+    line-height: 1.08;
+    letter-spacing: -0.012em;
+  }
+
+  .endDock {
+    position: sticky;
+    z-index: 10;
+    bottom: calc(var(--nav-height) + var(--safe-bottom));
+    display: grid;
+    margin: auto calc(-1 * var(--k-side)) 0;
+    padding: 12px 16px 14px;
+    background: var(--k-dock);
+    box-shadow: var(--k-dock-edge);
+  }
+
+  .textarea::placeholder {
+    color: #969fa6;
+    opacity: 1;
+  }
+}

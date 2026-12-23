@@ -9,6 +9,7 @@ import { AdaptiveCoachCard } from '../../components/AdaptiveCoach/AdaptiveCoachC
 import { holdSounds, restSounds } from '../../core/alerts/restSounds';
 import { Button } from '../../components/Button/Button';
 import { Card } from '../../components/Card/Card';
+import { Dock } from '../../components/Dock/Dock';
 import { DurationSelector } from '../../components/DurationSelector/DurationSelector';
 import { ExerciseCard } from '../../components/ExerciseCard/ExerciseCard';
 import {
@@ -23,10 +24,13 @@ import { backOffNote, effortGuidance, restGuidance } from './effort';
 import { ProgressBar } from '../../components/ProgressBar/ProgressBar';
 import { RestTimer } from '../../components/RestTimer/RestTimer';
 import { ScreenHeader } from '../../components/Screen/Screen';
+import { SessionBar } from '../../components/SessionBar/SessionBar';
+import { sessionBar } from '../../components/SessionBar/barPlan';
 import { SetLogger, type SetLoggerValues } from '../../components/SetLogger/SetLogger';
 import { Sheet } from '../../components/Sheet/Sheet';
 import { SupersetGroup } from '../../components/SupersetGroup/SupersetGroup';
 import { useToast } from '../../components/Toast/useToast';
+import { useLook } from '../../core/look/useLook';
 import { explainSaveFailure } from '../../core/storage/explainSaveFailure';
 import {
   doneKeys,
@@ -100,6 +104,11 @@ function formatClock(seconds: number): string {
   const minutes = Math.floor(whole / 60);
   const rest = whole % 60;
   return `${minutes}:${rest.toString().padStart(2, '0')}`;
+}
+
+/** What a pair's or a circuit's move is called: A1 and A2, or its place in the circuit. */
+function memberPrefix(block: WorkoutBlock, index: number): string {
+  return block.kind === 'superset' ? `A${index + 1}` : `${index + 1}`;
 }
 
 function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
@@ -240,6 +249,7 @@ export function ActiveWorkoutScreen() {
   const [platesRequest, setPlatesRequest] = useState<{ entryId: string; at: number } | null>(null);
   const active = session?.status === 'active';
   const now = useTicker(1000, active);
+  const knurl = useLook() === 'knurl';
 
   if (!session || !profile || session.status === 'preview' || session.status === 'completed') {
     return null;
@@ -631,188 +641,223 @@ export function ActiveWorkoutScreen() {
         />
       ) : null;
 
-    return (
-      <>
-        <LoggedSets
-          entry={entry}
-          logged={logged}
+    const setsSoFar = (
+      <LoggedSets
+        entry={entry}
+        logged={logged}
+        units={units}
+        currentSetIndex={currentHere?.setIndex ?? null}
+        undoable={undoable}
+        onEdit={(setIndex) => setEditing({ entryId: entry.id, setIndex })}
+        onUndo={() => store.undoLastSet()}
+        compact={block.kind !== 'straight'}
+        checkSetIndex={checkHere}
+      />
+    );
+    // Docked, a set of a pair stands away from its move's name (Knurl).
+    const nameInPair =
+      block.kind === 'straight'
+        ? undefined
+        : `${memberPrefix(block, block.entries.indexOf(entry))} ${exercise.name}`;
+    const setLogger =
+      editingHere && editingSet ? (
+        <SetLogger
+          key={`edit-${entry.id}-${editingSet.index}`}
           units={units}
-          currentSetIndex={currentHere?.setIndex ?? null}
-          undoable={undoable}
-          onEdit={(setIndex) => setEditing({ entryId: entry.id, setIndex })}
-          onUndo={() => store.undoLastSet()}
-          compact={block.kind !== 'straight'}
-          checkSetIndex={checkHere}
+          target={{
+            kind: editingSet.kind,
+            reps: editingSet.targetReps,
+            rir: editingSet.targetRir,
+            weight: editingSet.targetWeight,
+            label: describeSetPosition(editingSet, entry),
+          }}
+          initial={loggedValues(session, entry.id, editingSet.index)}
+          reserveCheck={
+            logged.find((set) => set.setIndex === editingSet.index)?.reserveCheck ?? null
+          }
+          mode="edit"
+          hold={hold}
+          exerciseName={nameInPair}
+          noLoad={hasNoLoad(exercise)}
+          weightStep={step}
+          onCommit={(values) => commitEdit(entry.id, editingSet.index, values)}
+          question={slipFor(
+            editingSet.kind,
+            editingSet.targetReps,
+            editingSet.index,
+            editingSet.targetWeight,
+          )}
+          onCancel={() => setEditing(null)}
+          onDelete={() => {
+            setEditing(null);
+            store.deleteLoggedSet(entry.id, editingSet.index);
+          }}
+          disabled={calibrating}
         />
-        {editingHere && editingSet ? (
+      ) : currentHere ? (
+        <>
           <SetLogger
-            key={`edit-${entry.id}-${editingSet.index}`}
+            key={dialKey ?? undefined}
             units={units}
             target={{
-              kind: editingSet.kind,
-              reps: editingSet.targetReps,
-              rir: editingSet.targetRir,
-              weight: editingSet.targetWeight,
-              label: describeSetPosition(editingSet, entry),
+              kind: currentHere.kind,
+              reps: currentHere.set.targetReps,
+              rir: currentHere.set.targetRir,
+              weight: currentHere.set.targetWeight,
+              label: describeSetPosition(currentHere.set, entry),
             }}
-            initial={loggedValues(session, entry.id, editingSet.index)}
-            reserveCheck={
-              logged.find((set) => set.setIndex === editingSet.index)?.reserveCheck ?? null
+            initial={
+              dial ??
+              initialFor(
+                session,
+                entry,
+                currentHere.set,
+                previous?.weight ?? null,
+                step,
+                workingLogged,
+                hold,
+              )
             }
-            mode="edit"
             hold={hold}
-            noLoad={hasNoLoad(exercise)}
+            exerciseName={nameInPair}
+            filled={
+              holdHere && heldHere !== null
+                ? { reps: heldHere, nonce: `${holdHere.startedAt}|${heldHere}` }
+                : null
+            }
+            timer={
+              hold ? (
+                <HoldTimer
+                  hold={holdHere}
+                  seconds={currentHere.set.targetReps[0]}
+                  paused={paused}
+                  disabled={calibrating}
+                  onStart={() =>
+                    startHold(entry.id, currentHere.setIndex, currentHere.set.targetReps[0])
+                  }
+                  onStop={() => store.stopHold()}
+                />
+              ) : null
+            }
+            available={loading.available}
+            onWeightHintTap={
+              // A move with no load and no weight held has no Weights tab to open.
+              hasNoLoad(exercise) && !(draftWeight !== null && draftWeight > 0)
+                ? undefined
+                : () => setPlatesRequest({ entryId: entry.id, at: Date.now() })
+            }
+            note={
+              currentHere.set.kind === 'working' ? (entry.progression?.rack?.line ?? null) : null
+            }
+            mode="log"
+            reserveCheck={checkHere === currentHere.setIndex ? {} : null}
             weightStep={step}
-            onCommit={(values) => commitEdit(entry.id, editingSet.index, values)}
+            onCommit={(values) => commitLog(entry, currentHere.set, values)}
             question={slipFor(
-              editingSet.kind,
-              editingSet.targetReps,
-              editingSet.index,
-              editingSet.targetWeight,
+              currentHere.kind,
+              currentHere.set.targetReps,
+              undefined,
+              currentHere.set.targetWeight,
             )}
-            onCancel={() => setEditing(null)}
-            onDelete={() => {
-              setEditing(null);
-              store.deleteLoggedSet(entry.id, editingSet.index);
-            }}
             disabled={calibrating}
+            helper={helper}
+            noLoad={hasNoLoad(exercise)}
+            weightHint={
+              currentHere.set.targetWeight === null && hasNoLoad(exercise)
+                ? exercise.load === 'band'
+                  ? 'Band tension'
+                  : 'Bodyweight'
+                : undefined
+            }
+            onChange={(values) =>
+              setLiveWeights((current) => ({
+                ...current,
+                [entry.id]: { dial: dialKey ?? '', weight: values.weight },
+              }))
+            }
           />
-        ) : currentHere ? (
-          <>
-            <SetLogger
-              key={dialKey ?? undefined}
-              units={units}
-              target={{
-                kind: currentHere.kind,
-                reps: currentHere.set.targetReps,
-                rir: currentHere.set.targetRir,
-                weight: currentHere.set.targetWeight,
-                label: describeSetPosition(currentHere.set, entry),
-              }}
-              initial={
-                dial ??
-                initialFor(
-                  session,
-                  entry,
-                  currentHere.set,
-                  previous?.weight ?? null,
-                  step,
-                  workingLogged,
-                  hold,
-                )
-              }
-              hold={hold}
-              filled={
-                holdHere && heldHere !== null
-                  ? { reps: heldHere, nonce: `${holdHere.startedAt}|${heldHere}` }
-                  : null
-              }
-              timer={
-                hold ? (
-                  <HoldTimer
-                    hold={holdHere}
-                    seconds={currentHere.set.targetReps[0]}
-                    paused={paused}
-                    disabled={calibrating}
-                    onStart={() =>
-                      startHold(entry.id, currentHere.setIndex, currentHere.set.targetReps[0])
-                    }
-                    onStop={() => store.stopHold()}
-                  />
-                ) : null
-              }
-              available={loading.available}
-              onWeightHintTap={
-                // A move with no load and no weight held has no Weights tab to open.
-                hasNoLoad(exercise) && !(draftWeight !== null && draftWeight > 0)
-                  ? undefined
-                  : () => setPlatesRequest({ entryId: entry.id, at: Date.now() })
-              }
-              note={
-                currentHere.set.kind === 'working' ? (entry.progression?.rack?.line ?? null) : null
-              }
-              mode="log"
-              reserveCheck={checkHere === currentHere.setIndex ? {} : null}
-              weightStep={step}
-              onCommit={(values) => commitLog(entry, currentHere.set, values)}
-              question={slipFor(
-                currentHere.kind,
-                currentHere.set.targetReps,
-                undefined,
-                currentHere.set.targetWeight,
-              )}
-              disabled={calibrating}
-              helper={helper}
-              noLoad={hasNoLoad(exercise)}
-              weightHint={
-                currentHere.set.targetWeight === null && hasNoLoad(exercise)
-                  ? exercise.load === 'band'
-                    ? 'Band tension'
-                    : 'Bodyweight'
-                  : undefined
-              }
-              onChange={(values) =>
-                setLiveWeights((current) => ({
-                  ...current,
-                  [entry.id]: { dial: dialKey ?? '', weight: values.weight },
-                }))
-              }
-            />
-            {currentHere.kind === 'warmup' ? (
-              <div className={styles.warmupActions}>
-                <button
-                  type="button"
-                  className={styles.smallButton}
-                  onClick={() => store.skipWarmup(entry.id)}
-                  data-testid="skip-warmup"
-                >
-                  Skip warm-up sets
-                </button>
-                <span className={styles.panelNote}>Ramp sets never count as working sets.</span>
-              </div>
-            ) : null}
-            {currentHere.kind === 'working' &&
-            !anyWeights &&
-            workoutCount > 0 &&
-            !hasNoLoad(exercise) ? (
-              <p className={styles.panelNote} data-testid="logging-note">
-                No weights logged yet. Targets follow your last logged load.
-              </p>
-            ) : null}
-          </>
-        ) : null}
-        <EntryPanels
-          entry={entry}
-          block={block}
-          exercise={exercise}
-          units={units}
-          currentWeight={draftWeight}
-          loading={loading}
-          spec={specFor(currentLocation?.loading, exercise)}
-          placeLoading={currentLocation?.loading}
-          hand={handWeightsAt(currentLocation?.equipment ?? []) ?? undefined}
-          placeName={currentLocation?.name ?? 'this place'}
-          missingPlates={session.loading.missingPlates}
-          onSaveLoading={(spec) =>
-            currentLocation
-              ? store.saveLoading(currentLocation.id, loadingKeyFor(exercise), spec)
-              : Promise.reject(new Error('Pick a place on Today first.'))
-          }
-          onSaveMachine={(specs) =>
-            currentLocation
-              ? store.saveLoadings(currentLocation.id, specs)
-              : Promise.reject(new Error('Pick a place on Today first.'))
-          }
-          onSetMissingPlates={(plates) => store.setMissingPlates(plates)}
-          openRequest={
-            platesRequest?.entryId === entry.id ? { panel: 'plates', at: platesRequest.at } : null
-          }
-          instruction={instructions.find((item) => item.exerciseId === entry.exerciseId)}
-          onSaveNotes={(notes, cues) => store.saveExerciseNotes(entry.exerciseId, { notes, cues })}
-          onHowTo={() => setHowTo({ entry, block })}
-          onOptions={() => setSelected({ entry, block })}
-        />
-      </>
+          {currentHere.kind === 'warmup' ? (
+            <div className={styles.warmupActions}>
+              <button
+                type="button"
+                className={styles.smallButton}
+                onClick={() => store.skipWarmup(entry.id)}
+                data-testid="skip-warmup"
+              >
+                Skip warm-up sets
+              </button>
+              <span className={styles.panelNote}>Ramp sets never count as working sets.</span>
+            </div>
+          ) : null}
+          {currentHere.kind === 'working' &&
+          !anyWeights &&
+          workoutCount > 0 &&
+          !hasNoLoad(exercise) ? (
+            <p className={styles.panelNote} data-testid="logging-note">
+              No weights logged yet. Targets follow your last logged load.
+            </p>
+          ) : null}
+        </>
+      ) : null;
+    const panels = (
+      <EntryPanels
+        entry={entry}
+        block={block}
+        exercise={exercise}
+        units={units}
+        currentWeight={draftWeight}
+        loading={loading}
+        spec={specFor(currentLocation?.loading, exercise)}
+        placeLoading={currentLocation?.loading}
+        hand={handWeightsAt(currentLocation?.equipment ?? []) ?? undefined}
+        placeName={currentLocation?.name ?? 'this place'}
+        missingPlates={session.loading.missingPlates}
+        onSaveLoading={(spec) =>
+          currentLocation
+            ? store.saveLoading(currentLocation.id, loadingKeyFor(exercise), spec)
+            : Promise.reject(new Error('Pick a place on Today first.'))
+        }
+        onSaveMachine={(specs) =>
+          currentLocation
+            ? store.saveLoadings(currentLocation.id, specs)
+            : Promise.reject(new Error('Pick a place on Today first.'))
+        }
+        onSetMissingPlates={(plates) => store.setMissingPlates(plates)}
+        openRequest={
+          platesRequest?.entryId === entry.id ? { panel: 'plates', at: platesRequest.at } : null
+        }
+        instruction={instructions.find((item) => item.exerciseId === entry.exerciseId)}
+        onSaveNotes={(notes, cues) => store.saveExerciseNotes(entry.exerciseId, { notes, cues })}
+        onHowTo={() => setHowTo({ entry, block })}
+        onOptions={() => setSelected({ entry, block })}
+      />
+    );
+    if (!knurl) {
+      return (
+        <>
+          {setsSoFar}
+          {setLogger}
+          {panels}
+        </>
+      );
+    }
+    // Knurl docks the numbers and the exercise's tools at the bottom of the screen, never higher
+    // than the exercise's name. A reserve check, with a fourth number and its own words, is too
+    // tall for a dock: it stays in the page.
+    const checking =
+      editingHere && editingSet
+        ? logged.some((set) => set.setIndex === editingSet.index && set.reserveCheck)
+        : checkHere !== null && checkHere === currentHere?.setIndex;
+    // One dock at a time: a set of the pair's other move being corrected has it until that is done.
+    const elsewhere = !editingHere && block.entries.some((one) => one.id === editing?.entryId);
+    return (
+      <div className={styles.work} data-k="work">
+        {setsSoFar}
+        <Dock className={styles.dock} docked={setLogger !== null && !checking && !elsewhere}>
+          {setLogger}
+          {panels}
+        </Dock>
+      </div>
     );
   };
 
@@ -859,7 +904,7 @@ export function ActiveWorkoutScreen() {
             logged={session.completed.sets.filter((set) => set.entryId === entry.id)}
             previous={previousPerformance(history, entry.exerciseId)}
             availableEquipment={context.availableEquipment}
-            prefix={block.kind === 'superset' ? `A${index + 1}` : `${index + 1}`}
+            prefix={memberPrefix(block, index)}
             active={position?.entryId === entry.id}
             badge={prBadge(entry)}
             onShowDetail={() => setHowTo({ entry, block })}
@@ -965,239 +1010,316 @@ export function ActiveWorkoutScreen() {
         }
       : undefined;
 
-  return (
-    <>
-      <ScreenHeader
-        title="Workout"
-        intro={paused ? 'Paused. Resume when you are ready.' : 'Log the set in front of you.'}
-      />
+  const blockDone = (block: WorkoutBlock) =>
+    block.entries.every((entry) => entry.sets.every((set) => isDone(entry.id, set.index)));
 
-      <Card tone="accent" eyebrow={paused ? 'Paused' : 'Active workout'} title={workout.title}>
-        <div className={styles.stats} data-testid="workout-stats">
-          <div className={styles.stat}>
-            <span className={styles.statLabel}>Elapsed</span>
-            <span className={styles.statValue} data-testid="elapsed-clock">
-              {formatClock(elapsed)}
-            </span>
-          </div>
-          <div className={styles.stat}>
-            <span className={styles.statLabel}>Left</span>
-            <span className={styles.statValue} data-testid="time-left">
-              ~{minutesLeft} min
-            </span>
-          </div>
-          <div className={styles.stat}>
-            <span className={styles.statLabel}>Sets</span>
-            <span className={styles.statValue}>
-              {progress.workingDone}/{progress.workingTotal}
-            </span>
-          </div>
-        </div>
-        <ProgressBar
-          value={progress.workingDone}
-          max={progress.workingTotal}
-          label="Working sets done"
-        />
-        <div className={styles.headRow}>
-          <DurationSelector
-            choice={workout.duration.choice}
-            defaultMinutes={session.defaultEstimatedMinutes}
-            onChange={(choice) => void store.setDurationChoice(choice)}
-            id="active-duration-select"
-          />
+  const title = 'Workout';
+  const intro = paused ? 'Paused. Resume when you are ready.' : 'Log the set in front of you.';
+
+  const stats = (
+    <div className={styles.stats} data-testid="workout-stats">
+      <div className={styles.stat}>
+        <span className={styles.statLabel}>Elapsed</span>
+        <span className={styles.statValue} data-testid="elapsed-clock">
+          {formatClock(elapsed)}
+        </span>
+      </div>
+      <div className={styles.stat}>
+        <span className={styles.statLabel}>Left</span>
+        <span className={styles.statValue} data-testid="time-left">
+          ~{minutesLeft} min
+        </span>
+      </div>
+      <div className={styles.stat}>
+        <span className={styles.statLabel}>Sets</span>
+        <span className={styles.statValue}>
+          {progress.workingDone}/{progress.workingTotal}
+        </span>
+      </div>
+    </div>
+  );
+
+  const setsDone = (
+    <ProgressBar
+      value={progress.workingDone}
+      max={progress.workingTotal}
+      label="Working sets done"
+    />
+  );
+
+  const length = (
+    <DurationSelector
+      choice={workout.duration.choice}
+      defaultMinutes={session.defaultEstimatedMinutes}
+      onChange={(choice) => store.setDurationChoice(choice)}
+      id="active-duration-select"
+    />
+  );
+
+  const pause = (
+    <button
+      type="button"
+      className={styles.pauseButton}
+      onClick={() => (paused ? void store.resumeWorkout() : store.pauseWorkout())}
+      data-testid="pause-toggle"
+    >
+      {paused ? 'Resume' : 'Pause'}
+    </button>
+  );
+
+  const changed = session.lastSummary ? (
+    <div className={styles.summary} role="status" data-testid="recalibration-summary">
+      <span className={styles.summaryText}>{session.lastSummary.headline}</span>
+      <span className={styles.summaryActions}>
+        {undoAvailable(session) ? (
           <button
             type="button"
-            className={styles.pauseButton}
-            onClick={() => (paused ? void store.resumeWorkout() : store.pauseWorkout())}
-            data-testid="pause-toggle"
+            className={styles.smallButton}
+            onClick={() => {
+              store.undoRecalibration().catch((error: unknown) => {
+                toast.show(
+                  error instanceof Error ? error.message : 'Undo could not finish',
+                  'error',
+                );
+              });
+            }}
           >
-            {paused ? 'Resume' : 'Pause'}
+            Undo
           </button>
-        </div>
-        {session.lastSummary ? (
-          <div className={styles.summary} role="status" data-testid="recalibration-summary">
-            <span className={styles.summaryText}>{session.lastSummary.headline}</span>
-            <span className={styles.summaryActions}>
-              {undoAvailable(session) ? (
-                <button
-                  type="button"
-                  className={styles.smallButton}
-                  onClick={() => {
-                    store.undoRecalibration().catch((error: unknown) => {
-                      toast.show(
-                        error instanceof Error ? error.message : 'Undo could not finish',
-                        'error',
-                      );
-                    });
-                  }}
-                >
-                  Undo
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className={styles.smallButton}
-                onClick={() => store.dismissSummary()}
-                aria-label="Dismiss summary"
-              >
-                ✕
-              </button>
-            </span>
-          </div>
         ) : null}
         <button
           type="button"
-          className={styles.endEarly}
+          className={styles.smallButton}
+          onClick={() => store.dismissSummary()}
+          aria-label="Dismiss summary"
+        >
+          ✕
+        </button>
+      </span>
+    </div>
+  ) : null;
+
+  const endEarly = (
+    <button
+      type="button"
+      className={styles.endEarly}
+      onClick={() => {
+        setEndedEarly(true);
+        setFinishing('rating');
+      }}
+      data-testid="end-early"
+    >
+      End workout early
+    </button>
+  );
+
+  const coachCard = coach ? (
+    <AdaptiveCoachCard
+      card={coach.card}
+      fatigue={coach.fatigue}
+      policy={coach.policy}
+      onAction={onCoachAction}
+      onDismiss={(signal) => void store.dismissCoachSignal(signal)}
+    />
+  ) : null;
+
+  const restTimer =
+    session.rest && position ? (
+      <RestTimer
+        rest={session.rest}
+        paused={paused}
+        onAdjust={(delta) => store.adjustRest(delta)}
+        onSkip={() => store.skipRest()}
+      />
+    ) : null;
+
+  const notSaved = saveProblem ? (
+    <div className={styles.summary} role="alert" data-testid="save-problem">
+      <p className={styles.summaryText}>{saveProblem}</p>
+      <div className={styles.summaryActions}>
+        <button
+          type="button"
+          className={styles.smallButton}
           onClick={() => {
-            setEndedEarly(true);
+            setSaveProblem(null);
             setFinishing('rating');
           }}
-          data-testid="end-early"
+          data-testid="save-retry"
         >
-          End workout early
+          Try again
         </button>
+        <button
+          type="button"
+          className={styles.smallButton}
+          onClick={() => setSaveProblem(null)}
+          aria-label="Dismiss"
+        >
+          ×
+        </button>
+      </div>
+    </div>
+  ) : null;
+
+  const viewing = viewingBlock ? (
+    <>
+      <p className={styles.panelNote} data-testid="viewing-note">
+        Viewing {viewingBlock.label}.{' '}
+        <button
+          type="button"
+          className={styles.linkButton}
+          onClick={() => setViewingBlockId(null)}
+          data-testid="back-to-current"
+        >
+          Back to the current set
+        </button>
+      </p>
+      {renderBlock(viewingBlock)}
+    </>
+  ) : null;
+
+  const current = currentBlock ? (
+    viewingBlock ? null : (
+      renderBlock(currentBlock)
+    )
+  ) : (
+    <Card tone="accent" eyebrow="All sets done" title="Workout complete">
+      <p className={styles.panelNote}>
+        Every set is logged. Save the workout to write it to your history and see the summary.
+      </p>
+      <button
+        type="button"
+        className={styles.finishButton}
+        onClick={() => {
+          setEndedEarly(false);
+          setFinishing('rating');
+        }}
+        data-testid="finish-workout"
+      >
+        Finish workout
+      </button>
+    </Card>
+  );
+
+  const upNext = nextBlock ? (
+    <Card eyebrow="Up next" title={nextBlock.label}>
+      <p className={styles.panelNote}>
+        {nextBlock.entries
+          .map((entry) => {
+            const first = entry.sets.find((set) => set.kind === 'working');
+            return first
+              ? `${requireExercise(entry.exerciseId).name}: ${
+                  holdById(entry.exerciseId)
+                    ? `hold ${first.targetReps[0]} s`
+                    : `${first.targetReps[0]}-${first.targetReps[1]} reps @ RIR ${first.targetRir}`
+                }`
+              : requireExercise(entry.exerciseId).name;
+          })
+          .join(' · ')}
+      </p>
+    </Card>
+  ) : null;
+
+  const wholeWorkout = (
+    <details className={styles.listDetails}>
+      <summary className={styles.listSummary}>Whole workout</summary>
+      <ol className={styles.list} aria-label="Active workout list">
+        {workout.blocks.map((block) => {
+          const done = blockDone(block);
+          const isNow = currentBlock?.id === block.id;
+          return (
+            <li
+              key={block.id}
+              className={styles.listRow}
+              data-state={done ? 'done' : isNow ? 'current' : 'upcoming'}
+              data-kind={block.kind}
+            >
+              <button
+                type="button"
+                className={styles.listButton}
+                aria-pressed={viewingBlockId === block.id}
+                onClick={() => setViewingBlockId(isNow ? null : block.id)}
+              >
+                <span className={styles.listLabel}>{block.label}</span>
+                <span className={styles.listMeta}>
+                  {done
+                    ? 'done'
+                    : isNow
+                      ? 'now'
+                      : `${block.rounds} ${block.kind === 'straight' ? 'sets' : 'rounds'}`}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </details>
+  );
+
+  // The same parts in both looks (docs/reports/knurl-look.md). Knurl keeps the session, its clock
+  // and Pause in a strip that stays on top, and what the thumb needs at the bottom: the set in
+  // front of you, or the rest. The length, and what is said once, stand under them.
+  const page = knurl ? (
+    <>
+      <div className={styles.live}>
+        <div className={styles.unseen}>
+          <h1>{title}</h1>
+          <p>{intro}</p>
+          {setsDone}
+        </div>
+        <SessionBar
+          size="strip"
+          plan={sessionBar(workout, { currentId: currentBlock?.id ?? null, isDone: blockDone })}
+        />
+        <div className={styles.liveRow}>
+          {stats}
+          {pause}
+        </div>
+      </div>
+      {paused ? <p className={styles.pausedLine}>{intro}</p> : null}
+      {changed}
+      {notSaved}
+      {coach?.card ? coachCard : null}
+      <div className={styles.stage}>
+        {viewing}
+        {current}
+        {restTimer}
+      </div>
+      {coach?.card ? null : coachCard}
+      {upNext}
+      <Card eyebrow={paused ? 'Paused' : 'Active workout'} title={workout.title}>
+        {length}
+        {endEarly}
+      </Card>
+      {wholeWorkout}
+    </>
+  ) : (
+    <>
+      <ScreenHeader title={title} intro={intro} />
+
+      <Card tone="accent" eyebrow={paused ? 'Paused' : 'Active workout'} title={workout.title}>
+        {stats}
+        {setsDone}
+        <div className={styles.headRow}>
+          {length}
+          {pause}
+        </div>
+        {changed}
+        {endEarly}
       </Card>
 
-      {coach ? (
-        <AdaptiveCoachCard
-          card={coach.card}
-          fatigue={coach.fatigue}
-          policy={coach.policy}
-          onAction={onCoachAction}
-          onDismiss={(signal) => void store.dismissCoachSignal(signal)}
-        />
-      ) : null}
+      {coachCard}
+      {restTimer}
+      {notSaved}
+      {viewing}
+      {current}
+      {upNext}
+      {wholeWorkout}
+    </>
+  );
 
-      {session.rest && position ? (
-        <RestTimer
-          rest={session.rest}
-          paused={paused}
-          onAdjust={(delta) => store.adjustRest(delta)}
-          onSkip={() => store.skipRest()}
-        />
-      ) : null}
-
-      {saveProblem ? (
-        <div className={styles.summary} role="alert" data-testid="save-problem">
-          <p className={styles.summaryText}>{saveProblem}</p>
-          <div className={styles.summaryActions}>
-            <button
-              type="button"
-              className={styles.smallButton}
-              onClick={() => {
-                setSaveProblem(null);
-                setFinishing('rating');
-              }}
-              data-testid="save-retry"
-            >
-              Try again
-            </button>
-            <button
-              type="button"
-              className={styles.smallButton}
-              onClick={() => setSaveProblem(null)}
-              aria-label="Dismiss"
-            >
-              ×
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {viewingBlock ? (
-        <>
-          <p className={styles.panelNote} data-testid="viewing-note">
-            Viewing {viewingBlock.label}.{' '}
-            <button
-              type="button"
-              className={styles.linkButton}
-              onClick={() => setViewingBlockId(null)}
-              data-testid="back-to-current"
-            >
-              Back to the current set
-            </button>
-          </p>
-          {renderBlock(viewingBlock)}
-        </>
-      ) : null}
-
-      {currentBlock ? (
-        viewingBlock ? null : (
-          renderBlock(currentBlock)
-        )
-      ) : (
-        <Card tone="accent" eyebrow="All sets done" title="Workout complete">
-          <p className={styles.panelNote}>
-            Every set is logged. Save the workout to write it to your history and see the summary.
-          </p>
-          <button
-            type="button"
-            className={styles.finishButton}
-            onClick={() => {
-              setEndedEarly(false);
-              setFinishing('rating');
-            }}
-            data-testid="finish-workout"
-          >
-            Finish workout
-          </button>
-        </Card>
-      )}
-
-      {nextBlock ? (
-        <Card eyebrow="Up next" title={nextBlock.label}>
-          <p className={styles.panelNote}>
-            {nextBlock.entries
-              .map((entry) => {
-                const first = entry.sets.find((set) => set.kind === 'working');
-                return first
-                  ? `${requireExercise(entry.exerciseId).name}: ${
-                      holdById(entry.exerciseId)
-                        ? `hold ${first.targetReps[0]} s`
-                        : `${first.targetReps[0]}-${first.targetReps[1]} reps @ RIR ${first.targetRir}`
-                    }`
-                  : requireExercise(entry.exerciseId).name;
-              })
-              .join(' · ')}
-          </p>
-        </Card>
-      ) : null}
-
-      <details className={styles.listDetails}>
-        <summary className={styles.listSummary}>Whole workout</summary>
-        <ol className={styles.list} aria-label="Active workout list">
-          {workout.blocks.map((block) => {
-            const done = block.entries.every((entry) =>
-              entry.sets.every((set) => isDone(entry.id, set.index)),
-            );
-            const current = currentBlock?.id === block.id;
-            return (
-              <li
-                key={block.id}
-                className={styles.listRow}
-                data-state={done ? 'done' : current ? 'current' : 'upcoming'}
-                data-kind={block.kind}
-              >
-                <button
-                  type="button"
-                  className={styles.listButton}
-                  aria-pressed={viewingBlockId === block.id}
-                  onClick={() => setViewingBlockId(current ? null : block.id)}
-                >
-                  <span className={styles.listLabel}>{block.label}</span>
-                  <span className={styles.listMeta}>
-                    {done
-                      ? 'done'
-                      : current
-                        ? 'now'
-                        : `${block.rounds} ${block.kind === 'straight' ? 'sets' : 'rounds'}`}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-      </details>
+  return (
+    <>
+      {page}
 
       <HowToSheet
         exercise={howTo ? requireExercise(howTo.entry.exerciseId) : null}

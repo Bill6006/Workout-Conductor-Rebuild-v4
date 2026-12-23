@@ -163,3 +163,25 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  .section {
+    gap: 14px;
+  }
+
+  .thumb,
+  .thumbDrawn {
+    border-radius: 10px;
+    box-shadow: 0 0 0 1px #000;
+  }
+
+  .note {
+    font-size: 0.90625rem;
+    line-height: 1.42;
+  }
+
+  .actions {
+    gap: 10px;
+  }
+}

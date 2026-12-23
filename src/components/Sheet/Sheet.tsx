@@ -24,6 +24,8 @@ interface SheetProps {
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  /** Stays under the title while the rest scrolls. */
+  bar?: ReactNode;
 }
 
 /**
@@ -33,7 +35,7 @@ interface SheetProps {
  * open sheet keeps its editor in the page, hidden, and a sheet inside it would vanish with it while
  * still holding the page's scroll.
  */
-export function Sheet({ open, title, onClose, children, footer }: SheetProps) {
+export function Sheet({ open, title, onClose, children, footer, bar }: SheetProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const onTop = useBackCloses(onClose, open);
 
@@ -86,6 +88,7 @@ export function Sheet({ open, title, onClose, children, footer }: SheetProps) {
             ×
           </button>
         </div>
+        {bar}
         <div className={styles.body}>{children}</div>
         {footer ? <div className={styles.footer}>{footer}</div> : null}
       </div>

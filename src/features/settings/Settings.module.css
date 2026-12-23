@@ -245,3 +245,162 @@
   font-size: 0.95rem;
   font-weight: 700;
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  .body {
+    color: var(--k-dim);
+    font-size: 0.90625rem;
+    line-height: 1.42;
+  }
+
+  .saveStatus {
+    padding: 16px 0 0;
+    color: var(--k-dim);
+    font-size: 0.875rem;
+  }
+
+  .warning {
+    color: var(--k-care-text);
+    font-size: 0.90625rem;
+    line-height: 1.42;
+  }
+
+  .gate {
+    padding: 5px 8px;
+    border-radius: 5px;
+    background: #0d0f11;
+    box-shadow:
+      0 1px 0 var(--k-lift),
+      0 0 0 1px #000 inset;
+    color: #dfe3e6;
+    font-size: 0.875rem;
+    font-weight: 550;
+    letter-spacing: 0;
+  }
+
+  .link {
+    display: inline-flex;
+    min-height: 46px;
+    align-items: center;
+    padding: 5px 14px;
+    border: 0;
+    border-radius: 11px;
+    background: var(--k-key);
+    box-shadow: var(--k-key-edge);
+    font-size: 0.9375rem;
+    font-weight: 550;
+    font-stretch: 108%;
+  }
+
+  .snapshotList {
+    gap: 0;
+    margin: 0;
+  }
+
+  .snapshotRow {
+    min-height: 62px;
+    padding: 11px 0;
+    border: 0;
+    border-bottom: 1px solid var(--k-cut);
+    border-radius: 0;
+    background: none;
+    box-shadow: var(--k-line);
+  }
+
+  .snapshotRow:last-child {
+    border-bottom: 0;
+    box-shadow: none;
+  }
+
+  .snapshotText {
+    font-size: 0.875rem;
+    line-height: 1.38;
+  }
+
+  .snapshotText strong {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .sheetHeading,
+  .subheading {
+    margin: 18px 0 6px;
+    color: var(--k-ink);
+    font-size: 1.0625rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .plainList,
+  .learnedLines {
+    color: #dfe3e6;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+  }
+
+  .aboutPhase {
+    font-weight: 600;
+  }
+
+  .creditHeading {
+    font-size: 0.96875rem;
+    font-weight: 600;
+  }
+
+  .creditHeading a,
+  .creditList a {
+    color: var(--k-ink);
+    text-decoration-color: var(--a18);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+
+  .creditAuthor,
+  .creditList {
+    font-size: 0.875rem;
+  }
+
+  .creditGroup {
+    padding: 4px 0 14px;
+    border-bottom: 1px solid var(--k-cut);
+    box-shadow: var(--k-line);
+  }
+
+  .creditGroup:last-child {
+    border-bottom: 0;
+    box-shadow: none;
+  }
+
+  .learnedItem {
+    padding-top: 16px;
+    border-top: 1px solid var(--k-cut);
+    box-shadow: 0 1px 0 var(--k-lift) inset;
+  }
+
+  .learnedTitle {
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+
+  .learnedStatus {
+    font-size: 1rem;
+    font-weight: 550;
+  }
+
+  .learnedEvidence {
+    font-size: 0.875rem;
+  }
+
+  .learnedActions {
+    margin-top: 8px;
+  }
+
+  .credits .body a {
+    color: var(--k-ink);
+    text-decoration-color: var(--a18);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+}

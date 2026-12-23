@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /** Lands on Today with a saved profile, completing first-run setup with defaults when needed. */
 export async function ensureProfile(page: Page): Promise<void> {
@@ -67,6 +67,20 @@ export async function sheetGivenBack(page: Page): Promise<void> {
       ),
     )
     .toBe(0);
+}
+
+/** Whether the page is drawn in Knurl, where a test reads what only one look has. */
+export async function inKnurl(page: Page): Promise<boolean> {
+  return page.evaluate(() => document.documentElement.dataset.look === 'knurl');
+}
+
+/** Says which joint hurts, on the exercise's sheet: a dropdown in Classic, the joints in Knurl. */
+export async function sayJoint(within: Page | Locator, joint: string): Promise<void> {
+  const list = within.getByRole('combobox', { name: 'Which joint hurts?' });
+  const joints = within.getByRole('radiogroup', { name: 'Which joint hurts?' });
+  await expect(list.or(joints)).toBeVisible();
+  if (await list.isVisible()) await list.selectOption({ label: joint });
+  else await joints.getByRole('radio', { name: joint, exact: true }).click();
 }
 
 /** Skips the ramp sets when the exercise has any; a lift at the empty bar starts on its working set. */

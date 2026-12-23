@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { ensureProfile, expectNoHorizontalOverflow } from './helpers';
+import { ensureProfile, expectNoHorizontalOverflow, inKnurl } from './helpers';
 
 /**
  * Maintenance 12, round B: a plate missing today puts the bar's targets on the
@@ -193,10 +193,13 @@ test.describe('what the place can load', () => {
     const control = page.getByTestId('location-open');
     await expect(control).toBeVisible();
     await expect(control).toContainText('›');
-    const border = await control.evaluate((element) => {
+    // A framed button in Classic; in Knurl a row of its own, with a line under it.
+    const knurl = await inKnurl(page);
+    const border = await control.evaluate((element, row) => {
       const style = getComputedStyle(element);
-      return { width: style.borderTopWidth, style: style.borderTopStyle, cursor: style.cursor };
-    });
+      const edge = row ? getComputedStyle(element.parentElement!) : style;
+      return { width: edge.borderBottomWidth, style: edge.borderBottomStyle, cursor: style.cursor };
+    }, knurl);
     expect(border.style).not.toBe('none');
     expect(parseFloat(border.width)).toBeGreaterThan(0);
     expect(border.cursor).toBe('pointer');

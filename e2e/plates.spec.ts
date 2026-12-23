@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { ensureProfile, expectNoHorizontalOverflow, skipWarmupIfShown } from './helpers';
+import { ensureProfile, expectNoHorizontalOverflow, inKnurl, skipWarmupIfShown } from './helpers';
 
 /**
  * Maintenance 25, item 8, at phone width: the plate buttons stay on one row, in pounds and in
@@ -126,7 +126,8 @@ async function expectCollarClear(panel: Locator): Promise<void> {
 /**
  * The look of the owner's reference (2026-11-20; the review): the bar one flat dark shade, as thick
  * as the sleeve, its weight plain white with nothing around it and the bar running on past it; the
- * collar 11 by 41 px; each plate lit from the top.
+ * collar 11 by 41 px; each plate lit from the top. Knurl's is the same drawing with a steel bar and
+ * collar, the weight dark on it.
  */
 async function expectReferenceLook(panel: Locator): Promise<void> {
   const look = await panel
@@ -139,6 +140,9 @@ async function expectReferenceLook(panel: Locator): Promise<void> {
       const weight = bar.querySelector('[data-part="weight"]')!;
       const weightStyle = getComputedStyle(weight);
       return {
+        steel: [sleeve, getComputedStyle(collar), getComputedStyle(shaft)].map(
+          (part) => part.backgroundImage,
+        ),
         sleeve: [sleeve.backgroundColor, sleeve.height],
         collar: [
           getComputedStyle(collar).backgroundColor,
@@ -159,10 +163,17 @@ async function expectReferenceLook(panel: Locator): Promise<void> {
         ),
       };
     });
-  expect(look.sleeve).toEqual(['rgb(51, 53, 66)', '30px']);
-  expect(look.collar).toEqual(['rgb(51, 53, 66)', 11, 41]);
-  expect(look.shaft).toEqual(['rgb(51, 53, 66)', 30]);
-  expect(look.weight).toEqual(['rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)', '0px', '17.5px']);
+  const knurl = await inKnurl(panel.page());
+  const bar = knurl ? 'rgba(0, 0, 0, 0)' : 'rgb(51, 53, 66)';
+  const weight = knurl ? 'rgb(17, 19, 22)' : 'rgb(255, 255, 255)';
+  for (const part of look.steel) {
+    if (knurl) expect(part).toMatch(/linear-gradient\(/);
+    else expect(part).toBe('none');
+  }
+  expect(look.sleeve).toEqual([bar, '30px']);
+  expect(look.collar).toEqual([bar, 11, 41]);
+  expect(look.shaft).toEqual([bar, 30]);
+  expect(look.weight).toEqual([weight, 'rgba(0, 0, 0, 0)', '0px', '17.5px']);
   expect(look.runsOn, 'the bar runs on past its weight').toBeGreaterThan(30);
   for (const plate of look.plates) expect(plate).toMatch(/^linear-gradient\(/);
 }

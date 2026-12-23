@@ -106,9 +106,9 @@ export default defineConfig({
       },
       workbox: {
         // The demonstrations' stills (WebP) install with the app, so every exercise shows its own
-        // still offline (Maintenance 25, item 7); a clip is kept the first time it plays. The
-        // manifest is not precached (below).
-        globPatterns: ['**/*.{js,css,html,svg,png,webp,ico}'],
+        // still offline (Maintenance 25, item 7); a clip is kept the first time it plays. So does
+        // Knurl's font (woff2). The manifest is not precached (below).
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,ico,woff2}'],
         runtimeCaching: [
           {
             // The manifest, from the server whenever there is a network, its last copy kept for

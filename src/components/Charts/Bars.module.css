@@ -120,3 +120,171 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  .plates {
+    margin: 6px calc(-1 * var(--k-side)) 0;
+  }
+
+  .plateBar {
+    position: relative;
+    display: flex;
+    height: 160px;
+    align-items: center;
+    padding: 0 20px 0 40px;
+  }
+
+  .shaft,
+  .collar,
+  .sleeve {
+    position: absolute;
+    box-shadow: 0 0 0 1px var(--color-border-strong);
+  }
+
+  .shaft {
+    left: 0;
+    width: 22px;
+    height: 30px;
+    background: var(--k-grip);
+    box-shadow: none;
+  }
+
+  .collar {
+    left: 20px;
+    width: 14px;
+    height: 62px;
+    border-radius: 3px;
+    background: var(--k-collar);
+  }
+
+  .sleeve {
+    right: 6px;
+    left: 34px;
+    height: 38px;
+    border-radius: 0 5px 5px 0;
+    background: var(--k-rod);
+  }
+
+  .plateSlot {
+    position: relative;
+    display: grid;
+    height: 100%;
+    min-width: 0;
+    flex: 1;
+    place-items: center;
+    margin: 0 1.5px;
+  }
+
+  .plateSlot > * {
+    grid-area: 1 / 1;
+    width: 100%;
+    border-radius: 5px;
+  }
+
+  .platePlanned {
+    border: 1.5px dashed #8b949b66;
+  }
+
+  .plate {
+    position: relative;
+    display: grid;
+    min-height: 24px;
+    place-items: center;
+    background:
+      linear-gradient(90deg, #fff5, #fff0 8%, #0000 90%, #0005), var(--k-brush),
+      linear-gradient(#f4f5f6, #bcc2c8 42%, #6c747c 86%, #495157);
+    box-shadow:
+      0 0 0 1px #07090a,
+      0 14px 18px -10px #000c;
+    color: #111316;
+    font-size: 1.5rem;
+    font-weight: 650;
+    font-stretch: 126%;
+    line-height: 1;
+  }
+
+  .plate[data-now='true'] {
+    background: linear-gradient(90deg, #fff7, #fff0 9%, #0000 90%, #0003), var(--k-hot);
+    color: var(--a1);
+  }
+
+  /* A week with nothing done yet says so, on the bar where its plate would go. */
+  .plateSlot > .plateNone {
+    position: relative;
+    width: auto;
+    padding: 1px 7px 2px;
+    background: #23282c;
+    box-shadow: 0 0 0 1px #07090a;
+    color: var(--k-dim);
+    font-size: 1.125rem;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+
+  .plateEnds {
+    display: flex;
+    justify-content: space-between;
+    padding: 9px 20px 0 40px;
+    color: var(--k-dim);
+    font-size: 0.875rem;
+  }
+
+  .plateNote {
+    padding: 8px 20px 0;
+    color: var(--k-dim);
+    font-size: 0.875rem;
+    line-height: 1.42;
+  }
+
+  /* Sets against the week's band: solid for direct sets, knurled for indirect, a bracket for the band. */
+  .band {
+    gap: 14px;
+    padding: 5px 0 6px;
+  }
+
+  .bandTrack {
+    height: 18px;
+    overflow: visible;
+    border-radius: 5px;
+    background: #0b0d0e;
+    box-shadow:
+      0 1px 0 #ffffff2e,
+      0 2px 4px #000 inset;
+  }
+
+  .bandTarget {
+    z-index: 1;
+    top: -5px;
+    bottom: -5px;
+    border: solid #dfe3e6;
+    border-width: 2px 2px 0;
+    opacity: 1;
+  }
+
+  .bandDirect {
+    top: 3px;
+    bottom: 3px;
+    left: 0;
+    border-radius: 3px;
+    background: var(--k-band-direct, var(--k-brush), linear-gradient(#f4f5f6, #afb6bd));
+  }
+
+  .bandIndirect {
+    top: 3px;
+    bottom: 3px;
+    border-radius: 2px;
+    background:
+      linear-gradient(#0008, #fff3 40%, #0008),
+      var(--k-knurl) 0 0 / 40px auto;
+    opacity: 1;
+  }
+
+  .bandText {
+    min-width: 74px;
+    color: var(--k-ink);
+    font-size: 0.9375rem;
+    font-weight: 550;
+  }
+}

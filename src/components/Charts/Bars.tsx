@@ -1,3 +1,4 @@
+import { useLook } from '../../core/look/useLook';
 import type { WeekBucket } from '../../engine/scoring/analytics';
 import styles from './Bars.module.css';
 
@@ -12,7 +13,53 @@ interface WeekBarsProps {
   label: string;
 }
 
+/** In Knurl the weeks are plates on a bar, each as tall as its sessions, inside what was planned. */
+function WeekPlates({ weeks, label }: WeekBarsProps) {
+  const max = Math.max(1, ...weeks.map((week) => Math.max(week.sessions, week.planned)));
+  const tall = (sessions: number) => ({ height: `${Math.round((sessions / max) * 100)}%` });
+  return (
+    <div className={styles.plates}>
+      <div role="img" aria-label={label}>
+        <div className={styles.plateBar}>
+          <i className={styles.shaft} />
+          <i className={styles.collar} />
+          <i className={styles.sleeve} />
+          {weeks.map((week, index) => (
+            <span
+              key={week.start}
+              className={styles.plateSlot}
+              title={`Week of ${week.label}: ${week.sessions} of ${week.planned} planned`}
+            >
+              <span className={styles.platePlanned} style={tall(week.planned)} />
+              {week.sessions > 0 ? (
+                <span
+                  className={styles.plate}
+                  data-now={index === weeks.length - 1 || undefined}
+                  style={tall(week.sessions)}
+                >
+                  {week.sessions}
+                </span>
+              ) : index === weeks.length - 1 ? (
+                <span className={styles.plateNone}>0</span>
+              ) : null}
+            </span>
+          ))}
+        </div>
+        <div className={styles.plateEnds}>
+          <span>{weeks[0]?.label}</span>
+          <span>{weeks[weeks.length - 1]?.label}</span>
+        </div>
+      </div>
+      <p className={styles.plateNote}>
+        A plate for each week, with its sessions. The dashed outline is what was planned.
+      </p>
+    </div>
+  );
+}
+
 export function WeekBars({ weeks, label }: WeekBarsProps) {
+  const knurl = useLook() === 'knurl';
+  if (knurl) return <WeekPlates weeks={weeks} label={label} />;
   const max = Math.max(1, ...weeks.map((week) => Math.max(week.sessions, week.planned)));
   const last = weeks[weeks.length - 1];
   return (

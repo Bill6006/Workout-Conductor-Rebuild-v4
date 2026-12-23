@@ -4,6 +4,7 @@ import { Card } from '../../components/Card/Card';
 import { ScreenHeader } from '../../components/Screen/Screen';
 import { getExercise } from '../../catalog/exercises/catalog';
 import { muscleName } from '../../catalog/muscles/muscles';
+import { useLook } from '../../core/look/useLook';
 import { useNow } from '../../core/time/clock';
 import { localDayKey } from '../../core/time/localDate';
 import { durationLabel } from '../../engine/duration/duration';
@@ -31,7 +32,19 @@ type SheetState = { open: false } | { open: true; location: LocationProfile | nu
 const BAND_TEXT = { under: 'under', in: 'in band', over: 'over' } as const;
 const RECOVERY_TEXT = { recovering: 'Recovering', ready: 'Ready', fresh: 'Fresh' } as const;
 
+/** A day of the week plan as Knurl writes it: its number, large, over its weekday. */
+function DayNumber({ date }: { date: string }) {
+  const day = new Date(date);
+  return (
+    <span className={styles.planDate} aria-hidden="true">
+      <b>{day.getDate()}</b>
+      {day.toLocaleDateString('en-US', { weekday: 'short' })}
+    </span>
+  );
+}
+
 export function PlanScreen() {
+  const knurl = useLook() === 'knurl';
   const state = useAppState();
   const store = useAppStore();
   const toast = useToast();
@@ -149,6 +162,7 @@ export function PlanScreen() {
                 data-today={session.today || undefined}
               >
                 <span className={styles.planDay}>{session.label}</span>
+                {knurl ? <DayNumber date={session.date} /> : null}
                 <span className={styles.planTitle}>{session.title}</span>
                 <span className={styles.planFocus}>{describeFocus(session.focus)}</span>
               </li>

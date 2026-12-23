@@ -1,5 +1,8 @@
+import { useRef } from 'react';
+import { useLook } from '../../core/look/useLook';
 import type { RestState } from '../../core/state/session';
 import { useTicker } from '../../core/time/useTicker';
+import { useDock } from '../Dock/useDock';
 import styles from './RestTimer.module.css';
 
 interface RestTimerProps {
@@ -25,6 +28,9 @@ function format(seconds: number): string {
  * tab.
  */
 export function RestTimer({ rest, paused, onAdjust, onSkip }: RestTimerProps) {
+  const knurl = useLook() === 'knurl';
+  const timer = useRef<HTMLDivElement>(null);
+  useDock(timer, knurl);
   const now = useTicker(500, !paused);
   const remaining =
     rest.pausedRemaining !== null && paused
@@ -33,14 +39,32 @@ export function RestTimer({ rest, paused, onAdjust, onSkip }: RestTimerProps) {
   const done = remaining <= 0;
   const fraction = rest.seconds > 0 ? Math.min(1, Math.max(0, 1 - remaining / rest.seconds)) : 1;
 
+  const longer = (
+    <button type="button" className={styles.adjust} onClick={() => onAdjust(15)}>
+      +15 s
+    </button>
+  );
+  const skip = (
+    <button
+      type="button"
+      className={`${styles.adjust} ${styles.skip}`}
+      onClick={onSkip}
+      data-testid="skip-rest"
+    >
+      {done ? 'Continue' : 'Skip'}
+    </button>
+  );
+
   return (
     <div
+      ref={timer}
       className={styles.timer}
       role="timer"
       aria-live="polite"
       aria-label={done ? 'Rest done' : `Rest, ${format(remaining)} left`}
       data-testid="rest-timer"
       data-done={done ? 'true' : 'false'}
+      data-dock={knurl || undefined}
     >
       <div
         className={styles.ring}
@@ -59,17 +83,8 @@ export function RestTimer({ rest, paused, onAdjust, onSkip }: RestTimerProps) {
           <button type="button" className={styles.adjust} onClick={() => onAdjust(-15)}>
             −15 s
           </button>
-          <button type="button" className={styles.adjust} onClick={() => onAdjust(15)}>
-            +15 s
-          </button>
-          <button
-            type="button"
-            className={`${styles.adjust} ${styles.skip}`}
-            onClick={onSkip}
-            data-testid="skip-rest"
-          >
-            {done ? 'Continue' : 'Skip'}
-          </button>
+          {knurl ? skip : longer}
+          {knurl ? longer : skip}
         </div>
       </div>
     </div>

@@ -51,3 +51,33 @@
   background: var(--color-accent);
   color: var(--color-on-accent);
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  .toast {
+    padding: 16px;
+    border: 0;
+    border-radius: 13px;
+    background: var(--k-slab);
+    box-shadow: var(--k-slab-edge);
+  }
+
+  .text {
+    font-size: 0.9rem;
+  }
+
+  .actions button {
+    min-height: 46px;
+    border: 0;
+    border-radius: 11px;
+    background: var(--k-key);
+    box-shadow: var(--k-key-edge);
+    font-size: 0.9375rem;
+    font-weight: 550;
+  }
+
+  .actions .primary {
+    background: var(--k-steel);
+    color: var(--k-steel-ink);
+  }
+}

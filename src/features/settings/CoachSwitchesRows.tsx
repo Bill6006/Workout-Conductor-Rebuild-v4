@@ -48,6 +48,7 @@ export function CoachSwitchesRows() {
         <PlainRow key={kind} testId={`coach-switch-${kind}`}>
           <Toggle
             label={label}
+            icon={kind}
             description={description}
             checked={switches[kind]}
             disabled={saving === kind}

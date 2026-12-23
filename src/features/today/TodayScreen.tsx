@@ -7,6 +7,7 @@ import { Card } from '../../components/Card/Card';
 import { ExerciseDetailSheet } from '../../components/ExerciseDetail/ExerciseDetailSheet';
 import { FactList } from '../../components/FactList/FactList';
 import { ScreenHeader } from '../../components/Screen/Screen';
+import { useLook } from '../../core/look/useLook';
 import { undoAvailable } from '../../core/state/session';
 import { useAppState, useAppSelector, useAppStore } from '../../core/state/useAppStore';
 import { formatDayLabel, useNow } from '../../core/time/clock';
@@ -67,6 +68,7 @@ export function TodayScreen() {
   const lifeMirrorOn = useAppSelector((state) => state.lifeMirrorLink.on);
   const [choosingPlace, setChoosingPlace] = useState(false);
   const coach = useCoach();
+  const knurl = useLook() === 'knurl';
   // "Longer would help" beside the length control (Maintenance 34).
   const longer = useLongerOffer();
   const history = useAppSelector((state) => state.history);
@@ -226,11 +228,68 @@ export function TodayScreen() {
     profile.schedule.availableDays.includes(localWeekday(new Date(now).toISOString())),
   );
 
+  const coachCard = coach ? (
+    <AdaptiveCoachCard
+      card={coach.card}
+      fatigue={coach.fatigue}
+      policy={coach.policy}
+      onAction={onCoachAction}
+      onDismiss={(signal) => void store.dismissCoachSignal(signal)}
+    />
+  ) : null;
+
+  const checkInCard = (
+    <Card eyebrow="Readiness" title={readiness ? 'Checked in for today' : 'Quick check-in'}>
+      <p className={styles.body} data-testid="readiness-summary">
+        {readiness
+          ? `Energy ${readiness.energy}/5 · soreness ${readiness.soreness}/5 · sleep ${readiness.sleep}/5 · motivation ${readiness.motivation}/5${readiness.stress !== undefined ? ` · stress ${readiness.stress}/5` : ''}${readiness.mood !== undefined ? ` · mood ${readiness.mood}/5` : ''}${illnessOf(readiness) === 'head' ? ' · head cold' : illnessOf(readiness) === 'body' ? ' · fever or aches' : ''}${readiness.jointDiscomfort.length ? ` · ${readiness.jointDiscomfort.join(', ')} discomfort` : ''}${readiness.timePressure ? ' · short on time' : ''}.`
+          : 'Thirty seconds on how you feel, your joints and your time. Low answers change what the app expects of your first sets; a cold, a sore joint or little time change the plan.'}
+        {coach ? ` Fatigue ${coach.fatigue.level}: ${coach.fatigue.evidence[0]}` : ''}
+      </p>
+      <button
+        type="button"
+        className={styles.link}
+        onClick={() => setCheckingIn(true)}
+        data-testid="readiness-open"
+      >
+        {readiness ? 'Update check-in' : 'Check in'}
+      </button>
+    </Card>
+  );
+
+  const profileCard = (
+    <Card eyebrow="Your profile" title="What the conductor knows">
+      <FactList
+        items={[
+          { label: 'Goal', value: labelFor(GOAL_OPTIONS, profile.goals.primary) },
+          { label: 'Style', value: styleLabel(profile) },
+          {
+            label: 'Schedule',
+            value: `${profile.schedule.weeklyFrequency} × ${profile.schedule.typicalDurationMinutes} min per week`,
+          },
+          { label: 'History', value: `${state.history.length} logged workouts` },
+        ]}
+      />
+      <a className={styles.link} href={routeHref('settings')}>
+        Edit in Settings
+      </a>
+    </Card>
+  );
+
   return (
     <>
       <ScreenHeader title="Today" intro={formatDayLabel(now)} />
 
       <WorkoutPreviewCard
+        beforeSession={
+          knurl ? (
+            <>
+              {coachCard}
+              {checkInCard}
+            </>
+          ) : null
+        }
+        afterSession={knurl ? profileCard : null}
         workout={workout}
         logged={logged}
         done={done}
@@ -238,7 +297,7 @@ export function TodayScreen() {
         location={location}
         onChangeLocation={() => setChoosingPlace(true)}
         onSelect={(entry, block) => setSelected({ entry, block })}
-        onDurationChange={(choice) => void store.setDurationChoice(choice)}
+        onDurationChange={(choice) => store.setDurationChoice(choice)}
         summary={session.lastSummary}
         changes={session.lastChanges}
         canUndo={undoAvailable(session)}
@@ -296,32 +355,9 @@ export function TodayScreen() {
         }
       />
 
-      {coach ? (
-        <AdaptiveCoachCard
-          card={coach.card}
-          fatigue={coach.fatigue}
-          policy={coach.policy}
-          onAction={onCoachAction}
-          onDismiss={(signal) => void store.dismissCoachSignal(signal)}
-        />
-      ) : null}
+      {knurl ? null : coachCard}
 
-      <Card eyebrow="Readiness" title={readiness ? 'Checked in for today' : 'Quick check-in'}>
-        <p className={styles.body} data-testid="readiness-summary">
-          {readiness
-            ? `Energy ${readiness.energy}/5 · soreness ${readiness.soreness}/5 · sleep ${readiness.sleep}/5 · motivation ${readiness.motivation}/5${readiness.stress !== undefined ? ` · stress ${readiness.stress}/5` : ''}${readiness.mood !== undefined ? ` · mood ${readiness.mood}/5` : ''}${illnessOf(readiness) === 'head' ? ' · head cold' : illnessOf(readiness) === 'body' ? ' · fever or aches' : ''}${readiness.jointDiscomfort.length ? ` · ${readiness.jointDiscomfort.join(', ')} discomfort` : ''}${readiness.timePressure ? ' · short on time' : ''}.`
-            : 'Thirty seconds on how you feel, your joints and your time. Low answers change what the app expects of your first sets; a cold, a sore joint or little time change the plan.'}
-          {coach ? ` Fatigue ${coach.fatigue.level}: ${coach.fatigue.evidence[0]}` : ''}
-        </p>
-        <button
-          type="button"
-          className={styles.link}
-          onClick={() => setCheckingIn(true)}
-          data-testid="readiness-open"
-        >
-          {readiness ? 'Update check-in' : 'Check in'}
-        </button>
-      </Card>
+      {knurl ? null : checkInCard}
 
       <LocationSheet open={choosingPlace} onClose={() => setChoosingPlace(false)} />
 
@@ -338,22 +374,7 @@ export function TodayScreen() {
         }}
       />
 
-      <Card eyebrow="Your profile" title="What the conductor knows">
-        <FactList
-          items={[
-            { label: 'Goal', value: labelFor(GOAL_OPTIONS, profile.goals.primary) },
-            { label: 'Style', value: styleLabel(profile) },
-            {
-              label: 'Schedule',
-              value: `${profile.schedule.weeklyFrequency} × ${profile.schedule.typicalDurationMinutes} min per week`,
-            },
-            { label: 'History', value: `${state.history.length} logged workouts` },
-          ]}
-        />
-        <a className={styles.link} href={routeHref('settings')}>
-          Edit in Settings
-        </a>
-      </Card>
+      {knurl ? null : profileCard}
 
       <ExerciseDetailSheet
         exercise={selectedExercise}

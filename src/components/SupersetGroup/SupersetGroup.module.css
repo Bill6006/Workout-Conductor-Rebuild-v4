@@ -119,3 +119,155 @@
   color: var(--color-text-muted);
   font-size: 0.8rem;
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  /* Two moves as one: their rounds on one plate, and each with its own part under it. */
+  .group {
+    gap: 0;
+    padding: 16px 0 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .head {
+    gap: 8px;
+  }
+
+  .kind {
+    color: var(--k-dim);
+    font-size: 0.875rem;
+    font-weight: 450;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .title {
+    gap: 8px;
+    font-size: 1.4375rem;
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.012em;
+  }
+
+  .memberName {
+    gap: 10px;
+  }
+
+  .prefix {
+    height: 32px;
+    min-width: 32px;
+    flex: none;
+    border-radius: 5px;
+    background:
+      linear-gradient(90deg, #fff5, #fff0 12%, #0000 86%, #0005), var(--k-brush),
+      linear-gradient(#f3f6f8, #bcc3c9 42%, #737b83 90%);
+    box-shadow:
+      0 0 0 1px #06080b,
+      0 6px 8px -4px #000a;
+    color: #101415;
+    font-size: 1rem;
+    font-weight: 680;
+    font-stretch: 106%;
+    letter-spacing: 0;
+  }
+
+  .round,
+  .note {
+    color: var(--k-dim);
+    font-size: 0.90625rem;
+    line-height: 1.42;
+  }
+
+  .round {
+    margin-top: 10px;
+    color: var(--k-ink);
+  }
+
+  .table {
+    margin: 14px 0 4px;
+    overflow: hidden;
+    border-collapse: separate;
+    border-radius: 9px;
+    border-spacing: 0;
+    background: #101214;
+    box-shadow:
+      0 0 0 1px #000,
+      0 1px 0 1px var(--k-lift);
+    font-size: 1rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .table th,
+  .table td {
+    height: 46px;
+    padding: 4px;
+    border-bottom: 1px solid #000;
+    box-shadow: 0 1px 0 var(--k-lift);
+    text-align: center;
+  }
+
+  .table tr:last-child > * {
+    border-bottom: 0;
+    box-shadow: none;
+  }
+
+  .table thead th {
+    height: 38px;
+    color: var(--k-dim);
+    font-size: 0.875rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .table tbody th {
+    color: var(--k-dim);
+    font-weight: 500;
+  }
+
+  .table tr[data-state='current'] th {
+    color: var(--a24);
+  }
+
+  .table td:has(.now) {
+    background: var(--k-hot-flat);
+  }
+
+  .cell {
+    min-height: 38px;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    font-size: 1rem;
+    font-weight: 560;
+    font-stretch: 106%;
+    text-decoration: underline;
+    text-decoration-color: #ffffff4d;
+    text-underline-offset: 4px;
+  }
+
+  .now {
+    color: var(--a1);
+    font-weight: 650;
+  }
+
+  .pending {
+    color: var(--k-dim);
+  }
+
+  /* Each move's parts are the pair's own, so the dock stays under the thumb through both. */
+  .under {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .under .members,
+  .under .members > *,
+  .under .members > * > :global([data-k='work']) {
+    display: contents;
+  }
+}

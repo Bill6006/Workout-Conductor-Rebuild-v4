@@ -116,3 +116,112 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  .note {
+    margin: 0;
+    font-size: 0.90625rem;
+    line-height: 1.42;
+  }
+
+  .segmented {
+    gap: 3px;
+    margin: 0;
+    padding: 4px;
+    border-radius: 11px;
+    background: #0d0e10;
+    box-shadow:
+      0 1px 0 #ffffff24,
+      0 2px 4px #000 inset;
+  }
+
+  .segment {
+    min-height: 46px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: #cfd4d8;
+    font-size: 0.9375rem;
+    font-weight: 550;
+    font-stretch: 104%;
+  }
+
+  .segment[aria-checked='true'] {
+    background: var(--k-steel);
+    box-shadow: 0 1px 3px #000;
+    color: var(--k-steel-ink);
+  }
+
+  .fields {
+    margin: 0;
+  }
+
+  .field {
+    gap: 9px;
+  }
+
+  .label {
+    color: var(--k-dim);
+    font-size: 0.9375rem;
+    font-weight: 450;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .input {
+    min-height: 64px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--k-well);
+    box-shadow: var(--k-well-edge);
+    font-size: 1.75rem;
+    font-weight: 600;
+    font-stretch: 118%;
+  }
+
+  .preview {
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    font-size: 1.0625rem;
+    font-weight: 550;
+  }
+
+  .slip {
+    margin: 0;
+    padding: 15px 16px;
+    border: 0;
+    border-radius: 13px;
+    background: var(--k-slab);
+    box-shadow: var(--k-slab-edge);
+    font-size: 1rem;
+    font-weight: 550;
+  }
+
+  .error {
+    margin: 0;
+    color: var(--k-care-text);
+    font-size: 0.96875rem;
+  }
+
+  .never {
+    min-height: 48px;
+    align-self: flex-start;
+    padding: 0 2px;
+    color: var(--k-ink);
+    font-size: 0.9375rem;
+    font-weight: 550;
+    text-decoration-color: var(--a18);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
+
+  .actions {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 1fr 1.5fr;
+    gap: 10px;
+  }
+}

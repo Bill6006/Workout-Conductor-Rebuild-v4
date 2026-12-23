@@ -55,3 +55,140 @@
   font-size: 0.95rem;
   pointer-events: none;
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  /* A slider with a stop for each length, over the select a keyboard and a screen reader use. */
+  .slider {
+    position: relative;
+  }
+
+  .label {
+    color: var(--k-ink);
+    font-size: 1.3125rem;
+    font-weight: 600;
+    font-stretch: 125%;
+    line-height: 1.12;
+    letter-spacing: -0.012em;
+    text-transform: none;
+  }
+
+  .slider .select {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: calc(56px + 2.4rem);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .surface {
+    position: relative;
+    height: calc(56px + 2.4rem);
+    margin-top: 2px;
+    cursor: pointer;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .groove {
+    position: absolute;
+    top: 20px;
+    right: 0;
+    left: 0;
+    height: 8px;
+    border-radius: 4px;
+    background: #0b0d0e;
+    box-shadow:
+      0 1px 0 #ffffff26,
+      0 1px 3px #000 inset;
+  }
+
+  .groove::after {
+    position: absolute;
+    top: 1px;
+    bottom: 1px;
+    left: 1px;
+    width: var(--at);
+    border-radius: 3px;
+    background: linear-gradient(var(--a21), var(--a14));
+    content: '';
+  }
+
+  .stop {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    display: grid;
+    width: 25%;
+    align-content: start;
+    justify-items: center;
+    gap: 3px;
+    padding-top: 52px;
+    color: var(--k-dim);
+    font-size: 1.25rem;
+    font-weight: 600;
+    font-stretch: 125%;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    transform: translateX(-50%);
+  }
+
+  .stop small {
+    color: var(--k-dim);
+    font-size: 0.84375rem;
+    font-weight: 400;
+    font-stretch: 100%;
+    line-height: 1.1;
+  }
+
+  .stop::before {
+    position: absolute;
+    top: 33px;
+    width: 2px;
+    height: 9px;
+    background: #8b949b;
+    content: '';
+  }
+
+  .stop[data-on='true'] {
+    color: #fff;
+  }
+
+  .stop[data-on='true']::before {
+    display: none;
+  }
+
+  .puck {
+    position: absolute;
+    top: 3px;
+    left: var(--at);
+    width: 28px;
+    height: 42px;
+    border-radius: 6px;
+    background: var(--k-grip-upright);
+    box-shadow:
+      0 0 0 1px #050606,
+      0 1px 0 #fff6 inset,
+      0 8px 12px -4px #000c;
+    transform: translateX(-50%);
+  }
+
+  .puck::after {
+    position: absolute;
+    top: 5px;
+    bottom: 5px;
+    left: 12.5px;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--a18);
+    content: '';
+  }
+
+  .slider .select:focus-visible + .surface .puck {
+    outline: 3px solid var(--a18);
+    outline-offset: 3px;
+  }
+}

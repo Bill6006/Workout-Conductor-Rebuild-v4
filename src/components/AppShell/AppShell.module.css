@@ -64,3 +64,52 @@
   gap: 14px;
   padding: 6px 16px 12px;
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  /* The page's title is the top of the screen. The app's name shows where there are no tabs, as the
+     app opens and in setup; elsewhere it is there for a screen reader. */
+  .header {
+    padding: calc(var(--safe-top) + 14px) var(--k-side) 0;
+  }
+
+  .header:has(~ nav) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .brand {
+    gap: 10px;
+  }
+
+  .logo {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+  }
+
+  .brandName {
+    font-size: 1rem;
+    font-weight: 600;
+    font-stretch: 118%;
+    letter-spacing: 0;
+  }
+
+  .brandTagline {
+    display: none;
+  }
+
+  .shell {
+    background: none;
+  }
+
+  .main {
+    gap: 0;
+    padding: 0 var(--k-side) 12px;
+  }
+}

@@ -131,3 +131,129 @@
   font-size: 0.82rem;
   line-height: 1.45;
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  /* The coach speaks on a raised slab of its own; quiet, it is one engraved line. */
+  .card {
+    gap: 10px;
+    margin: 20px 0;
+    padding: 16px;
+    border: 0;
+    background: var(--k-slab);
+    box-shadow: var(--k-slab-edge);
+  }
+
+  .eyebrow,
+  .domain {
+    color: var(--k-dim);
+    font-size: 0.875rem;
+    font-weight: 450;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    background: var(--k-slider);
+    box-shadow: 0 0 0 1px #0a0c0d;
+  }
+
+  .card[data-domain='safety'] .dot {
+    background: var(--k-care);
+  }
+
+  .headline {
+    font-size: 1.1875rem;
+    font-weight: 600;
+    font-stretch: 115%;
+    line-height: 1.2;
+    letter-spacing: -0.005em;
+  }
+
+  .why {
+    gap: 0;
+    padding: 0;
+    color: var(--k-ink);
+    font-size: 0.9375rem;
+    line-height: 1.42;
+    list-style: none;
+  }
+
+  .why li {
+    position: relative;
+    padding: 5px 0 5px 22px;
+  }
+
+  .why li::before {
+    position: absolute;
+    top: calc(5px + 0.62em);
+    left: 2px;
+    width: 10px;
+    height: 2px;
+    background: #8b949b;
+    content: '';
+  }
+
+  .actions {
+    gap: 10px;
+    margin-top: 4px;
+  }
+
+  .action,
+  .cancel {
+    min-height: 52px;
+    padding: 6px 16px;
+    border: 0;
+    border-radius: 11px;
+    box-shadow: var(--k-key-edge);
+    font-size: 1rem;
+    font-weight: 550;
+    font-stretch: 108%;
+    line-height: 1.2;
+  }
+
+  .action {
+    flex: 1 1 58%;
+    background: var(--k-steel);
+    color: var(--k-steel-ink);
+  }
+
+  .cancel {
+    flex: 1 1 auto;
+    background: var(--k-key);
+    color: var(--k-ink);
+  }
+
+  .footnote,
+  .footer {
+    color: var(--k-dim);
+    font-size: 0.90625rem;
+    line-height: 1.42;
+  }
+
+  .quiet {
+    gap: 2px 12px;
+    align-items: baseline;
+    margin: 0;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--k-cut);
+    border-radius: 0;
+    background: none;
+    box-shadow: var(--k-line);
+  }
+
+  .quiet .eyebrow {
+    color: var(--k-ink);
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .quietLine {
+    color: var(--k-dim);
+    font-size: 0.875rem;
+    line-height: 1.38;
+  }
+}

@@ -52,8 +52,9 @@ approved queue and the steps. `PROJECT_STATUS.md` is the status page; each round
 
 - `npm ci`, then `npm run dev`.
 - `npm run verify` runs lint, type check, unit tests (`vitest run`, then `node scripts/test-zones.mjs`
-  for the local-day rules), build, privacy scan, verify-build and e2e. Run it alone: heavy suites
-  pass their time-outs under parallel load, so read a failure's error text first.
+  for the local-day rules and `node scripts/test-knurl.mjs` for the screens in the Knurl look), build,
+  privacy scan, verify-build and e2e. Run it alone: heavy suites pass their time-outs under parallel
+  load, so read a failure's error text first.
 - **Local e2e** needs `npm run build` first, and `npx playwright install --with-deps chromium` once.
 - **Live suite:** `E2E_BASE_URL=https://bill6006.github.io/Workout-Conductor-Rebuild-v4/ npx playwright test`.
 - **Live marker:** the live `assets/index-*.js` contains `shortCommit:` followed by the deployed

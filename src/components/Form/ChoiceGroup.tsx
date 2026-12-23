@@ -1,12 +1,27 @@
 import type { LabelledOption } from '../../features/profile/labels';
 import styles from './Form.module.css';
 
+/**
+ * How the chips stand. The last three are chips side by side in Classic; in Knurl a scale runs from
+ * least to most with a stop to each word, a segment is a short choice in one groove, and four stand
+ * four across (docs/reports/knurl-look.md).
+ */
+const LAYOUTS = {
+  wrap: styles.chips,
+  'grid-2': styles.chipsGrid,
+  'grid-3': styles.chipsGrid3,
+  stack: styles.chipsStack,
+  scale: `${styles.chips} ${styles.chipsScale}`,
+  segment: `${styles.chips} ${styles.chipsSegment}`,
+  four: `${styles.chips} ${styles.chipsFour}`,
+};
+
 interface ChoiceGroupProps<T extends string> {
   label: string;
   value: T;
   options: readonly LabelledOption<T>[];
   onChange: (value: T) => void;
-  layout?: 'wrap' | 'grid-2' | 'grid-3' | 'stack';
+  layout?: keyof typeof LAYOUTS;
   compact?: boolean;
 }
 
@@ -19,18 +34,10 @@ export function ChoiceGroup<T extends string>({
   layout = 'wrap',
   compact = false,
 }: ChoiceGroupProps<T>) {
-  const containerClass =
-    layout === 'grid-2'
-      ? styles.chipsGrid
-      : layout === 'grid-3'
-        ? styles.chipsGrid3
-        : layout === 'stack'
-          ? styles.chipsStack
-          : styles.chips;
   const chipClass = compact ? `${styles.chip} ${styles.chipCompact}` : styles.chip;
 
   return (
-    <div role="radiogroup" aria-label={label} className={containerClass}>
+    <div role="radiogroup" aria-label={label} className={LAYOUTS[layout]}>
       {options.map((option) => (
         <button
           key={option.value}

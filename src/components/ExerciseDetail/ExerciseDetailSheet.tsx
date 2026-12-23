@@ -11,12 +11,15 @@ import { muscleName } from '../../catalog/muscles/muscles';
 import { SWAP_WEEKS } from '../../engine/planning/lastingSwaps';
 import { PAIN_GATE_LINE } from '../../engine/readiness/checkIn';
 import type { AlternativeResult } from '../../engine/alternatives/rankAlternatives';
+import { useLook } from '../../core/look/useLook';
 import { useOwnDemonstration } from '../../features/library/useOwnDemonstration';
+import { ChoiceGroup } from '../Form/ChoiceGroup';
 import { Toggle } from '../Form/Toggle';
 import { Sheet } from '../Sheet/Sheet';
 import styles from './ExerciseDetail.module.css';
 import { ExerciseDemo, ExerciseThumb } from './ExerciseMedia';
 import { ExerciseTeaching } from './ExerciseTeaching';
+import { SheetJumps } from './SheetJumps';
 import { keyedLines } from '../../core/screen/keyedLines';
 
 export interface PreferenceControls {
@@ -126,6 +129,8 @@ function jointName(joint: Joint): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+const JOINT_OPTIONS = JOINTS.map((joint) => ({ value: joint, label: jointName(joint) }));
+
 export function ExerciseDetailSheet({
   exercise,
   onClose,
@@ -138,6 +143,7 @@ export function ExerciseDetailSheet({
   targetNotes,
   stoppedNote,
 }: ExerciseDetailSheetProps) {
+  const knurl = useLook() === 'knurl';
   const [painJoint, setPainJoint] = useState<Joint>('shoulder');
   // The keep-for-weeks switch belongs to the exercise it was turned on for.
   const [keepFor, setKeepFor] = useState<string | null>(null);
@@ -162,352 +168,434 @@ export function ExerciseDetailSheet({
     `Setup ~${exercise.setupSeconds}s`,
   ].filter((trait): trait is string => Boolean(trait));
 
-  return (
-    <Sheet open title={exercise.name} onClose={onClose}>
-      <ExerciseDemo
-        key={exercise.id}
-        exercise={exercise}
-        customMedia={own.media}
-        onPickFile={own.pick}
-        onRemove={own.remove}
-        busy={own.busy}
-      />
+  const demo = (
+    <ExerciseDemo
+      key={exercise.id}
+      exercise={exercise}
+      customMedia={own.media}
+      onPickFile={own.pick}
+      onRemove={own.remove}
+      busy={own.busy}
+    />
+  );
 
-      <div className={styles.chips} aria-label="Muscles">
-        {exercise.primaryMuscles.map((muscle) => (
-          <span key={muscle} className={`${styles.chip} ${styles.chipPrimary}`}>
-            {muscleName(muscle)}
-          </span>
-        ))}
-        {exercise.secondaryMuscles.map((muscle) => (
-          <span key={muscle} className={styles.chip}>
-            {muscleName(muscle)}
-          </span>
-        ))}
+  const muscles = (
+    <div className={styles.chips} aria-label="Muscles">
+      {exercise.primaryMuscles.map((muscle) => (
+        <span key={muscle} className={`${styles.chip} ${styles.chipPrimary}`}>
+          {muscleName(muscle)}
+        </span>
+      ))}
+      {exercise.secondaryMuscles.map((muscle) => (
+        <span key={muscle} className={styles.chip}>
+          {muscleName(muscle)}
+        </span>
+      ))}
+    </div>
+  );
+
+  const facts = (
+    <dl className={styles.facts}>
+      <dt>Pattern</dt>
+      <dd>{movementPatternName(exercise.movementPattern)}</dd>
+      <dt>Equipment</dt>
+      <dd>{exerciseEquipmentLabel(exercise, availableEquipment)}</dd>
+      <dt>Role</dt>
+      <dd>{ROLE_LABELS[exercise.defaultRole]}</dd>
+      <dt>{isHold(exercise) ? 'Seconds' : 'Reps'}</dt>
+      <dd>{repRangeLabel(exercise)}</dd>
+      <dt>Difficulty</dt>
+      <dd>{exercise.difficulty}</dd>
+    </dl>
+  );
+
+  const traitChips = (
+    <div className={styles.chips} aria-label="Traits">
+      {traits.map((trait) => (
+        <span key={trait} className={styles.chip}>
+          {trait}
+        </span>
+      ))}
+      {exercise.limitationFlags.map((flag) => (
+        <span key={flag} className={`${styles.chip} ${styles.chipWarn}`}>
+          {flag.replace(/-/g, ' ')}
+        </span>
+      ))}
+    </div>
+  );
+
+  const preferences = preference ? (
+    <div className={styles.prefRow}>
+      <button
+        type="button"
+        className={styles.prefButton}
+        aria-pressed={preference.preferred}
+        onClick={preference.onPrefer}
+      >
+        {preference.preferred ? 'Preferred ✓' : 'Prefer'}
+      </button>
+      <button
+        type="button"
+        className={styles.prefButton}
+        aria-pressed={preference.disliked}
+        onClick={preference.onDislike}
+      >
+        {preference.disliked ? 'Disliked ✓' : 'Dislike'}
+      </button>
+    </div>
+  ) : null;
+
+  const stopped = stoppedNote ? (
+    <section className={styles.section} aria-label="This session">
+      <h3 className={styles.sectionTitle}>This session only</h3>
+      <p className={styles.text} data-testid="stopped-note">
+        {stoppedNote}
+      </p>
+    </section>
+  ) : null;
+
+  const session = sessionActions ? (
+    <section className={styles.section} aria-label="This session">
+      <h3 className={styles.sectionTitle}>This session only</h3>
+      <p className={styles.text}>
+        Each change recalibrates just what it touches. Your saved profile and place stay as they
+        are.
+      </p>
+      <div className={styles.actionGrid}>
+        <button
+          type="button"
+          className={styles.actionButton}
+          aria-pressed={sessionActions.pinned}
+          onClick={sessionActions.onPin}
+        >
+          {sessionActions.pinned ? 'Pinned ✓' : 'Pin'}
+        </button>
+        <button
+          type="button"
+          className={styles.actionButton}
+          onClick={sessionActions.onBusy}
+          disabled={Boolean(sessionActions.busyDisabledReason)}
+          data-testid="equipment-busy"
+        >
+          Equipment busy
+        </button>
+        <button
+          type="button"
+          className={styles.actionButton}
+          onClick={sessionActions.onUncomfortable}
+        >
+          Uncomfortable
+        </button>
+        <button
+          type="button"
+          className={styles.actionButton}
+          onClick={sessionActions.onSkip}
+          disabled={Boolean(sessionActions.skipDisabledReason)}
+          data-testid="skip-today"
+        >
+          Skip today
+        </button>
       </div>
-
-      <dl className={styles.facts}>
-        <dt>Pattern</dt>
-        <dd>{movementPatternName(exercise.movementPattern)}</dd>
-        <dt>Equipment</dt>
-        <dd>{exerciseEquipmentLabel(exercise, availableEquipment)}</dd>
-        <dt>Role</dt>
-        <dd>{ROLE_LABELS[exercise.defaultRole]}</dd>
-        <dt>{isHold(exercise) ? 'Seconds' : 'Reps'}</dt>
-        <dd>{repRangeLabel(exercise)}</dd>
-        <dt>Difficulty</dt>
-        <dd>{exercise.difficulty}</dd>
-      </dl>
-
-      <div className={styles.chips} aria-label="Traits">
-        {traits.map((trait) => (
-          <span key={trait} className={styles.chip}>
-            {trait}
-          </span>
-        ))}
-        {exercise.limitationFlags.map((flag) => (
-          <span key={flag} className={`${styles.chip} ${styles.chipWarn}`}>
-            {flag.replace(/-/g, ' ')}
-          </span>
-        ))}
-      </div>
-
-      {preference ? (
-        <div className={styles.prefRow}>
+      {sessionActions.skipDisabledReason ? (
+        <p className={styles.text} data-testid="skip-reason">
+          {sessionActions.skipDisabledReason}
+        </p>
+      ) : sessionActions.busyDisabledReason ? (
+        <p className={styles.text} data-testid="busy-reason">
+          {sessionActions.busyDisabledReason}
+        </p>
+      ) : null}
+      {knurl ? (
+        <>
+          <h3 className={styles.sectionTitle}>Does something hurt?</h3>
+          <ChoiceGroup
+            label="Which joint hurts?"
+            value={painJoint}
+            options={JOINT_OPTIONS}
+            onChange={setPainJoint}
+            layout="four"
+            compact
+          />
           <button
             type="button"
-            className={styles.prefButton}
-            aria-pressed={preference.preferred}
-            onClick={preference.onPrefer}
+            className={styles.protect}
+            onClick={() => sessionActions.onPain(painJoint)}
           >
-            {preference.preferred ? 'Preferred ✓' : 'Prefer'}
+            Hurts, protect it
           </button>
+        </>
+      ) : (
+        <div className={styles.painRow}>
+          <select
+            aria-label="Which joint hurts?"
+            value={painJoint}
+            onChange={(event) => setPainJoint(event.target.value as Joint)}
+          >
+            {JOINTS.map((joint) => (
+              <option key={joint} value={joint}>
+                {jointName(joint)}
+              </option>
+            ))}
+          </select>
           <button
             type="button"
-            className={styles.prefButton}
-            aria-pressed={preference.disliked}
-            onClick={preference.onDislike}
+            className={styles.actionButton}
+            onClick={() => sessionActions.onPain(painJoint)}
           >
-            {preference.disliked ? 'Disliked ✓' : 'Dislike'}
+            Hurts, protect it
           </button>
         </div>
-      ) : null}
+      )}
+      <p className={styles.text} data-testid="pain-gate">
+        {PAIN_GATE_LINE}
+      </p>
+    </section>
+  ) : null;
 
-      {stoppedNote ? (
-        <section className={styles.section} aria-label="This session">
-          <h3 className={styles.sectionTitle}>This session only</h3>
-          <p className={styles.text} data-testid="stopped-note">
-            {stoppedNote}
-          </p>
-        </section>
+  const target = targetNotes ? (
+    <section className={styles.section} aria-label="Today's target">
+      <h3 className={styles.sectionTitle}>Why this target</h3>
+      {targetNotes.lastTime ? (
+        <p className={styles.text} data-testid="last-time">
+          {targetNotes.lastTime}
+        </p>
       ) : null}
+      <ul className={styles.list} data-testid="progression-evidence">
+        {keyedLines(targetNotes.why).map(({ key, line }) => (
+          <li key={key}>{line}</li>
+        ))}
+      </ul>
+    </section>
+  ) : null;
 
-      {sessionActions ? (
-        <section className={styles.section} aria-label="This session">
-          <h3 className={styles.sectionTitle}>This session only</h3>
-          <p className={styles.text}>
-            Each change recalibrates just what it touches. Your saved profile and place stay as they
-            are.
-          </p>
-          <div className={styles.actionGrid}>
-            <button
-              type="button"
-              className={styles.actionButton}
-              aria-pressed={sessionActions.pinned}
-              onClick={sessionActions.onPin}
-            >
-              {sessionActions.pinned ? 'Pinned ✓' : 'Pin'}
+  const max = maxAction ? (
+    <section className={styles.section} aria-label="Your max">
+      <h3 className={styles.sectionTitle}>Your max</h3>
+      <p className={styles.text} data-testid="max-line">
+        {maxAction.line}
+      </p>
+      <div className={styles.actionGrid}>
+        <button
+          type="button"
+          className={styles.actionButton}
+          onClick={maxAction.onOpen}
+          data-testid="edit-max"
+        >
+          {maxAction.label}
+        </button>
+      </div>
+    </section>
+  ) : null;
+
+  const setsAndOrder = editActions ? (
+    <section className={styles.section} aria-label="Sets and order">
+      <h3 className={styles.sectionTitle}>Sets and order</h3>
+      <div className={styles.actionGrid}>
+        <button type="button" className={styles.actionButton} onClick={editActions.onAddSet}>
+          + Working set
+        </button>
+        <button type="button" className={styles.actionButton} onClick={editActions.onRemoveSet}>
+          − Working set
+        </button>
+        {editActions.canAddRamp ? (
+          <button type="button" className={styles.actionButton} onClick={editActions.onAddRamp}>
+            + Ramp set
+          </button>
+        ) : null}
+        {editActions.hasWarmup ? (
+          <button type="button" className={styles.actionButton} onClick={editActions.onSkipWarmup}>
+            Skip warm-up sets
+          </button>
+        ) : null}
+        {editActions.canReorder ? (
+          <>
+            <button type="button" className={styles.actionButton} onClick={editActions.onMoveUp}>
+              Move up
             </button>
-            <button
-              type="button"
-              className={styles.actionButton}
-              onClick={sessionActions.onBusy}
-              disabled={Boolean(sessionActions.busyDisabledReason)}
-              data-testid="equipment-busy"
-            >
-              Equipment busy
+            <button type="button" className={styles.actionButton} onClick={editActions.onMoveDown}>
+              Move down
             </button>
-            <button
-              type="button"
-              className={styles.actionButton}
-              onClick={sessionActions.onUncomfortable}
-            >
-              Uncomfortable
-            </button>
-            <button
-              type="button"
-              className={styles.actionButton}
-              onClick={sessionActions.onSkip}
-              disabled={Boolean(sessionActions.skipDisabledReason)}
-              data-testid="skip-today"
-            >
-              Skip today
-            </button>
-          </div>
-          {sessionActions.skipDisabledReason ? (
-            <p className={styles.text} data-testid="skip-reason">
-              {sessionActions.skipDisabledReason}
-            </p>
-          ) : sessionActions.busyDisabledReason ? (
-            <p className={styles.text} data-testid="busy-reason">
-              {sessionActions.busyDisabledReason}
-            </p>
-          ) : null}
-          <div className={styles.painRow}>
-            <select
-              aria-label="Which joint hurts?"
-              value={painJoint}
-              onChange={(event) => setPainJoint(event.target.value as Joint)}
-            >
-              {JOINTS.map((joint) => (
-                <option key={joint} value={joint}>
-                  {jointName(joint)}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className={styles.actionButton}
-              onClick={() => sessionActions.onPain(painJoint)}
-            >
-              Hurts, protect it
-            </button>
-          </div>
-          <p className={styles.text} data-testid="pain-gate">
-            {PAIN_GATE_LINE}
-          </p>
-        </section>
+          </>
+        ) : null}
+        {editActions.inSuperset ? (
+          <button type="button" className={styles.actionButton} onClick={editActions.onSplit}>
+            Split superset
+          </button>
+        ) : null}
+      </div>
+      <div className={styles.painRow}>
+        <input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={120}
+          placeholder="low"
+          aria-label={isHold(exercise) ? 'Seconds low' : 'Rep range low'}
+          value={repLow}
+          onChange={(event) => setRepLow(event.target.value)}
+        />
+        <input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={120}
+          placeholder="high"
+          aria-label={isHold(exercise) ? 'Seconds high' : 'Rep range high'}
+          value={repHigh}
+          onChange={(event) => setRepHigh(event.target.value)}
+        />
+        <button
+          type="button"
+          className={styles.actionButton}
+          disabled={repLow === '' || repHigh === ''}
+          onClick={() => editActions.onRepRange([Number(repLow), Number(repHigh)])}
+        >
+          {isHold(exercise) ? 'Set seconds' : 'Set reps'}
+        </button>
+      </div>
+    </section>
+  ) : null;
+
+  const swaps = alternatives ? (
+    <section className={styles.section} aria-label="Alternatives">
+      <h3 className={styles.sectionTitle}>Alternatives, best match first</h3>
+      <p className={styles.text}>
+        Ranked by muscles, pattern, role, equipment here, your limitations, what you have done, this
+        week's load, and any joint that hurts today.
+        {sessionActions
+          ? ' Use one to swap only this exercise; the rest of the workout stays put.'
+          : ''}
+      </p>
+      {sessionActions && exercise && alternatives.candidates.length > 0 ? (
+        <Toggle
+          label={`Keep it for the next ${SWAP_WEEKS} weeks`}
+          description={`Where it fits, the plan picks it in place of ${sessionActions.keepInPlaceOf} until then.`}
+          checked={keepFor === exercise.id}
+          onChange={(on) => setKeepFor(on ? exercise.id : null)}
+        />
       ) : null}
-
-      {targetNotes ? (
-        <section className={styles.section} aria-label="Today's target">
-          <h3 className={styles.sectionTitle}>Why this target</h3>
-          {targetNotes.lastTime ? (
-            <p className={styles.text} data-testid="last-time">
-              {targetNotes.lastTime}
-            </p>
-          ) : null}
-          <ul className={styles.list} data-testid="progression-evidence">
-            {keyedLines(targetNotes.why).map(({ key, line }) => (
-              <li key={key}>{line}</li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {maxAction ? (
-        <section className={styles.section} aria-label="Your max">
-          <h3 className={styles.sectionTitle}>Your max</h3>
-          <p className={styles.text} data-testid="max-line">
-            {maxAction.line}
-          </p>
-          <div className={styles.actionGrid}>
-            <button
-              type="button"
-              className={styles.actionButton}
-              onClick={maxAction.onOpen}
-              data-testid="edit-max"
-            >
-              {maxAction.label}
-            </button>
-          </div>
-        </section>
-      ) : null}
-
-      {editActions ? (
-        <section className={styles.section} aria-label="Sets and order">
-          <h3 className={styles.sectionTitle}>Sets and order</h3>
-          <div className={styles.actionGrid}>
-            <button type="button" className={styles.actionButton} onClick={editActions.onAddSet}>
-              + Working set
-            </button>
-            <button type="button" className={styles.actionButton} onClick={editActions.onRemoveSet}>
-              − Working set
-            </button>
-            {editActions.canAddRamp ? (
-              <button type="button" className={styles.actionButton} onClick={editActions.onAddRamp}>
-                + Ramp set
-              </button>
-            ) : null}
-            {editActions.hasWarmup ? (
-              <button
-                type="button"
-                className={styles.actionButton}
-                onClick={editActions.onSkipWarmup}
-              >
-                Skip warm-up sets
-              </button>
-            ) : null}
-            {editActions.canReorder ? (
-              <>
+      {alternatives.candidates.length === 0 ? (
+        <p className={styles.empty}>{alternatives.emptyReason}</p>
+      ) : (
+        <ol className={styles.alternatives}>
+          {alternatives.candidates.map((candidate) => (
+            <li key={candidate.exercise.id} className={styles.alternative}>
+              <ExerciseThumb exercise={candidate.exercise} />
+              <div className={styles.alternativeBody}>
+                <div className={styles.alternativeHead}>
+                  <span className={styles.alternativeName}>{candidate.exercise.name}</span>
+                  <span className={styles.score}>{candidate.score}</span>
+                </div>
+                <span className={styles.alternativeMeta} data-testid="alternative-reasons">
+                  {candidate.reasons.join(' · ')}
+                </span>
+                <span className={styles.alternativeMeta}>
+                  {candidate.keyDifference} · {candidate.equipment} · ~{candidate.setupSeconds}s
+                  setup
+                </span>
+                <span className={styles.alternativeMeta}>
+                  {candidate.preservesProgression ? 'Keeps progression history' : 'New progression'}
+                  {candidate.supersetImpact !== 'none'
+                    ? ` · ${candidate.supersetImpact === 'breaks' ? 'breaks the superset' : 'changes the superset'}`
+                    : ''}
+                </span>
+                {candidate.warnings.length > 0 ? (
+                  <span className={styles.alternativeWarn}>{candidate.warnings[0]}</span>
+                ) : null}
+              </div>
+              {sessionActions ? (
                 <button
                   type="button"
-                  className={styles.actionButton}
-                  onClick={editActions.onMoveUp}
+                  className={styles.useButton}
+                  data-testid="use-alternative"
+                  onClick={() =>
+                    sessionActions.onUseAlternative(
+                      candidate.exercise.id,
+                      keepFor !== null && keepFor === exercise?.id,
+                    )
+                  }
+                  aria-label={`Use ${candidate.exercise.name} instead`}
                 >
-                  Move up
+                  Use
                 </button>
-                <button
-                  type="button"
-                  className={styles.actionButton}
-                  onClick={editActions.onMoveDown}
-                >
-                  Move down
-                </button>
-              </>
-            ) : null}
-            {editActions.inSuperset ? (
-              <button type="button" className={styles.actionButton} onClick={editActions.onSplit}>
-                Split superset
-              </button>
-            ) : null}
-          </div>
-          <div className={styles.painRow}>
-            <input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={120}
-              placeholder="low"
-              aria-label={isHold(exercise) ? 'Seconds low' : 'Rep range low'}
-              value={repLow}
-              onChange={(event) => setRepLow(event.target.value)}
-            />
-            <input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={120}
-              placeholder="high"
-              aria-label={isHold(exercise) ? 'Seconds high' : 'Rep range high'}
-              value={repHigh}
-              onChange={(event) => setRepHigh(event.target.value)}
-            />
-            <button
-              type="button"
-              className={styles.actionButton}
-              disabled={repLow === '' || repHigh === ''}
-              onClick={() => editActions.onRepRange([Number(repLow), Number(repHigh)])}
-            >
-              {isHold(exercise) ? 'Set seconds' : 'Set reps'}
-            </button>
-          </div>
-        </section>
-      ) : null}
+              ) : null}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  ) : null;
 
+  // The same parts in both looks. Knurl's sheet in a workout starts with what the lifter came to
+  // change, and a segment under the title goes to each part (docs/reports/knurl-look.md).
+  if (knurl && (session || stopped)) {
+    const parts = [
+      {
+        id: 'session',
+        label: 'This session',
+        content: (
+          <>
+            {stopped}
+            {session}
+          </>
+        ),
+      },
+      ...(swaps ? [{ id: 'swaps', label: 'Swaps', content: swaps }] : []),
+      {
+        id: 'how-to',
+        label: 'How to',
+        content: (
+          <>
+            {demo}
+            {muscles}
+            {facts}
+            {traitChips}
+            {preferences}
+            <ExerciseTeaching exercise={exercise} />
+          </>
+        ),
+      },
+      ...(target || max || setsAndOrder
+        ? [
+            {
+              id: 'sets',
+              label: 'Sets',
+              content: (
+                <>
+                  {setsAndOrder}
+                  {max}
+                  {target}
+                </>
+              ),
+            },
+          ]
+        : []),
+    ];
+    return (
+      <Sheet open title={exercise.name} onClose={onClose} bar={<SheetJumps parts={parts} />}>
+        {parts.map((part) => (
+          <div key={part.id} className={styles.part} data-sheet-part={part.id}>
+            {part.content}
+          </div>
+        ))}
+      </Sheet>
+    );
+  }
+
+  return (
+    <Sheet open title={exercise.name} onClose={onClose}>
+      {demo}
+      {muscles}
+      {facts}
+      {traitChips}
+      {preferences}
+      {stopped}
+      {session}
+      {target}
+      {max}
+      {setsAndOrder}
       <ExerciseTeaching exercise={exercise} />
-
-      {alternatives ? (
-        <section className={styles.section} aria-label="Alternatives">
-          <h3 className={styles.sectionTitle}>Alternatives, best match first</h3>
-          <p className={styles.text}>
-            Ranked by muscles, pattern, role, equipment here, your limitations, what you have done,
-            this week's load, and any joint that hurts today.
-            {sessionActions
-              ? ' Use one to swap only this exercise; the rest of the workout stays put.'
-              : ''}
-          </p>
-          {sessionActions && exercise && alternatives.candidates.length > 0 ? (
-            <Toggle
-              label={`Keep it for the next ${SWAP_WEEKS} weeks`}
-              description={`Where it fits, the plan picks it in place of ${sessionActions.keepInPlaceOf} until then.`}
-              checked={keepFor === exercise.id}
-              onChange={(on) => setKeepFor(on ? exercise.id : null)}
-            />
-          ) : null}
-          {alternatives.candidates.length === 0 ? (
-            <p className={styles.empty}>{alternatives.emptyReason}</p>
-          ) : (
-            <ol className={styles.alternatives}>
-              {alternatives.candidates.map((candidate) => (
-                <li key={candidate.exercise.id} className={styles.alternative}>
-                  <ExerciseThumb exercise={candidate.exercise} />
-                  <div className={styles.alternativeBody}>
-                    <div className={styles.alternativeHead}>
-                      <span className={styles.alternativeName}>{candidate.exercise.name}</span>
-                      <span className={styles.score}>{candidate.score}</span>
-                    </div>
-                    <span className={styles.alternativeMeta} data-testid="alternative-reasons">
-                      {candidate.reasons.join(' · ')}
-                    </span>
-                    <span className={styles.alternativeMeta}>
-                      {candidate.keyDifference} · {candidate.equipment} · ~{candidate.setupSeconds}s
-                      setup
-                    </span>
-                    <span className={styles.alternativeMeta}>
-                      {candidate.preservesProgression
-                        ? 'Keeps progression history'
-                        : 'New progression'}
-                      {candidate.supersetImpact !== 'none'
-                        ? ` · ${candidate.supersetImpact === 'breaks' ? 'breaks the superset' : 'changes the superset'}`
-                        : ''}
-                    </span>
-                    {candidate.warnings.length > 0 ? (
-                      <span className={styles.alternativeWarn}>{candidate.warnings[0]}</span>
-                    ) : null}
-                  </div>
-                  {sessionActions ? (
-                    <button
-                      type="button"
-                      className={styles.useButton}
-                      data-testid="use-alternative"
-                      onClick={() =>
-                        sessionActions.onUseAlternative(
-                          candidate.exercise.id,
-                          keepFor !== null && keepFor === exercise?.id,
-                        )
-                      }
-                      aria-label={`Use ${candidate.exercise.name} instead`}
-                    >
-                      Use
-                    </button>
-                  ) : null}
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
-      ) : null}
+      {swaps}
     </Sheet>
   );
 }

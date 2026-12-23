@@ -184,3 +184,111 @@
 .physiquePicked {
   margin: 8px 0 0;
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  .groupTitle {
+    margin: 4px 0 0;
+    color: var(--k-ink);
+    font-size: 1.0625rem;
+    font-weight: 600;
+    font-stretch: 112%;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .toggles {
+    border-top: 0;
+  }
+
+  .toggles > * {
+    border-bottom: 1px solid var(--k-cut);
+    box-shadow: var(--k-line);
+  }
+
+  .toggles > :last-child {
+    border-bottom: 0;
+    box-shadow: none;
+  }
+
+  .summary {
+    font-size: 0.90625rem;
+    line-height: 1.42;
+  }
+
+  .slip,
+  .styleWhy,
+  .physiqueWhy {
+    gap: 10px;
+    padding: 15px 16px;
+    border: 0;
+    border-radius: 13px;
+    background: var(--k-slab);
+    box-shadow: var(--k-slab-edge);
+  }
+
+  .slipText {
+    font-size: 1rem;
+    font-weight: 550;
+  }
+
+  .count {
+    color: var(--k-dim);
+    font-size: 0.9375rem;
+    font-weight: 450;
+  }
+
+  .preset {
+    min-height: 46px;
+    padding: 5px 13px;
+    border: 0;
+    border-radius: 11px;
+    background: var(--k-key);
+    box-shadow: var(--k-key-edge);
+    color: var(--k-ink);
+    font-size: 0.9375rem;
+    font-weight: 550;
+    font-stretch: 106%;
+  }
+
+  .styleWhyHead {
+    align-items: center;
+    justify-content: space-between;
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+
+  .styleGrade,
+  .styleGrade[data-grade='mixed'] {
+    padding: 5px 8px;
+    border-radius: 5px;
+    background: #0d0f11;
+    box-shadow:
+      0 1px 0 var(--k-lift),
+      0 0 0 1px #000 inset;
+    color: #dfe3e6;
+    font-size: 0.875rem;
+    font-weight: 550;
+    line-height: 1.1;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .researchSummary {
+    min-height: 34px;
+    color: var(--k-ink);
+    font-size: 0.9375rem;
+    font-weight: 550;
+    line-height: 34px;
+  }
+
+  .researchList {
+    font-size: 0.875rem;
+  }
+
+  .physiqueTargets {
+    gap: 6px;
+    font-size: 1rem;
+    font-weight: 550;
+  }
+}

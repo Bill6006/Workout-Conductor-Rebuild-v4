@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ensureProfile, expectNoHorizontalOverflow } from './helpers';
+import { ensureProfile, expectNoHorizontalOverflow, sayJoint } from './helpers';
 
 /**
  * Phase 4 flows: every change to the workout runs through the one
@@ -73,7 +73,7 @@ test.describe('recalibration', () => {
     expect((await exerciseIds(page)).length).toBe(before.length - 1);
 
     await page.getByTestId('workout-entry').nth(1).click();
-    await page.getByRole('combobox', { name: 'Which joint hurts?' }).selectOption('shoulder');
+    await sayJoint(page, 'Shoulder');
     await page.getByRole('button', { name: 'Hurts, protect it' }).click();
     await expect(summary).toContainText(/Protecting your shoulder: /);
     const afterPain = await exerciseIds(page);

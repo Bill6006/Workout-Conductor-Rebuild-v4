@@ -2,8 +2,12 @@ import { routeHref } from '../../app/navigation';
 import { muscleName, type MuscleId } from '../../catalog/muscles/muscles';
 import { Button } from '../../components/Button/Button';
 import { Card } from '../../components/Card/Card';
+import { Dock } from '../../components/Dock/Dock';
 import { FactList } from '../../components/FactList/FactList';
 import { ScreenHeader } from '../../components/Screen/Screen';
+import { SessionBar } from '../../components/SessionBar/SessionBar';
+import { sessionBar } from '../../components/SessionBar/barPlan';
+import { useLook } from '../../core/look/useLook';
 import type { WorkoutSession } from '../../core/state/session';
 import { useAppStore } from '../../core/state/useAppStore';
 import type { UnitSystem } from '../../core/validation/profile';
@@ -22,14 +26,32 @@ function minutes(seconds: number): string {
 /** The completion surface: what was done, what changed, and what it means next time. */
 export function WorkoutCompletion({ session, units }: WorkoutCompletionProps) {
   const store = useAppStore();
+  const knurl = useLook() === 'knurl';
   const summary = session.completion;
   if (!summary) return null;
   const rating = session.rating;
+  const done = (
+    <Button
+      variant="primary"
+      onClick={() => {
+        store.dismissCompletion();
+        window.location.hash = routeHref('today');
+      }}
+      data-testid="completion-done"
+    >
+      Done
+    </Button>
+  );
 
   return (
     <>
       <ScreenHeader title="Workout" intro="Saved to this device with a verified write." />
       <Card tone="accent" eyebrow="Workout saved" title={session.workout.title}>
+        {knurl ? (
+          <div className={styles.savedBar}>
+            <SessionBar plan={sessionBar(session.workout)} />
+          </div>
+        ) : null}
         <div className={styles.completionGrid} data-testid="completion-summary">
           <div className={styles.stat}>
             <span className={styles.statLabel}>Duration</span>
@@ -133,17 +155,9 @@ export function WorkoutCompletion({ session, units }: WorkoutCompletionProps) {
           Personal records, next targets, and next focus were computed from this record. Progress
           and Plan read the same history.
         </p>
-        <Button
-          variant="primary"
-          onClick={() => {
-            store.dismissCompletion();
-            window.location.hash = routeHref('today');
-          }}
-          data-testid="completion-done"
-        >
-          Done
-        </Button>
+        {knurl ? null : done}
       </Card>
+      {knurl ? <Dock className={styles.endDock}>{done}</Dock> : null}
     </>
   );
 }

@@ -129,3 +129,189 @@
     font-size: 0.76rem;
   }
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  /* Rest: the steel cools as you recover, with the time over it, large enough to read from the floor. */
+  .timer {
+    z-index: 11;
+    top: auto;
+    bottom: calc(var(--nav-height) + var(--safe-bottom));
+    display: grid;
+    gap: 0;
+    align-items: stretch;
+    margin: 0 calc(-1 * var(--k-side));
+    padding: 14px 16px;
+    border: 0;
+    border-radius: 0;
+    background: var(--k-dock);
+    box-shadow: var(--k-dock-edge);
+  }
+
+  .body {
+    display: contents;
+  }
+
+  .title {
+    padding: 0 2px;
+    font-size: 0.96875rem;
+    font-weight: 600;
+    grid-row: 1;
+  }
+
+  .programmed {
+    color: var(--k-dim);
+    font-weight: 400;
+  }
+
+  .ring {
+    position: relative;
+    display: grid;
+    width: auto;
+    height: auto;
+    padding-bottom: 54px;
+    margin: 8px 4px 14px;
+    border-radius: 0;
+    background: none;
+    grid-row: 2;
+  }
+
+  .clock {
+    font-size: min(5.25rem, 23vw);
+    font-weight: 560;
+    font-stretch: 122%;
+    line-height: 0.98;
+    letter-spacing: -0.045em;
+  }
+
+  .ring::before,
+  .ring::after {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 42px;
+    border-radius: 8px;
+    content: '';
+  }
+
+  .ring::before {
+    width: 100%;
+    background:
+      linear-gradient(#0009, #0000 24%, #fff4 40%, #0000 58%, #000a),
+      var(--k-knurl) 0 0 / 60px auto;
+    box-shadow:
+      0 0 0 1px #050606,
+      0 0 0 4px #121417,
+      0 1px 0 4px #ffffff2b;
+    grid-area: auto;
+  }
+
+  /* What is left of it is still hot; the white line is now. */
+  .ring::after {
+    width: calc((1 - var(--fraction, 0)) * 100%);
+    border-right: 4px solid #fff;
+    border-radius: 8px 0 0 8px;
+    background: var(--k-heat);
+    background-blend-mode: normal, soft-light, soft-light, normal;
+    box-shadow: 8px 0 14px -6px var(--a26);
+  }
+
+  .next {
+    padding: 0 2px;
+    color: var(--k-ink);
+    font-size: 0.9375rem;
+    grid-row: 3;
+  }
+
+  .controls {
+    display: grid;
+    gap: 10px;
+    margin-top: 12px;
+    grid-row: 4;
+    grid-template-columns: 1fr 1.4fr 1fr;
+  }
+
+  .adjust {
+    min-height: 52px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 11px;
+    background: var(--k-key);
+    box-shadow: var(--k-key-edge);
+    font-size: 1rem;
+    font-weight: 550;
+    font-stretch: 108%;
+  }
+
+  .skip {
+    margin: 0;
+    background: var(--k-steel);
+    color: var(--k-steel-ink);
+  }
+
+  /* Done: one line, and the numbers dock over it. */
+  .timer[data-done='true'] {
+    align-items: center;
+    gap: 0 12px;
+    padding: 10px 16px;
+    animation: none;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .timer[data-done='true'] .ring {
+    padding: 7px 10px;
+    margin: 0;
+    border-radius: 6px;
+    background: var(--k-hot-flat);
+    grid-row: 1 / 3;
+  }
+
+  .timer[data-done='true'] .ring::before,
+  .timer[data-done='true'] .ring::after,
+  .timer[data-done='true'] .adjust:first-child {
+    display: none;
+  }
+
+  .timer[data-done='true'] .clock {
+    color: var(--a1);
+    font-size: 1.125rem;
+    font-weight: 650;
+    line-height: 1.1;
+    letter-spacing: 0;
+  }
+
+  .timer[data-done='true'] .title {
+    padding: 0;
+    grid-column: 2;
+  }
+
+  .timer[data-done='true'] .programmed {
+    display: none;
+  }
+
+  .timer[data-done='true'] .next {
+    display: -webkit-box;
+    padding: 0;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.25;
+    white-space: normal;
+    color: var(--k-dim);
+    font-size: 0.875rem;
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .timer[data-done='true'] .controls {
+    display: flex;
+    margin: 0;
+    grid-column: 3;
+    grid-row: 1 / 3;
+  }
+
+  .timer[data-done='true'] .adjust {
+    min-height: 46px;
+    padding: 5px 12px;
+    font-size: 0.9375rem;
+  }
+}

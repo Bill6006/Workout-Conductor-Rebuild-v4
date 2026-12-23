@@ -31,6 +31,7 @@ export function AlertsCard() {
       <div data-testid="alerts-card">
         <Toggle
           label="Rest timer sounds and vibration"
+          icon="sounds"
           description="Three ticks, then a longer tone when a rest or a hold ends, and the phone buzzes with each where it can."
           checked={sounds}
           onChange={(checked) => {
@@ -42,6 +43,7 @@ export function AlertsCard() {
         {supported ? (
           <Toggle
             label="Notifications"
+            icon="notifications"
             description="When a rest ends or a workout is left open, while the app is in the background."
             checked={notifications && !blocked}
             onChange={(checked) => void setNotifications(checked)}

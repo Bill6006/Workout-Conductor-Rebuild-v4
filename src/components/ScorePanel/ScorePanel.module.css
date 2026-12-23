@@ -47,3 +47,41 @@
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  .panel {
+    margin-top: 12px;
+    padding: 0;
+    border: 0;
+    border-top: 1px solid var(--k-cut);
+    border-radius: 0;
+    background: none;
+    box-shadow: 0 1px 0 var(--k-lift) inset;
+  }
+
+  .summary {
+    min-height: 48px;
+    color: var(--k-ink);
+    font-size: 0.9375rem;
+    font-weight: 550;
+  }
+
+  .meta {
+    color: var(--k-dim);
+    font-size: 0.8125rem;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .definition,
+  .explanation {
+    font-size: 0.9rem;
+  }
+
+  .data {
+    padding-bottom: 6px;
+    font-size: 0.875rem;
+  }
+}

@@ -16,8 +16,14 @@ vi.mock('virtual:pwa-register/react', () => ({
 // jsdom does not implement scrolling; the shell scrolls to top on route change.
 Object.defineProperty(window, 'scrollTo', { value: vi.fn(), writable: true });
 
+// The screens are drawn in Classic, the look of a page nothing was put on. scripts/test-knurl.mjs
+// runs the same tests again in Knurl, where some of the same controls stand in other places.
+const LOOK = process.env.WC_TEST_LOOK;
+
 // Fresh IndexedDB and localStorage for every test so state never leaks.
 beforeEach(() => {
+  if (LOOK) document.documentElement.dataset.look = LOOK;
+  else delete document.documentElement.dataset.look;
   Object.defineProperty(globalThis, 'indexedDB', {
     value: new IDBFactory(),
     configurable: true,

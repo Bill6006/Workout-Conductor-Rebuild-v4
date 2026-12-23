@@ -49,3 +49,61 @@
   background: transparent;
   color: var(--color-danger, #ff6b6b);
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  /* The one to press: the accent between two knurled ends. */
+  .primary {
+    position: relative;
+    min-height: 64px;
+    padding: 8px 40px;
+    overflow: hidden;
+    border: 0;
+    border-radius: 13px;
+    background: var(--k-hot);
+    box-shadow: var(--k-hot-edge);
+    color: var(--a1);
+    font-size: 1.1875rem;
+    font-weight: 650;
+    font-stretch: 122%;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+  }
+
+  .primary::before,
+  .primary::after {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: min(30px, 9%);
+    background: var(--k-grip-end);
+    box-shadow: 0 0 0 1px #0007;
+    content: '';
+  }
+
+  .primary::before {
+    left: 0;
+  }
+
+  .primary::after {
+    right: 0;
+  }
+
+  .secondary,
+  .danger {
+    padding: 6px 14px;
+    border: 0;
+    border-radius: 11px;
+    background: var(--k-key);
+    box-shadow: var(--k-key-edge);
+    color: var(--k-ink);
+    font-weight: 550;
+    font-stretch: 108%;
+    line-height: 1.2;
+    letter-spacing: 0;
+  }
+
+  .danger {
+    color: var(--k-care-text);
+  }
+}

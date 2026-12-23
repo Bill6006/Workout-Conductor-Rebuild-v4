@@ -1,4 +1,5 @@
 import { Card } from '../Card/Card';
+import { useLook } from '../../core/look/useLook';
 import { keyedLines } from '../../core/screen/keyedLines';
 import styles from './Screen.module.css';
 
@@ -7,12 +8,22 @@ interface ScreenHeaderProps {
   intro?: string;
 }
 
+/** The most letters of an intro that fit beside the title: the day on Today. */
+const BESIDE_TITLE = 24;
+
 export function ScreenHeader({ title, intro }: ScreenHeaderProps) {
+  // In Knurl the title stays on top as the page scrolls under it, so a sentence sits below it, on
+  // the page, and only a short line stays beside it.
+  const below = useLook() === 'knurl' && intro !== undefined && intro.length > BESIDE_TITLE;
+  const line = intro ? <p className={styles.intro}>{intro}</p> : null;
   return (
-    <div className={styles.header}>
-      <h1 className={styles.title}>{title}</h1>
-      {intro ? <p className={styles.intro}>{intro}</p> : null}
-    </div>
+    <>
+      <div className={styles.header}>
+        <h1 className={styles.title}>{title}</h1>
+        {below ? null : line}
+      </div>
+      {below ? line : null}
+    </>
   );
 }
 

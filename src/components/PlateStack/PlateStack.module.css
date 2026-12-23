@@ -157,3 +157,59 @@
   color: var(--color-text-muted);
   font-size: 0.8rem;
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  /* The plates keep their own colours; the bar they go on is steel. */
+  .sleeve::before,
+  .shaft {
+    background: var(--k-rod);
+    box-shadow: 0 0 0 1px #0a0c0d;
+  }
+
+  .collar {
+    border-radius: 2px;
+    background: var(--k-collar);
+    box-shadow: 0 0 0 1px #0a0c0d;
+  }
+
+  .plate {
+    border-radius: 5px;
+    box-shadow:
+      0 0 0 1px #0a0c0d,
+      inset 0 1px 0 #ffffff73,
+      inset 6px 0 6px -5px #ffffff73,
+      inset -6px 0 6px -5px #0009;
+  }
+
+  .compact .plate {
+    border-radius: 3px;
+    box-shadow: 0 0 0 1px #0a0c0d;
+  }
+
+  .barWeight {
+    color: #111316;
+  }
+
+  .caption {
+    color: var(--k-ink);
+    font-size: 1rem;
+    font-weight: 550;
+  }
+
+  .count,
+  .compactCount {
+    border-color: #000;
+    background: #0d0f11;
+    color: #fff;
+  }
+
+  .count {
+    font-size: 0.8125rem;
+  }
+
+  .lineText {
+    color: var(--k-dim);
+    font-size: 0.875rem;
+  }
+}

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { RowIcon, type RowIconName } from '../RowIcon/RowIcon';
 import styles from './Group.module.css';
 
 /**
@@ -108,6 +109,7 @@ export function DisclosureRow({
         }}
         data-testid={`row-${name}`}
       >
+        <RowIcon name={name} />
         <span className={styles.rowText}>
           <span className={styles.rowTitle}>{title}</span>
           {summary ? <span className={styles.rowSummary}>{summary}</span> : null}
@@ -134,13 +136,16 @@ interface LinkRowProps {
   summary?: ReactNode;
   href: string;
   testId?: string;
+  /** Its sign in Knurl; a row that opens in place takes its own from its name. */
+  icon?: RowIconName;
 }
 
 /** A row that takes the lifter to where a thing lives, saying what it holds now. */
-export function LinkRow({ title, summary, href, testId }: LinkRowProps) {
+export function LinkRow({ title, summary, href, testId, icon }: LinkRowProps) {
   return (
     <div className={styles.row}>
       <a className={styles.rowButton} href={href} data-testid={testId}>
+        <RowIcon name={icon} />
         <span className={styles.rowText}>
           <span className={styles.rowTitle}>{title}</span>
           {summary ? <span className={styles.rowSummary}>{summary}</span> : null}

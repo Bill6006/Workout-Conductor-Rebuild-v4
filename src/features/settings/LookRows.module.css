@@ -1,0 +1,117 @@
+/* The look and its accent colour (docs/reports/knurl-look.md). */
+.look {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.note {
+  color: var(--color-text-muted);
+  font-size: 0.86rem;
+}
+
+/* The accents are on the page only in Knurl. Each disc keeps its own colour whichever is chosen. */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.what {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.38;
+}
+
+.accents {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 4px;
+  border-radius: 13px;
+  background: var(--k-well);
+  box-shadow: var(--k-well-edge);
+}
+
+.accent {
+  display: grid;
+  min-width: 0;
+  min-height: 78px;
+  align-content: center;
+  justify-items: center;
+  gap: 7px;
+  padding: 9px 2px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: min(0.9375rem, 4.1vw);
+  font-weight: 550;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.accent[aria-checked='true'] {
+  background: var(--k-steel);
+  box-shadow: 0 1px 0 #fff9 inset;
+  color: var(--k-steel-ink);
+  font-weight: 650;
+}
+
+.disc {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background:
+    var(--k-brush),
+    linear-gradient(var(--disc-1), var(--disc-2) 20%, var(--disc-3) 52%, var(--disc-4));
+  box-shadow:
+    0 0 0 1px #050606,
+    0 1px 0 #ffffff70 inset,
+    0 3px 6px -1px #000b;
+}
+
+.disc[data-color='orange'] {
+  --disc-1: #ffbd9d;
+  --disc-2: #ff8656;
+  --disc-3: #f8682f;
+  --disc-4: #c4450f;
+}
+
+.disc[data-color='red'] {
+  --disc-1: #fba99d;
+  --disc-2: #f36158;
+  --disc-3: #eb3739;
+  --disc-4: #cc2c30;
+}
+
+.disc[data-color='gold'] {
+  --disc-1: #ebdaae;
+  --disc-2: #e2be6b;
+  --disc-3: #daac44;
+  --disc-4: #a9811e;
+}
+
+.disc[data-color='lime'] {
+  --disc-1: #e7f9b2;
+  --disc-2: #d2f669;
+  --disc-3: #c3ed32;
+  --disc-4: #92b500;
+}
+
+.disc[data-color='blue'] {
+  --disc-1: #a2c6eb;
+  --disc-2: #5f9cdf;
+  --disc-3: #3d87d6;
+  --disc-4: #2365a9;
+}

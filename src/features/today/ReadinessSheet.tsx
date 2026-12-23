@@ -127,6 +127,7 @@ export function ReadinessSheet({
         value={value}
         options={scaleOptions(words)}
         onChange={onChange}
+        layout="scale"
         compact
       />
       {from?.at ? (
@@ -212,6 +213,7 @@ export function ReadinessSheet({
           value={unwell}
           options={UNWELL_OPTIONS}
           onChange={setUnwell}
+          layout="segment"
           compact
         />
       </div>
@@ -221,6 +223,7 @@ export function ReadinessSheet({
         values={joints}
         options={JOINT_OPTIONS}
         onChange={setJoints}
+        layout="four"
       />
       <Toggle
         label="Short on time"

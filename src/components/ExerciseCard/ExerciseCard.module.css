@@ -280,3 +280,224 @@
   color: var(--color-text);
   font-weight: 700;
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  .card {
+    gap: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* The name, large, over its tags, with the picture beside it; the tempo runs under both. */
+  .head {
+    gap: 0 14px;
+    grid-template-columns: minmax(0, 1fr) 118px;
+    padding: 16px 0 12px;
+  }
+
+  .headMain {
+    display: contents;
+  }
+
+  .titleRow {
+    gap: 7px 8px;
+    align-self: start;
+  }
+
+  .name {
+    flex: 1 0 100%;
+    font-size: min(1.8125rem, 8.4vw);
+    font-weight: 600;
+    font-stretch: 130%;
+    line-height: 1.08;
+    letter-spacing: -0.012em;
+    overflow-wrap: anywhere;
+  }
+
+  .prefix {
+    height: 32px;
+    min-width: 32px;
+    border-radius: 5px;
+    background:
+      linear-gradient(90deg, #fff5, #fff0 12%, #0000 86%, #0005), var(--k-brush),
+      linear-gradient(#f3f6f8, #bcc3c9 42%, #737b83 90%);
+    box-shadow:
+      0 0 0 1px #06080b,
+      0 6px 8px -4px #000a;
+    color: #101415;
+    font-size: 1rem;
+    font-weight: 680;
+    font-stretch: 106%;
+  }
+
+  .active .prefix {
+    background: linear-gradient(90deg, #fff6, #fff0 12%, #0000 86%, #0003), var(--k-hot);
+    color: var(--a1);
+  }
+
+  .prefix + .name {
+    flex: 1 0 calc(100% - 44px);
+  }
+
+  .badge {
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 5px;
+    background: #0d0f11;
+    box-shadow:
+      0 1px 0 var(--k-lift),
+      0 0 0 1px #000 inset;
+    color: #dfe3e6;
+    font-size: 0.875rem;
+    font-weight: 550;
+    font-stretch: 106%;
+    line-height: 1;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .pr {
+    background: linear-gradient(#f4f5f6, #bfc5cb);
+    box-shadow: none;
+    color: var(--k-steel-ink);
+  }
+
+  .meta {
+    padding-top: 8px;
+    color: var(--k-dim);
+    font-size: 0.875rem;
+    grid-column: 1;
+  }
+
+  .maxLink {
+    display: inline-block;
+    min-height: 32px;
+    color: var(--k-ink);
+    font-weight: 550;
+    text-decoration-color: var(--a18);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
+
+  .headAside {
+    align-content: start;
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+
+  .thumbButton {
+    position: relative;
+  }
+
+  .thumbLabel {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    padding: 14px 8px 6px;
+    border-radius: 0 0 7px 7px;
+    background: linear-gradient(#0000, #000d);
+    color: #fff;
+    font-size: 0.84375rem;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0;
+    text-align: left;
+    text-transform: none;
+  }
+
+  .tempoBarButton {
+    min-height: 52px;
+    margin-top: 8px;
+    padding: 4px 0 8px;
+    border-bottom: 1px solid var(--k-cut);
+    box-shadow: var(--k-line);
+    grid-column: 1 / 3;
+  }
+
+  /* Tempo, in words and in its numbers, before the bar it stands for. */
+  .tempoChip {
+    display: grid;
+    gap: 1px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: var(--k-ink);
+  }
+
+  .tempoChip .visuallyHidden {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    color: var(--k-dim);
+    font-size: 0.875rem;
+  }
+
+  .tempoChipValue {
+    font-size: 1rem;
+    font-weight: 600;
+    font-stretch: 125%;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+
+  .tempoDetail {
+    margin: 0 0 14px;
+    color: var(--k-ink);
+    font-size: 0.9375rem;
+    line-height: 1.45;
+  }
+
+  .detailRows {
+    gap: 0;
+  }
+
+  .detailRow {
+    gap: 12px;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--k-cut);
+    box-shadow: var(--k-line);
+    grid-template-columns: 4.25rem minmax(0, 1fr);
+  }
+
+  .detailRow dt {
+    padding: 0;
+    color: var(--k-dim);
+    font-size: 0.90625rem;
+    font-weight: 450;
+    line-height: 1.5;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .tempoDetail strong {
+    color: var(--k-ink);
+    font-weight: 650;
+  }
+
+  .why {
+    margin: 0;
+  }
+
+  .whySummary {
+    min-height: 48px;
+    align-content: center;
+    color: var(--k-ink);
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  .tempoEvidence {
+    gap: 10px;
+    padding: 0;
+    color: var(--k-dim);
+    font-size: 0.875rem;
+    list-style: none;
+  }
+}

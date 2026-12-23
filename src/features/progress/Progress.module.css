@@ -212,3 +212,183 @@
   font-size: 0.8rem;
   line-height: 1.45;
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  .muted {
+    font-size: 0.90625rem;
+    line-height: 1.42;
+  }
+
+  .hero {
+    font-size: 3.125rem;
+    font-weight: 600;
+    font-stretch: 130%;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+
+  .heroSub {
+    display: block;
+    margin-top: 8px;
+    color: var(--k-dim);
+    font-size: 1rem;
+    font-weight: 400;
+    font-stretch: 100%;
+    letter-spacing: 0;
+    line-height: 1.3;
+  }
+
+  .coverageList {
+    gap: 0;
+    margin: 0;
+  }
+
+  .coverageRow {
+    gap: 4px;
+    padding: 10px 0;
+  }
+
+  /* The muscles that lead this block take the accent. */
+  .coverageRow:has(.tag) {
+    --k-band-direct: var(--k-hot-flat);
+  }
+
+  .coverageName {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .band {
+    color: var(--k-dim);
+    font-size: 0.875rem;
+    font-weight: 450;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .tag,
+  .prBadge {
+    margin-left: 2px;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 5px;
+    background: #0d0f11;
+    box-shadow:
+      0 1px 0 var(--k-lift),
+      0 0 0 1px #000 inset;
+    color: #dfe3e6;
+    font-size: 0.875rem;
+    font-weight: 550;
+    font-stretch: 106%;
+    line-height: 1.1;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .rowName .prBadge {
+    margin-left: 8px;
+  }
+
+  .list,
+  .prList {
+    gap: 0;
+    margin: 0;
+  }
+
+  .row,
+  .historyEntry {
+    min-height: 66px;
+    gap: 14px;
+    padding: 13px 0;
+    border: 0;
+    border-bottom: 1px solid var(--k-cut);
+    border-radius: 0;
+    background: none;
+    box-shadow: var(--k-line);
+  }
+
+  .historyEntry {
+    gap: 4px;
+  }
+
+  .list > li:last-child > .row,
+  .list > .row:last-child,
+  .list > .historyEntry:last-child {
+    border-bottom: 0;
+    box-shadow: none;
+  }
+
+  .rowName {
+    font-size: 1.03125rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .rowMeta {
+    color: var(--k-dim);
+    font-size: 0.875rem;
+    line-height: 1.42;
+  }
+
+  .rowValue {
+    color: var(--k-ink);
+    font-size: 1.3125rem;
+    font-weight: 600;
+    font-stretch: 116%;
+  }
+
+  .rowUnit {
+    color: var(--k-dim);
+    font-size: 0.875rem;
+    font-weight: 450;
+    font-stretch: 100%;
+  }
+
+  .rowTrend {
+    color: var(--k-dim);
+    font-size: 0.9375rem;
+    font-weight: 550;
+  }
+
+  .prRow {
+    gap: 12px;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--k-cut);
+    box-shadow: var(--k-line);
+  }
+
+  .prRow:last-child {
+    border-bottom: 0;
+    box-shadow: none;
+  }
+
+  .prText {
+    font-size: 1rem;
+  }
+
+  .more {
+    align-self: stretch;
+    min-height: 52px;
+    padding: 6px 14px;
+    border-radius: 11px;
+    background: var(--k-key);
+    box-shadow: var(--k-key-edge);
+    color: var(--k-ink);
+    font-size: 1rem;
+    font-weight: 550;
+    font-stretch: 108%;
+  }
+
+  .pushHeadline {
+    margin: 0;
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+
+  .method,
+  .note {
+    color: var(--k-dim);
+    font-size: 0.875rem;
+  }
+}

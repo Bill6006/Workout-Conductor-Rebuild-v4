@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useLook } from '../../core/look/useLook';
 import { nudge, snapDown } from '../../engine/loading/loading';
 import type { SlipQuestion } from '../../engine/progression/slips';
 import type { SetKind } from '../../engine/workout/types';
@@ -65,6 +66,8 @@ interface SetLoggerProps {
   hold?: boolean;
   /** A lift with no load: its warm-up is a few easy reps, and the hints say so plainly. */
   noLoad?: boolean;
+  /** The exercise, where the logger may stand away from its card: a pair's, in Knurl. */
+  exerciseName?: string;
   /** Seconds a finished countdown filled in; a new nonce fills again without losing the weight. */
   filled?: { reps: number; nonce: string } | null;
   /** The hold's countdown, shown above the button. */
@@ -117,11 +120,13 @@ export function SetLogger({
   note = null,
   hold = false,
   noLoad = false,
+  exerciseName,
   filled = null,
   timer = null,
   question,
   reserveCheck = null,
 }: SetLoggerProps) {
+  const knurl = useLook() === 'knurl';
   const checking = reserveCheck !== null && !hold;
   const [total, setTotal] = useState<number>(() =>
     clampReps(reserveCheck?.total ?? initial.reps + (initial.rir ?? target.rir) + 1),
@@ -191,10 +196,11 @@ export function SetLogger({
     setValues((current) => ({ ...current, reps: clampReps(fillReps) }));
   }, [fillNonce, fillReps]);
 
+  const nudgedWeight = (direction: 1 | -1) =>
+    roundWeight(nudge(values.weight ?? target.weight ?? 0, direction, available, weightStep));
   const nudgeWeight = (direction: 1 | -1) => {
-    const base = values.weight ?? target.weight ?? 0;
     setTouchedWeight(true);
-    update({ ...values, weight: roundWeight(nudge(base, direction, available, weightStep)) });
+    update({ ...values, weight: nudgedWeight(direction) });
   };
   const nudgeReps = (direction: 1 | -1) =>
     update({ ...values, reps: clampReps(values.reps + direction) });
@@ -374,6 +380,19 @@ export function SetLogger({
         ? `Aim ${low}-${high}`
         : `Target ${low}-${high}`;
 
+  /** The numbers the two arrows go to, which Knurl's wheel shows; none past either end. */
+  const either = (
+    current: number | null,
+    to: (direction: 1 | -1) => number,
+  ): { above: string; below: string } => {
+    const above = to(1);
+    const below = to(-1);
+    return {
+      above: above === current ? '' : String(above),
+      below: below === current ? '' : String(below),
+    };
+  };
+
   const dial = (
     field: Field,
     label: string,
@@ -384,9 +403,14 @@ export function SetLogger({
     onDown: () => void,
     hint: string,
     tone: 'normal' | 'warn' = 'normal',
-    extra: { pulse?: boolean; onTap?: () => void } = {},
+    extra: {
+      pulse?: boolean;
+      onTap?: () => void;
+      wheel?: { above: string; below: string };
+    } = {},
   ) => (
     <div className={styles.dial} data-field={field} data-tone={tone}>
+      {knurl ? <i className={styles.drum} aria-hidden="true" /> : null}
       <button
         type="button"
         className={styles.nudge}
@@ -394,7 +418,14 @@ export function SetLogger({
         aria-label={`Increase ${short}`}
         disabled={disabled}
       >
-        <span aria-hidden="true">▲</span>
+        <span className={styles.arrow} aria-hidden="true">
+          ▲
+        </span>
+        {knurl && typing !== field ? (
+          <span className={styles.neighbour} aria-hidden="true">
+            {extra.wheel?.above}
+          </span>
+        ) : null}
       </button>
       {typing === field ? (
         <input
@@ -422,7 +453,9 @@ export function SetLogger({
           data-testid={`logger-${field}`}
           disabled={disabled}
         >
-          <span className={styles.number}>{display}</span>
+          <span className={styles.number} style={knurl ? digits(display) : undefined}>
+            {display}
+          </span>
           <span className={styles.unit}>{unit}</span>
         </button>
       )}
@@ -433,8 +466,16 @@ export function SetLogger({
         aria-label={`Decrease ${short}`}
         disabled={disabled}
       >
-        <span aria-hidden="true">▼</span>
+        {knurl && typing !== field ? (
+          <span className={styles.neighbour} aria-hidden="true">
+            {extra.wheel?.below}
+          </span>
+        ) : null}
+        <span className={styles.arrow} aria-hidden="true">
+          ▼
+        </span>
       </button>
+      {knurl ? <i className={styles.shade} aria-hidden="true" /> : null}
       {extra.onTap ? (
         <button
           type="button"
@@ -465,6 +506,7 @@ export function SetLogger({
       data-mode={mode}
     >
       <div className={styles.head}>
+        {knurl && exerciseName ? <span className={styles.lead}>{exerciseName}</span> : null}
         <span className={styles.label} data-testid="target-line">
           {mode === 'edit' ? `Editing ${target.label}` : target.label}
         </span>
@@ -485,7 +527,11 @@ export function SetLogger({
           () => nudgeWeight(-1),
           weightHintText,
           'normal',
-          { pulse: wantsMore, onTap: onWeightHintTap },
+          {
+            pulse: wantsMore,
+            onTap: onWeightHintTap,
+            wheel: either(values.weight, nudgedWeight),
+          },
         )}
         {checking && failedEarly
           ? null
@@ -499,6 +545,7 @@ export function SetLogger({
               () => nudgeReps(-1),
               checking ? 'At your usual stop' : repsHint,
               inRange || target.kind !== 'working' || checking ? 'normal' : 'warn',
+              { wheel: either(values.reps, (by) => clampReps(values.reps + by)) },
             )}
         {hold || (checking && failedEarly)
           ? null
@@ -519,6 +566,8 @@ export function SetLogger({
                     : target.kind === 'drop'
                       ? 'Last clean rep'
                       : `Target RIR ${target.rir}`,
+              'normal',
+              { wheel: either(values.rir, (by) => clampRir((values.rir ?? target.rir) + by)) },
             )}
         {checking
           ? dial(
@@ -533,6 +582,7 @@ export function SetLogger({
                 ? 'Every good rep, in all'
                 : 'At least the reps at your stop',
               failedEarly || stopped || total >= values.reps ? 'normal' : 'warn',
+              { wheel: either(total, (by) => clampReps(total + by)) },
             )
           : null}
       </div>
@@ -642,6 +692,12 @@ export function SetLogger({
       )}
     </section>
   );
+}
+
+/** How many digits wide a number is, so a long weight is drawn small enough for its wheel. */
+function digits(display: string): CSSProperties {
+  const wide = [...display].reduce((sum, char) => sum + (char === '.' ? 0.5 : 1), 0);
+  return { '--digits': Math.max(1, wide) } as CSSProperties;
 }
 
 /** The button that keeps values asked about names them: "Log 1850 lb × 5". */

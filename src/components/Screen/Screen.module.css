@@ -44,3 +44,80 @@
   background: var(--color-accent);
   opacity: 0.85;
 }
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  /* The title on its rail: it stays as the page scrolls under it. */
+  .header {
+    position: sticky;
+    z-index: 12;
+    top: 0;
+    flex: none;
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 calc(-1 * var(--k-side));
+    padding: calc(var(--safe-top) + 16px) var(--k-side) 21px;
+    background: var(--k-grain), var(--k-page-top);
+  }
+
+  .header::before,
+  .header::after {
+    position: absolute;
+    content: '';
+  }
+
+  .header::after {
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 9px;
+    background: var(--k-grip);
+    box-shadow:
+      0 1px 0 var(--k-cut),
+      0 -1px 0 var(--k-cut);
+  }
+
+  .header::before {
+    z-index: 1;
+    bottom: -2px;
+    left: var(--k-side);
+    width: 26px;
+    height: 13px;
+    border-radius: 2px;
+    background: var(--k-slider);
+    box-shadow: 0 0 0 1px var(--color-border-strong);
+  }
+
+  .title {
+    font-size: 1.6875rem;
+    font-weight: 600;
+    font-stretch: 130%;
+    line-height: 1.08;
+    letter-spacing: -0.012em;
+  }
+
+  .intro {
+    font-size: 0.9375rem;
+  }
+
+  .header .intro {
+    flex: none;
+    padding-bottom: 1px;
+  }
+
+  /* A sentence under the rail. */
+  .header + .intro {
+    padding: 16px 0 0;
+  }
+
+  .list li::before {
+    top: 0.62em;
+    width: 10px;
+    height: 2px;
+    border-radius: 0;
+    background: #8b949b;
+    opacity: 1;
+  }
+}
