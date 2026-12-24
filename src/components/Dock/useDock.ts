@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, type RefObject } from 'react';
 import { useLook } from '../../core/look/useLook';
-import { underBar } from './usePast';
 
 function say(name: string, height: number): void {
   const room = `${height}px`;
@@ -47,7 +46,8 @@ function overDock(message: HTMLElement): number {
   if (!dock || !tabs) return 0;
   const needs = message.offsetHeight + 24;
   if (tabs.top - dock.bottom >= needs) return 0;
-  return Math.max(0, Math.min(tabs.top - dock.top, tabs.top - underBar() - needs));
+  // A tall one, in large text, may stand over the bar on top; it never leaves the screen.
+  return Math.max(0, Math.min(tabs.top - dock.top, tabs.top - needs));
 }
 
 /**

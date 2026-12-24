@@ -931,6 +931,26 @@ test.describe('the bottom of a workout in Knurl', () => {
     await expect.poll(() => inSight(log)).toBeGreaterThan(0.95);
   });
 
+  /** Newer browsers give a promise for a scroll: handed to React, it left the app blank at the next. */
+  test('numbers that are part of the page come up after each rest the lifter ends', async ({
+    page,
+  }) => {
+    await begin(page);
+    await size(page, 360, 640);
+    const log = page.getByTestId('log-set');
+    for (let sets = 0; sets < 3; sets += 1) {
+      await log.click();
+      await settled(page);
+      await tops(page);
+      await page.getByTestId('skip-rest').click();
+      await expect.poll(() => inSight(log), `set ${sets + 2}`).toBeGreaterThan(0.95);
+    }
+    await page.getByRole('link', { name: 'Today' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+    await page.getByRole('link', { name: 'Workout' }).click();
+    await expect(log).toBeVisible();
+  });
+
   test('what the app says of an answer covers no part of the rest', async ({ page }) => {
     await begin(page);
     const log = page.getByTestId('log-set');

@@ -195,7 +195,7 @@ test.describe('PWA shell', () => {
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
     const offer = page.getByTestId('update-prompt');
     const docked = page.locator('[data-docked="true"]');
-    // Over it, or in the room under it; and in sight, under the bar on top and over the tabs.
+    // Over it, or in the room under it; and on the screen in full, over the tabs.
     const clearOf = (what: string) =>
       expect
         .poll(
@@ -204,12 +204,9 @@ test.describe('PWA shell', () => {
               const box = (part: string) => document.querySelector(part)!.getBoundingClientRect();
               const word = box('[data-testid="update-prompt"]');
               const dock = box('[data-docked="true"]');
-              const strip = document.documentElement.style.getPropertyValue('--k-strip');
               return {
                 clear: word.bottom <= dock.top || word.top >= dock.bottom,
-                inSight:
-                  word.top >= (Number.parseFloat(strip) || 0) &&
-                  word.bottom <= box('nav[aria-label="Primary"]').top,
+                inSight: word.top >= 0 && word.bottom <= box('nav[aria-label="Primary"]').top,
               };
             }),
           `the offer, and ${what}`,
@@ -235,6 +232,10 @@ test.describe('PWA shell', () => {
     await page.getByTestId('skip-rest').click();
     await expect(docked.getByTestId('log-set')).toBeVisible();
     await clearOf('the next set');
+    // Large text makes it a tall one: then it may stand over the bar on top.
+    await page.setViewportSize({ width: 384, height: 754 });
+    await page.addStyleTag({ content: 'html { font-size: 150%; }' });
+    await clearOf('the next set, in large text');
     await offer.getByRole('button', { name: 'Later' }).click();
     await expect(offer).toHaveCount(0);
   });

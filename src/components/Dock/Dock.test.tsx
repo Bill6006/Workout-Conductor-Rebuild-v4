@@ -348,11 +348,13 @@ describe('a message, and what is docked', () => {
     expect(over()).toBe('0px');
   });
 
-  it('is on the screen in full, under the bar on top', () => {
+  it('is on the screen in full, over the bar on top if it has to be', () => {
     page.style.setProperty('--k-strip', '97px');
-    numbers = { top: 60, bottom: 764 };
+    numbers = { top: 180, bottom: 764 };
     render(screenWith());
-    expect(over()).toBe('543px');
+    expect(over(), 'over the bar').toBe('584px');
+    scrolled({ top: 60, bottom: 764 });
+    expect(over(), 'no room over that either').toBe('640px');
   });
 
   it('is placed as the screen turns, and no more once it is gone', () => {

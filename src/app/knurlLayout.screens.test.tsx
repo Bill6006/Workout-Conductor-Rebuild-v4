@@ -334,6 +334,7 @@ describe('a workout under way in Knurl', () => {
       configurable: true,
       value(this: Element, where: unknown) {
         shown(this, where);
+        return Promise.resolve();
       },
     });
   });

@@ -13,8 +13,12 @@ vi.mock('virtual:pwa-register/react', () => ({
   }),
 }));
 
-// jsdom does not implement scrolling; the shell scrolls to top on route change.
-Object.defineProperty(window, 'scrollTo', { value: vi.fn(), writable: true });
+// jsdom does not implement scrolling; the shell scrolls to top on route change. As in newer browsers,
+// each way to scroll gives a promise: an effect that returned one would leave the app blank, as React
+// calls what an effect returns once it is done with.
+const scrolls = () => Promise.resolve();
+Object.defineProperty(window, 'scrollTo', { value: vi.fn(scrolls), writable: true });
+Object.defineProperty(window, 'scrollBy', { value: vi.fn(scrolls), writable: true });
 
 // The screens are drawn in Classic, the look of a page nothing was put on. scripts/test-knurl.mjs
 // runs the same tests again in Knurl, where some of the same controls stand in other places.
@@ -31,6 +35,12 @@ beforeEach(() => {
   });
   window.localStorage.clear();
   window.location.hash = '';
+  // For each test: some put their own in its place, and take that away again.
+  Object.defineProperty(Element.prototype, 'scrollIntoView', {
+    value: scrolls,
+    configurable: true,
+    writable: true,
+  });
 });
 
 afterEach(() => {

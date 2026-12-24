@@ -67,10 +67,14 @@ export function useInReach(ended: number): void {
     const tabs = document.querySelector('nav[aria-label="Primary"]');
     if (!numbers || !tabs) return;
     if (numbers.getBoundingClientRect().bottom <= tabs.getBoundingClientRect().top) return;
-    // Docked, they come up to where the dock stands, with the tools under them.
     const dock = numbers.closest('[data-docked="true"]');
-    if (!dock) return numbers.scrollIntoView?.({ block: 'nearest' });
-    const stands = window.innerHeight - Number.parseFloat(getComputedStyle(dock).bottom);
-    window.scrollBy(0, dock.getBoundingClientRect().bottom - stands);
+    if (dock) {
+      // Docked, they come up to where the dock stands, with the tools under them.
+      const stands = window.innerHeight - Number.parseFloat(getComputedStyle(dock).bottom);
+      window.scrollBy(0, dock.getBoundingClientRect().bottom - stands);
+    } else {
+      // Not returned: newer browsers give a promise, which React would call as the clean-up.
+      numbers.scrollIntoView?.({ block: 'nearest' });
+    }
   }, [ended]);
 }

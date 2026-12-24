@@ -63,10 +63,17 @@
     border-radius: 13px;
     background: var(--k-slab);
     box-shadow: var(--k-slab-edge);
+    /* In large text the words take the whole width, with the buttons under them. */
+    flex-wrap: wrap;
   }
 
   .text {
+    flex: 1 1 8rem;
     font-size: 0.9rem;
+  }
+
+  .actions {
+    margin-left: auto;
   }
 
   .actions button {

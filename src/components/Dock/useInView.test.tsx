@@ -165,6 +165,7 @@ describe('the numbers, as a rest is ended', () => {
       configurable: true,
       value(this: Element, where: unknown) {
         shown(this.getAttribute('data-testid'), where);
+        return Promise.resolve();
       },
     });
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
@@ -206,8 +207,13 @@ describe('the numbers, as a rest is ended', () => {
 
   it('come up by themselves where they are part of the page', () => {
     dock = 1200;
-    render(<Page ended={1} docked={false} />);
+    const { rerender, unmount } = render(<Page ended={1} docked={false} />);
     expect(moved).not.toHaveBeenCalled();
     expect(shown.mock.calls).toEqual([['set-logger', { block: 'nearest' }]]);
+    // What the browser gives back is not React's to call: the app stays as the next rest ends, and as
+    // another page opens.
+    rerender(<Page ended={2} docked={false} />);
+    expect(shown).toHaveBeenCalledTimes(2);
+    unmount();
   });
 });
