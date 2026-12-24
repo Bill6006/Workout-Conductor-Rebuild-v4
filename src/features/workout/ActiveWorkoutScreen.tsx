@@ -51,7 +51,7 @@ import type { UnitSystem } from '../../core/validation/profile';
 import type { SessionRating } from '../../core/validation/workoutRecord';
 import { entryAlternatives } from '../../engine/alternatives/entryAlternatives';
 import { liveSetRecords } from '../../engine/scoring/personalRecords';
-import { declineKey, type CoachAction, type CoachSignal } from '../../engine/coach/coachConductor';
+import type { CoachAction, CoachSignal } from '../../engine/coach/coachConductor';
 import { useCoach } from '../coach/useCoach';
 import { ReadinessSheet } from '../today/ReadinessSheet';
 import { useLifeMirrorPrefill } from '../today/useLifeMirrorPrefill';
@@ -297,13 +297,13 @@ export function ActiveWorkoutScreen() {
   useInView(knurl && lastPanel ? `[data-panels="${lastPanel.entryId}"]` : null, lastPanel?.panel);
   useInView(knurl && viewingBlockId ? '[data-seek="viewing"]' : null, viewingBlockId, 'start');
   useInView(knurl && saveProblem ? '[data-seek="not-saved"]' : null, saveProblem);
-  // So is what a set brings in at its top: what it changed, and what the coach has to say.
-  const sets = session?.completed.sets;
-  const restEnds = session?.rest?.endsAt;
-  const change = knurl ? (session?.lastSummary ?? null) : null;
-  const prompt = knurl && coach?.card ? declineKey(coach.card.signal) : null;
-  useShownAtTop('[data-testid="recalibration-summary"]', change, sets, restEnds);
-  useShownAtTop('[data-testid="coach-card"]', prompt, sets, restEnds);
+  // So is what the coach has to say to a set, at the top of it.
+  useShownAtTop(
+    '[data-testid="coach-card"]',
+    knurl ? (coach?.card?.signal.headline ?? null) : null,
+    session?.completed.sets,
+    session?.rest?.endsAt,
+  );
   // How many rests the lifter has ended: the next set's numbers are wanted then.
   const [restsEnded, setRestsEnded] = useState(0);
   useInReach(restsEnded);
@@ -1388,8 +1388,9 @@ export function ActiveWorkoutScreen() {
         </div>
       </LiveStrip>
       {paused ? <p className={styles.pausedLine}>{intro}</p> : null}
-      {byLength ? null : changed}
+      {/* What asks for an answer comes first: the rest stands over what is further down. */}
       {coach?.card ? coachCard : null}
+      {byLength ? null : changed}
       {viewing}
       {current}
       {currentBlock ? null : notSaved}

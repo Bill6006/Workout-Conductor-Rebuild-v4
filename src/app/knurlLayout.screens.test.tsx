@@ -343,8 +343,8 @@ describe('a workout under way in Knurl', () => {
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   });
 
-  async function begin(look: Look = 'knurl'): Promise<void> {
-    await open('workout', look);
+  async function begin(look: Look = 'knurl', profile: Partial<UserProfile> = {}): Promise<void> {
+    await open('workout', look, profile);
     await act(async () => store.startWorkout());
     await press(await screen.findByTestId('skip-warmup'));
   }
@@ -649,64 +649,95 @@ describe('a workout under way in Knurl', () => {
       await store.logSet(entryId, setIndex, { weight: 100, reps: 2, rir: 0 });
     });
 
-  it.each(['recalibration-summary', 'coach-card'])(
-    'shows the %s that a set brings in over the top of the page, in Knurl alone',
-    async (part) => {
-      for (const look of ['classic', 'knurl'] as const) {
-        cleanup();
-        await begin(look);
-        await log();
-        const moves = above(part);
-        await fallShort();
-        expect(await screen.findByTestId(part)).toBeInTheDocument();
-        expect(moves(), look).toBe(look === 'knurl' ? 1 : 0);
-        vi.restoreAllMocks();
-      }
-    },
-  );
+  it('shows what the coach says to a set over the top of the page, in Knurl alone', async () => {
+    for (const look of ['classic', 'knurl'] as const) {
+      cleanup();
+      await begin(look);
+      await log();
+      const moves = above('coach-card');
+      await fallShort();
+      expect(await screen.findByTestId('coach-headline')).toHaveTextContent('Rest 30 s longer');
+      expect(moves(), look).toBe(look === 'knurl' ? 1 : 0);
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('leaves the page where a set only changed the plan', async () => {
+    await begin();
+    await log();
+    const moves = above('recalibration-summary');
+    await fallShort();
+    expect(await screen.findByTestId('recalibration-summary')).toBeInTheDocument();
+    expect(moves()).toBe(0);
+  });
+
+  it('has what the coach asks first, then what the set changed', async () => {
+    await begin();
+    await log();
+    await fallShort();
+    const coach = await screen.findByTestId('coach-card');
+    const change = await screen.findByTestId('recalibration-summary');
+    expect(inPageOrder({ change, coach })).toEqual(['coach', 'change']);
+  });
 
   it('has the numbers in reach again once the lifter ends the rest', async () => {
     const moved = vi.fn();
     vi.stubGlobal('scrollBy', moved);
     await begin();
     await log();
+    document.querySelector<HTMLElement>('[data-front="true"] > [data-docked]')!.style.bottom =
+      '72px';
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: Element,
     ) {
       return this.matches('nav') ? new DOMRect(0, 682, 384, 72) : new DOMRect(0, 500, 384, 330);
     });
     await press(screen.getByTestId('skip-rest'));
-    expect(moved.mock.calls).toEqual([[0, 148]]);
+    expect(moved.mock.calls).toEqual([[0, 830 - (window.innerHeight - 72)]]);
   });
 
-  it('leaves the page between the moves of a pair, and shows what changed in the rest', async () => {
-    await begin();
-    const pair = () =>
-      store.getSnapshot().session!.workout.blocks.find((block) => block.kind !== 'straight')!;
-    await logUntil((entryId) => entryId === pair().entries[0]!.id);
-    await act(async () => store.dismissSummary());
-    const moves = above('recalibration-summary');
-    await fallShort();
-    await screen.findByTestId('recalibration-summary');
-    expect(screen.queryByTestId('rest-timer')).toBeNull();
-    expect(moves()).toBe(0);
+  it('shows a warning that goes on to the next lift, but only while a rest runs', async () => {
+    const { limitations } = createDefaultProfile(TEST_NOW);
+    await begin('knurl', { limitations: { ...limitations, painAreas: ['shoulder'] } });
+    const warned = () => screen.getByTestId('coach-headline').textContent;
+    const [lift] = allEntries(store.getSnapshot().session!.workout.blocks);
+    await logUntil((id, index) => id === lift!.id && index === lift!.sets.at(-1)!.index);
+    const first = warned();
+    expect(first).toMatch(/^Watch your shoulder on /);
+    const moves = above('coach-card');
     await log();
-    expect(screen.getByTestId('rest-timer')).toBeInTheDocument();
+    expect(warned()).toMatch(/^Watch your shoulder on /);
+    expect(warned()).not.toBe(first);
+    expect(moves()).toBe(1);
+    // The set is taken back with no rest under way: its numbers are wanted at once.
+    await press(screen.getByTestId('skip-rest'));
+    await act(async () => store.undoLastSet());
+    expect(warned()).toBe(first);
     expect(moves()).toBe(1);
   });
 
-  it('leaves the page where another change was made, and shows it with the next set', async () => {
+  it('leaves the page where it was not a set that had the coach speak', async () => {
     await begin();
     await log();
     // The set is a while ago, and its rest still runs.
     vi.setSystemTime(Date.parse(TEST_NOW) + 10_000);
-    const moves = above('recalibration-summary');
-    await press(screen.getByTestId('options-tab'));
-    await press(within(await screen.findByRole('dialog')).getByTestId('equipment-busy'));
-    await screen.findByTestId('recalibration-summary');
+    const moves = above('coach-card');
+    await act(async () => {
+      await store.recalibrate({
+        type: 'readiness',
+        readiness: {
+          energy: 3,
+          soreness: 3,
+          sleep: 3,
+          motivation: 3,
+          jointDiscomfort: [],
+          timePressure: false,
+          illness: 'body',
+        },
+      });
+    });
+    expect(screen.getByTestId('coach-headline')).toHaveTextContent('finish here');
     expect(moves()).toBe(0);
-    await log();
-    expect(moves()).toBe(1);
   });
 
   it('says that a save did not go through where the button was, and brings it into view', async () => {

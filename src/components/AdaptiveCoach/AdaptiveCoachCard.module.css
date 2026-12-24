@@ -135,11 +135,9 @@
 /* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
 :global(:where(:root[data-look='knurl'])) {
   /* What the coach has to say is lit in the accent, edge and name, on a slab it warms: it is what
-     changed, between steel that did not. Quiet, it is one engraved line. */
+     changed, between steel that did not. With nothing to say (`clear`) the slab is plain, or, past
+     the first weeks, one engraved line. */
   .card {
-    --say: var(--a18);
-    --say-text: var(--a24);
-
     position: relative;
     gap: 8px;
     margin: 12px 0 4px;
@@ -147,6 +145,14 @@
     overflow: hidden;
     border: 0;
     border-radius: 13px;
+    background: var(--k-slab);
+    box-shadow: var(--k-slab-edge);
+  }
+
+  .card:not([data-domain='clear']) {
+    --say: var(--a18);
+    --say-text: var(--a24);
+
     background:
       linear-gradient(100deg, color-mix(in srgb, var(--say) 14%, #0000), #0000 60%), var(--k-slab);
     box-shadow:
@@ -157,17 +163,12 @@
 
   /* It lights up as it comes, and settles. */
   @media (prefers-reduced-motion: no-preference) {
-    .card:not(.quiet) {
+    .card:not([data-domain='clear']) {
       animation: lit 1.6s ease-out;
     }
   }
 
-  .card[data-domain='safety'] {
-    --say: var(--k-care);
-    --say-text: var(--k-care-text);
-  }
-
-  .card::before {
+  .card:not([data-domain='clear'])::before {
     position: absolute;
     top: 0;
     bottom: 0;
@@ -177,6 +178,19 @@
     content: '';
   }
 
+  /* A warning about safety is taped off, in any accent. */
+  .card[data-domain='safety'] {
+    --say: var(--k-care);
+    --say-text: var(--k-care-text);
+
+    padding-left: 24px;
+  }
+
+  .card[data-domain='safety']::before {
+    width: 12px;
+    background: repeating-linear-gradient(135deg, var(--say) 0 9px, #0b0d0e 9px 18px);
+  }
+
   .head {
     flex-wrap: wrap;
     gap: 2px 10px;
@@ -184,7 +198,7 @@
 
   .eyebrow,
   .domain {
-    color: var(--say-text);
+    color: var(--say-text, var(--k-ink));
     font-size: 0.9375rem;
     font-weight: 650;
     font-stretch: 108%;
@@ -205,6 +219,12 @@
     border-radius: 50%;
     background: var(--say);
     box-shadow: 0 0 9px 1px var(--say);
+  }
+
+  .card[data-domain='clear'] .dot {
+    border-radius: 2px;
+    background: var(--k-slider);
+    box-shadow: 0 0 0 1px #0a0c0d;
   }
 
   .headline {
@@ -287,21 +307,11 @@
     box-shadow: var(--k-line);
   }
 
-  .quiet::before {
-    content: none;
-  }
-
   .quiet .eyebrow {
     color: var(--k-ink);
     font-size: 1rem;
     font-weight: 600;
     font-stretch: 100%;
-  }
-
-  .quiet .dot {
-    border-radius: 2px;
-    background: var(--k-slider);
-    box-shadow: 0 0 0 1px #0a0c0d;
   }
 
   .quietLine {

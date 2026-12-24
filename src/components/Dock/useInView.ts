@@ -21,51 +21,56 @@ export function useInView(
 const ANSWER_MS = 5000;
 
 /**
- * Shows what comes in at the top of the page, once for each `what` it is (null: nothing is there).
- * The page is often scrolled a little under the thumb, and the browser then keeps what is read in
- * its place, so what comes in over it would never be seen. The page moves only as the answer to the
- * lifter's own set, logged, corrected or taken back, and only while a rest runs: with none, as
- * between the two moves of a pair, the next numbers are wanted at once. What came in at any other
- * time is shown with the next set.
+ * Shows what one of the lifter's own sets brings in at the top of the page, once for each `what` it
+ * is (null: nothing is there). The page is often scrolled a little under the thumb, and the browser
+ * then keeps what is read in its place, so what comes in over it would never be seen. The page moves
+ * only while a rest runs: with none, as between the two moves of a pair, the next numbers are wanted
+ * at once, and it waits for the rest after them. What the clock or another change brings in moves
+ * nothing, nor does what was there as the page opened.
  *
  * `restEnds`: when the rest under way runs out, by the clock (undefined: there is none).
  */
 export function useShownAtTop(
   selector: string,
-  what: unknown,
+  what: string | null,
   sets: unknown,
   restEnds: string | undefined,
 ): void {
-  const shown = useRef<unknown>(null);
-  const last = useRef({ sets, at: Number.NEGATIVE_INFINITY });
+  const last = useRef({ what, sets, setAt: Number.NEGATIVE_INFINITY, due: false });
   // Before it is drawn, so nothing is seen to jump twice.
   useLayoutEffect(() => {
+    const was = last.current;
     const now = Date.now();
-    if (last.current.sets !== sets) last.current = { sets, at: now };
-    if (what === null) shown.current = null;
-    if (what === shown.current) return;
-    const top = document.querySelector(selector)?.getBoundingClientRect().top;
-    if (top === undefined) return;
-    if (top < underBar()) {
-      const resting = restEnds !== undefined && now < Date.parse(restEnds);
-      if (!resting || now - last.current.at > ANSWER_MS) return;
-      window.scrollTo(0, 0);
+    if (sets !== was.sets) {
+      was.sets = sets;
+      was.setAt = now;
     }
-    shown.current = what;
+    if (what !== was.what) {
+      was.what = what;
+      was.due = what !== null && now - was.setAt <= ANSWER_MS;
+    }
+    if (!was.due || restEnds === undefined || now >= Date.parse(restEnds)) return;
+    was.due = false;
+    const top = document.querySelector(selector)?.getBoundingClientRect().top;
+    if (top !== undefined && top < underBar()) window.scrollTo(0, 0);
   }, [selector, what, sets, restEnds]);
 }
 
 /**
- * Brings the numbers back into reach each time the lifter ends a rest: what came in at the top of
- * the page while it ran may have pushed them down under the tabs. Zero: no rest was ended yet.
+ * Brings the numbers back into reach each time the lifter ends a rest, where they are under the tabs:
+ * what came in at the top of the page while it ran pushed them down. Zero: no rest was ended yet.
  */
 export function useInReach(ended: number): void {
   useLayoutEffect(() => {
     if (ended === 0) return;
-    const numbers = document.querySelector('[data-front="true"] > [data-docked="true"]');
+    const numbers = document.querySelector('[data-front="true"] [data-testid="set-logger"]');
     const tabs = document.querySelector('nav[aria-label="Primary"]');
     if (!numbers || !tabs) return;
-    const under = numbers.getBoundingClientRect().bottom - tabs.getBoundingClientRect().top;
-    if (under > 0) window.scrollBy(0, under);
+    if (numbers.getBoundingClientRect().bottom <= tabs.getBoundingClientRect().top) return;
+    // Docked, they come up to where the dock stands, with the tools under them.
+    const dock = numbers.closest('[data-docked="true"]');
+    if (!dock) return numbers.scrollIntoView?.({ block: 'nearest' });
+    const stands = window.innerHeight - Number.parseFloat(getComputedStyle(dock).bottom);
+    window.scrollBy(0, dock.getBoundingClientRect().bottom - stands);
   }, [ended]);
 }

@@ -105,51 +105,51 @@ describe('what comes in at the top of the page', () => {
     expect(moved).toHaveBeenCalledTimes(1);
   });
 
-  it('moves nothing by itself: what the clock brought is shown with the next set', () => {
+  it('moves nothing for what the clock or another change brought in, then or later', () => {
     const page = open(null);
     page(null, 1);
     top = OVER;
     vi.setSystemTime(Date.now() + 60_000);
-    page('open for 4 hours', 1);
+    page('rest longer', 1);
+    page('rest longer', 2);
     expect(moved).not.toHaveBeenCalled();
-    page('open for 4 hours', 2);
-    expect(moved).toHaveBeenCalledTimes(1);
   });
 
-  it('is shown again when it has gone and come back', () => {
+  it('moves nothing for what was there as the page opened', () => {
+    top = OVER;
     const page = open('rest longer');
+    page('rest longer', 1);
+    expect(moved).not.toHaveBeenCalled();
+  });
+
+  it('is shown again when it has gone, and another set brings it back', () => {
+    const page = open(null);
+    top = OVER;
+    page('rest longer', 1);
     page(null, 1);
     top = OVER;
     page('rest longer', 2);
-    expect(moved).toHaveBeenCalledTimes(1);
-  });
-
-  it('waits for what is not on the page yet', () => {
-    const ends = new Date(Date.now() + 90_000).toISOString();
-    function Late({ there, sets }: { there: boolean; sets: number }) {
-      useShownAtTop('[data-card]', 'rest longer', sets, ends);
-      return there ? <p data-card /> : null;
-    }
-    const { rerender } = render(<Late there={false} sets={0} />);
-    top = OVER;
-    rerender(<Late there={false} sets={1} />);
-    expect(moved).not.toHaveBeenCalled();
-    rerender(<Late there sets={2} />);
-    expect(moved).toHaveBeenCalledTimes(1);
+    expect(moved).toHaveBeenCalledTimes(2);
   });
 });
 
 /** docs/reports/knurl-look.md: the next set's numbers, where something came in over them. */
 describe('the numbers, as a rest is ended', () => {
+  // The tabs reach a little over the place the dock stands in, 72 over the bottom.
+  const TABS = 679;
+  const STANDS = 682;
   const moved = vi.fn();
-  let bottom = 0;
+  const shown = vi.fn();
+  let dock = STANDS;
 
   function Page({ ended, docked = true }: { ended: number; docked?: boolean }) {
     useInReach(ended);
     return (
       <>
         <div data-front="true">
-          <div data-docked={docked} />
+          <div data-docked={docked} style={{ bottom: 72 }}>
+            <div data-testid="set-logger" />
+          </div>
         </div>
         <nav aria-label="Primary" />
       </>
@@ -158,20 +158,31 @@ describe('the numbers, as a rest is ended', () => {
 
   beforeEach(() => {
     moved.mockClear();
+    shown.mockClear();
     vi.stubGlobal('scrollBy', moved);
+    vi.stubGlobal('innerHeight', 754);
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      value(this: Element, where: unknown) {
+        shown(this.getAttribute('data-testid'), where);
+      },
+    });
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: Element,
     ) {
-      return { top: 682, bottom: this.matches('nav') ? 754 : bottom } as DOMRect;
+      // The exercise's tools are the last 49 of the dock, under the numbers.
+      const numbers = this.matches('[data-testid="set-logger"]');
+      return { top: TABS, bottom: numbers ? dock - 49 : dock } as DOMRect;
     });
   });
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   });
 
-  it('come back up by as much as they are under the tabs, each time', () => {
-    bottom = 817;
+  it('come up from under the tabs, to where their dock stands, each time', () => {
+    dock = STANDS + 135;
     const { rerender } = render(<Page ended={0} />);
     expect(moved, 'as the page opens').not.toHaveBeenCalled();
     rerender(<Page ended={1} />);
@@ -182,13 +193,21 @@ describe('the numbers, as a rest is ended', () => {
     expect(moved).toHaveBeenCalledTimes(2);
   });
 
-  it('stay where they are when they are in reach, or part of the page', () => {
-    bottom = 682;
+  it('stay where they are in reach, though the tools may be a little under the tabs', () => {
+    dock = STANDS;
     const { rerender } = render(<Page ended={1} />);
-    bottom = 640;
+    dock = STANDS + 12;
     rerender(<Page ended={2} />);
-    bottom = 1200;
-    rerender(<Page ended={3} docked={false} />);
+    dock = STANDS - 60;
+    rerender(<Page ended={3} />);
     expect(moved).not.toHaveBeenCalled();
+    expect(shown).not.toHaveBeenCalled();
+  });
+
+  it('come up by themselves where they are part of the page', () => {
+    dock = 1200;
+    render(<Page ended={1} docked={false} />);
+    expect(moved).not.toHaveBeenCalled();
+    expect(shown.mock.calls).toEqual([['set-logger', { block: 'nearest' }]]);
   });
 });

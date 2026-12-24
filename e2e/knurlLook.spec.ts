@@ -888,13 +888,19 @@ test.describe('the bottom of a workout in Knurl', () => {
     const log = page.getByTestId('log-set');
     const down = () => page.evaluate(() => window.scrollTo(0, 60));
     const at = () => page.evaluate(() => window.scrollY);
-    // As asked: the page stays where the lifter has it.
+    // As asked, set after set: the page stays where the lifter has it, through the rest and after.
     await down();
-    await log.click();
-    await page.getByTestId('skip-rest').click();
-    await settled(page);
-    await aMoment(page);
-    expect(Math.abs((await at()) - 60)).toBeLessThan(10);
+    for (let sets = 0; sets < 2; sets += 1) {
+      await log.click();
+      await expect(page.getByTestId('rest-timer')).toBeVisible();
+      await settled(page);
+      await aMoment(page);
+      expect(Math.abs((await at()) - 60)).toBeLessThan(3);
+      await page.getByTestId('skip-rest').click();
+      await settled(page);
+      await aMoment(page);
+      expect(Math.abs((await at()) - 60)).toBeLessThan(3);
+    }
     // Well short of it.
     const less = page.getByRole('button', { name: 'Decrease reps' });
     for (let taps = 0; taps < 4; taps += 1) await less.click();
@@ -906,6 +912,10 @@ test.describe('the bottom of a workout in Knurl', () => {
     const words = page.getByTestId('coach-headline');
     await expect.poll(() => inSight(words)).toBe(1);
     expect(await at()).toBe(0);
+    // It asks for an answer, so both of them are over the rest, though the set changed the plan too.
+    await expect(page.getByTestId('recalibration-summary')).toBeAttached();
+    for (const answer of ['coach-action', 'coach-dismiss'])
+      await expect.poll(() => inSight(page.getByTestId(answer)), answer).toBeGreaterThan(0.95);
     // Left unanswered, it stands over the exercise: the next set's numbers come up all the same.
     await settled(page);
     await aMoment(page);
