@@ -43,7 +43,7 @@ dropped alone. No stored enum extended. An older copy of the app passes both by.
   nothing is a tap further away.
 - **Setup** has a filled bar for its steps, as in Classic, not seven plates.
 - **The rest, the hold and Stop** are yellow in the lime accent, as in the mock-up, so what is running
-  never looks like the lime button that logs.
+  never looks like the lime button that logs. The owner chose to keep it that way (2026-12-24).
 - What a change did, with its Undo, stands right under the workout's top strip until it is put away.
   What a new length changed stands under the length, on Today and in a workout.
 
