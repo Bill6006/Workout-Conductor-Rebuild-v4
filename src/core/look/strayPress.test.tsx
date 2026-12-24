@@ -167,6 +167,20 @@ describe('the second half of a double tap', () => {
     expect(clicks()).toEqual(Array.from({ length: 7 }, () => '+15 s'));
   });
 
+  it('presses nothing for as long as it goes on tapping where that button has gone for good', () => {
+    const [less, log] = [button('−15 s', 'rest-shorter'), button('Log set')];
+    there = () => less;
+    tap(1000);
+    tap(150);
+    // The second one ended the rest, and one that is over has no −15 s.
+    less.remove();
+    there = () => log;
+    for (let more = 0; more < 6; more += 1) tap(250);
+    expect(clicks()).toEqual(['−15 s', '−15 s']);
+    tap(WAIT_MS);
+    expect(clicks()).toEqual(['−15 s', '−15 s', 'Log set']);
+  });
+
   it('counts on another part of the same slider', () => {
     const slider = document.createElement('div');
     slider.dataset.tap = 'length';

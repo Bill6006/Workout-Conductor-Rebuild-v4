@@ -412,6 +412,32 @@ test.describe('the bottom of a workout in Knurl', () => {
     }
   });
 
+  test('a run of taps on −15 s ends the rest, and presses nothing after it', async ({ page }) => {
+    await begin(page);
+    const rest = page.getByTestId('rest-timer');
+    const logger = page.locator('[data-testid="set-logger"][data-mode="log"]').first();
+    await logger.getByTestId('log-set').click();
+    await expect(rest).toHaveAttribute('data-form', 'large');
+    await aMoment(page);
+    await settled(page);
+    const less = rest.getByRole('button', { name: '−15 s' });
+    const { x, y, width, height } = (await less.boundingBox())!;
+    const asked = await said(logger);
+    for (let taps = 0; taps < 20; taps += 1) {
+      await page.touchscreen.tap(x + width / 2, y + height / 2);
+      await page.waitForTimeout(150);
+    }
+    await expect(rest).toHaveAttribute('data-done', 'true');
+    expect((await storedSession(page)).completed.sets).toHaveLength(1);
+    expect(await said(logger), 'the numbers stay').toBe(asked);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('tabpanel')).toHaveCount(0);
+    // The taps after its end took nothing more off: 15 s more, and it runs again.
+    await aMoment(page);
+    await rest.getByRole('button', { name: '+15 s' }).tap();
+    await expect(rest).toHaveAttribute('data-done', 'false');
+  });
+
   test('nor does it press what comes up once a sheet or a card has gone', async ({ page }) => {
     await begin(page);
     const logger = page.locator('[data-testid="set-logger"][data-mode="log"]').first();

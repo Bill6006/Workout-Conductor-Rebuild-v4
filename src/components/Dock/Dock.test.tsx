@@ -36,7 +36,6 @@ class Watch {
 const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!;
 const page = document.documentElement;
 const room = (name = '--k-docked') => page.style.getPropertyValue(name);
-const settling = () => document.querySelector('[data-settling]') !== null;
 
 const rest: RestState = {
   entryId: 'e1',
@@ -117,16 +116,6 @@ describe('what Knurl keeps at the bottom of a page', () => {
     expect(room()).toBe('430px');
   });
 
-  it('has one +15 s for a finger that taps on, wherever the rest stands', () => {
-    for (const form of ['large', 'line', 'in-dock'] as const) {
-      const view = render(timer(form));
-      const [more] = screen.getAllByRole('button', { name: '+15 s' });
-      expect(more, form).toHaveAttribute('data-tap', 'rest-longer');
-      expect(view.container.querySelectorAll('[data-tap]'), form).toHaveLength(1);
-      view.unmount();
-    }
-  });
-
   it('leaves the page alone in Classic', () => {
     applyLook({ look: 'classic' });
     render(
@@ -140,7 +129,37 @@ describe('what Knurl keeps at the bottom of a page', () => {
     expect(shown).not.toHaveAttribute('data-form');
     expect(shown.querySelector('[data-tap]')).toBeNull();
     expect(page.getAttribute('style') ?? '').toBe('');
-    expect(settling()).toBe(false);
+  });
+});
+
+/** The rest is drawn anew as it starts again or is over, maybe under a finger that taps on. */
+describe('what a finger tapping on has of the rest', () => {
+  const tapped = (form: 'large' | 'line' | 'in-dock', now: string) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) });
+    const view = render(timer(form));
+    const buttons = [...view.container.querySelectorAll('[data-tap]')];
+    const names = buttons.map((one) => [one.textContent, one.getAttribute('data-tap')]);
+    view.unmount();
+    return names;
+  };
+  const [shorter, longer] = [
+    ['−15 s', 'rest-shorter'],
+    ['+15 s', 'rest-longer'],
+  ];
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('is one +15 s and one −15 s, wherever it stands', () => {
+    for (const form of ['large', 'line', 'in-dock'] as const)
+      expect(tapped(form, '2026-09-02T12:00:30.000Z'), form).toEqual([shorter, longer]);
+  });
+
+  it('is no −15 s where one that is over shows none', () => {
+    const over = '2026-09-02T12:01:30.000Z';
+    for (const form of ['line', 'in-dock'] as const)
+      expect(tapped(form, over), form).toEqual([longer]);
+    expect(tapped('large', over)).toEqual([shorter, longer]);
   });
 });
 

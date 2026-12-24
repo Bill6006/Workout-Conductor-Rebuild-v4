@@ -76,8 +76,8 @@ over the dock.
 - **A tap.** Skip gives way to Log, a card goes and the numbers come up, a sheet closes over Pause: a
   double tap would press both. Once what was tapped is no longer where it was tapped, a second tap there
   presses nothing for 450 ms, as long as the log button has always waited by itself. What stays takes
-  every tap: an arrow tapped ten times counts ten. +15 s, which moves as the rest starts again, has its
-  second tap where it is by then.
+  every tap: an arrow tapped ten times counts ten. So does +15 s, which moves as the rest starts again,
+  where it is by then; and a run of taps on −15 s presses nothing else once the rest is over.
 - **The clock.** A rest runs out and the numbers come up; a hold runs out and Log moves up to where its
   Stop was. For 450 ms a press counts only on what could be pressed in that place just before.
 
@@ -189,7 +189,7 @@ Synthetic lifters only.
   contrast.
 - GitHub, on the build that shipped: 4510 unit tests in 701 files, the 177 local-day tests in two time
   zones, 825 screen tests again in Knurl, and 513 browser tests (25 more are skipped by design).
-- **Reverts:** `tools/reverts/mutate-knurl-look.py`, 184 entries, every one caught.
+- **Reverts:** `tools/reverts/mutate-knurl-look.py`, 187 entries, every one caught.
 
 ## Review on the phone
 

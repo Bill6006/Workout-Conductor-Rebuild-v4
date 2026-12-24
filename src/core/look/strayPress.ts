@@ -58,9 +58,10 @@ function wasThere({ places }: Look, x: number, y: number): boolean {
  *
  * - A double tap presses one thing. What a tap does often moves the page under the finger that made
  *   it: a rest gives way to Log, a card goes and the numbers come up, a sheet closes over Pause. So
- *   once what was tapped is no longer where it was tapped, the second tap presses nothing there; a
- *   button that has only moved (`data-tap`) has it where it is now. What stays takes every tap: an
- *   arrow tapped ten times in a row counts ten.
+ *   once what was tapped is no longer where it was tapped, the second tap presses nothing there. What
+ *   stays takes every tap: an arrow tapped ten times in a row counts ten. And so does a button that
+ *   has only moved (`data-tap`), where it is now; once it is gone for good, the finger may tap on as
+ *   long as it likes.
  * - What the clock has just changed by itself is not what the finger set out for: for as long, a
  *   press counts only on what could be pressed in that place before (`lookBefore`).
  *

@@ -69,15 +69,18 @@ export function RestTimer({ rest, paused, onAdjust, onSkip, form = 'large' }: Re
       ? rest.pausedRemaining
       : (Date.parse(rest.endsAt) - now) / 1000;
   const done = remaining <= 0;
-  useKeptFocus(timer, knurl && done && form !== 'large');
+  // Knurl's one line of a rest that is over shows no −15 s.
+  const without = knurl && done && form !== 'large';
+  useKeptFocus(timer, without);
   const fraction = rest.seconds > 0 ? Math.min(1, Math.max(0, 1 - remaining / rest.seconds)) : 1;
 
+  // `data-tap`: tapped again and again, though the rest is drawn anew in between, +15 s adds as often,
+  // and −15 s presses nothing else once the rest is over (`guardStrayPress`).
   const longer = (
     <button
       type="button"
       className={styles.adjust}
       onClick={() => onAdjust(15)}
-      // Tapped twice it adds twice, though the rest is drawn anew in between (`guardStrayPress`).
       data-tap={knurl ? 'rest-longer' : undefined}
     >
       +15 s
@@ -121,7 +124,12 @@ export function RestTimer({ rest, paused, onAdjust, onSkip, form = 'large' }: Re
         </span>
         <span className={styles.next}>{rest.nextLabel}</span>
         <div className={styles.controls}>
-          <button type="button" className={styles.adjust} onClick={() => onAdjust(-15)}>
+          <button
+            type="button"
+            className={styles.adjust}
+            onClick={() => onAdjust(-15)}
+            data-tap={knurl && !without ? 'rest-shorter' : undefined}
+          >
             −15 s
           </button>
           {knurl ? skip : longer}

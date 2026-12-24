@@ -5,6 +5,23 @@ first; it holds the rules. This file holds the state and the steps._
 
 ## 1. The exact stopping point
 
+### In progress on 2026-12-24: the Knurl look, on the branch `feat/knurl-look`, not live
+
+On the owner's word of 2026-12-23: a second look on the same app, five accent colors, and Settings,
+Look, to change them or go back to Classic. It is built, tested and has been through five reviews; the
+sixth was under way as this was written. `docs/reports/knurl-look.md` has the design, the rules, what
+is known and accepted, and the checks; `src/engine`, `src/catalog` and `src/data` are untouched.
+
+If this note is still here, what is left:
+
+1. The branch's last commit green in CI, and every entry of `tools/reverts/mutate-knurl-look.py` caught.
+2. The browser suite in Classic too: `E2E_LOOK=classic npx playwright test`.
+3. `git push origin feat/knurl-look:main` (a fast-forward), the Deploy Pages run, the live marker and the
+   live suite.
+4. In one docs commit (`[skip ci]`): the report's totals, `PROJECT_STATUS.md`, the build named in
+   `docs/reports/consolidated-phone-review.md` (blocks 1P and 2H are Knurl's), and this note turned into
+   a "Live" line below. The gate stays YELLOW.
+
 ### Later on 2026-10-31, from the owner's machine (supersedes the states below)
 
 On the owner's word ("Begin Maintenance 34 and then continue through the remaining approved
