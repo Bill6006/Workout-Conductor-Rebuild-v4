@@ -571,7 +571,7 @@ test.describe('the bottom of a workout in Knurl', () => {
 
   /**
    * A finger comes down as soon as something has gone, before the page can have been read. The
-   * buttons it reached, by their words, and the one that is there now.
+   * button that is there by then, by its words, and those the finger reached.
    */
   async function late(page: Page, { x, y }: { x: number; y: number }, gone: string) {
     await page.evaluate(() => {
@@ -585,16 +585,15 @@ test.describe('the bottom of a workout in Knurl', () => {
     await page.waitForFunction((gone) => document.querySelector(gone) === null, gone, {
       polling: 'raf',
     });
-    await page.touchscreen.tap(x, y);
-    const now = await page.evaluate(
-      ({ x, y }) => ({
-        reached: (window as unknown as { reached: string[] }).reached,
-        there: document.elementFromPoint(x, y)?.closest('button, summary')?.textContent ?? null,
-      }),
+    const there = await page.evaluate(
+      ({ x, y }) =>
+        document.elementFromPoint(x, y)?.closest('button, summary')?.textContent ?? null,
       { x, y },
     );
+    await page.touchscreen.tap(x, y);
+    const reached = await page.evaluate(() => (window as unknown as { reached: string[] }).reached);
     await aMoment(page);
-    return now;
+    return { there, reached };
   }
 
   test('a hold that runs out under the finger on its Stop logs no set', async ({ page }) => {
@@ -670,6 +669,17 @@ test.describe('the bottom of a workout in Knurl', () => {
     expect(up.reached, 'the numbers come up').toEqual([]);
     await expect(rest).toHaveAttribute('data-form', 'in-dock');
     expect(await count()).toBe(sets);
+    await skip.click();
+    await expect(rest).toHaveCount(0);
+
+    // 15 s more, wanted just then, are added where their button is by now.
+    await nearlyOver();
+    await over(0);
+    const longer = await middle(rest.getByRole('button', { name: '+15 s' }));
+    const more = await late(page, longer, LARGE);
+    expect(more.there, 'another button').toMatch(/Notes|Plates|Options|More/);
+    expect(more.reached).toEqual(['+15 s']);
+    await expect(rest).toHaveAttribute('data-done', 'false');
     await skip.click();
     await expect(rest).toHaveCount(0);
 

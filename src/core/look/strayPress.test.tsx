@@ -352,6 +352,34 @@ describe('the second half of a double tap', () => {
       expect(clicks().at(-1), 'seen by now').toBe('Undo');
     });
 
+    it('counts on a button the finger saw there, wherever the clock has put it since', () => {
+      const [large, line] = [button('+15 s', 'rest-longer'), button('+15 s', 'rest-longer')];
+      const [undo, skip] = [button('Undo'), button('Skip')];
+      draw(large, 500, 50, 200, 200);
+      draw(skip, 500, 50, 0, 190);
+      ran(() => {
+        for (const gone of [large, skip]) {
+          drawn.delete(gone);
+          gone.remove();
+        }
+        draw(undo, 500);
+        draw(line, 700);
+      });
+      tapAt(520, 300);
+      expect(clicks(), 'over something else now').toEqual(['+15 s']);
+      tapAt(520, 100);
+      expect(clicks(), 'one that has gone for good').toEqual(['+15 s']);
+      drawn.delete(undo);
+      tapAt(520, 390);
+      expect(clicks(), 'over the bare page').toEqual(['+15 s', '+15 s']);
+      // The finger taps on, though the wait after the clock is long over.
+      for (let more = 0; more < 4; more += 1) tap(200, { x: 300, y: 520 });
+      expect(clicks()).toHaveLength(6);
+      draw(undo, 500);
+      tap(WAIT_MS, { x: 300, y: 520 });
+      expect(clicks().at(-1), 'seen by now').toBe('Undo');
+    });
+
     it('goes by what was there before the first of two clocks to see the end', () => {
       const [undo, log, skip] = [button('Undo'), button('Log set'), button('Skip')];
       draw(undo, 690);

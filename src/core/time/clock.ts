@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { lookBefore } from '../look/strayPress';
 
 /**
  * A tiny clock store so components can read "now" without calling impure
@@ -67,7 +68,12 @@ export function useMomentReached(atMs: number | null): boolean {
   useEffect(() => {
     if (atMs === null) return undefined;
     const wait = Math.max(0, atMs - Date.now());
-    const id = window.setTimeout(() => setReached(atMs), wait);
+    const id = window.setTimeout(() => {
+      // What this changes on the page changes by itself, maybe under a finger; a moment that had
+      // passed already changes nothing a finger was after.
+      if (wait > 0) lookBefore();
+      setReached(atMs);
+    }, wait);
     return () => window.clearTimeout(id);
   }, [atMs]);
   return atMs !== null && reached === atMs;

@@ -61,9 +61,10 @@ One thing at a time stands at the bottom of a workout (`src/components/Dock/bott
 - **The rest, still large, at the end of the page,** running or over: were it to give way there, the
   page would drop. Continue, or a little way back up, brings the numbers.
 
-The page behind never moves by itself as a rest runs out, nor jumps as a finger scrolls. The line has a
-place over the tools only where the numbers stand at the bottom, and from then on the place keeps its
-height; where they stand higher up, the line is at the bottom by itself (`src/components/Dock/usePast.ts`).
+The page behind never moves by itself as a rest runs out, nor jumps as a finger scrolls: only the numbers
+come up to the bottom. The line has a place over the tools only where they stand there, and from then on
+the place keeps its height; where they stand higher up, the line is at the bottom by itself, and changes
+places with the tools once a finger has scrolled back (`src/components/Dock/usePast.ts`).
 
 Start and Done dock the same way. The page leaves room for whatever is docked and for the strip on
 top, so what takes the focus is never behind either, and what a tap opens further down (notes, plates,
@@ -78,8 +79,9 @@ over the dock.
   presses nothing for 450 ms, as long as the log button has always waited by itself. What stays takes
   every tap: an arrow tapped ten times counts ten. So does +15 s, which moves as the rest starts again,
   where it is by then; and a run of taps on −15 s presses nothing else once the rest is over.
-- **The clock.** A rest runs out and the numbers come up; a hold runs out and Log moves up to where its
-  Stop was. For 450 ms a press counts only on what could be pressed in that place just before.
+- **The clock.** A rest runs out and the numbers come up, or a coach's offer about it goes; a hold runs
+  out and Log moves up to where its Stop was. For 450 ms a press counts only on what could be pressed in
+  that place just before, and +15 s, seen there, has it where it is now.
 
 A swipe scrolls as ever, and the keyboard never waits. Classic is as it was.
 
@@ -153,7 +155,18 @@ wrong, and missed some:
 5. Skip, tapped again and again right after Log, never answered.
 
 So the rule now asks of each press whether what it lands on was there, in place of guessing where one may
-land; and the line stands by itself where the numbers are higher up. Each fix has its own test.
+land; and the line stands by itself where the numbers are higher up.
+
+A sixth found those fixed, Classic the same in 29 states and 133 presses at random right, and:
+
+1. a coach's offer about the rest goes by a clock of its own: "Not now", pressed just as the rest ended,
+   could take back the set just logged;
+2. +15 s pressed in the second after "Go", as the rest gave way, was lost;
+3. a run of taps on −15 s that went on after the rest was over could log a set (found while it ran).
+
+All three are fixed. Left as they are, since at worst a press is lost once and the next counts: for the
+450 ms after a rest has run out, what the finger's own tap or swipe has just brought up takes no press,
+nor does what was less than half in sight. Each fix has its own test.
 
 ## Measured
 
@@ -189,7 +202,7 @@ Synthetic lifters only.
   contrast.
 - GitHub, on the build that shipped: 4510 unit tests in 701 files, the 177 local-day tests in two time
   zones, 825 screen tests again in Knurl, and 513 browser tests (25 more are skipped by design).
-- **Reverts:** `tools/reverts/mutate-knurl-look.py`, 187 entries, every one caught.
+- **Reverts:** `tools/reverts/mutate-knurl-look.py`, 189 entries, every one caught.
 
 ## Review on the phone
 

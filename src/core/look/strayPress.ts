@@ -44,13 +44,19 @@ export function lookBefore(): void {
   looks = [...looks.filter((look) => late(look, at)), { places, at }];
 }
 
-/** Whether what a press there lands on was there then. Where nothing can be pressed, nothing is lost. */
-function wasThere({ places }: Look, x: number, y: number): boolean {
+/**
+ * Where the clock has changed what a press lands on since: what the finger saw there, by its name
+ * (`data-tap`), or null for what has none. Undefined where it still is what the finger saw, or where
+ * nothing can be pressed, so that nothing is lost.
+ */
+function seenBefore({ places }: Look, x: number, y: number): string | null | undefined {
   const thing = document.elementFromPoint(x, y)?.closest(PRESSABLE);
-  if (!thing) return true;
-  const place = places.get(named(thing));
-  if (!place) return false;
-  return x >= place.left && x <= place.right && y >= place.top && y <= place.bottom;
+  const there = [...places].flatMap(([what, place]) =>
+    x >= place.left && x <= place.right && y >= place.top && y <= place.bottom ? [what] : [],
+  );
+  if (thing && there.includes(named(thing))) return undefined;
+  const moved = there.find((what) => typeof what === 'string');
+  return moved ?? (thing ? null : undefined);
 }
 
 /**
@@ -63,7 +69,8 @@ function wasThere({ places }: Look, x: number, y: number): boolean {
  *   has only moved (`data-tap`), where it is now; once it is gone for good, the finger may tap on as
  *   long as it likes.
  * - What the clock has just changed by itself is not what the finger set out for: for as long, a
- *   press counts only on what could be pressed in that place before (`lookBefore`).
+ *   press counts only on what could be pressed in that place before (`lookBefore`), and a button that
+ *   has only moved has it where it is now.
  *
  * Nothing is laid on the page, so a swipe scrolls it as ever.
  */
@@ -72,10 +79,8 @@ export function guardStrayPress(): () => void {
   let last = { what: null as unknown, x: 0, y: 0, at: -WAIT_MS };
   /** The press under way is a mouse's. */
   let mouse = false;
-  /** ... or a second one, on what is no longer there. */
-  let gone = false;
-  /** ... or counts for nothing, however long the finger stays down. */
-  let idle = false;
+  /** ... or lands on what its finger did not see, however long it stays down; and what it did see. */
+  let stray: { saw: unknown } | null = null;
 
   const hear = (event: MouseEvent) => {
     const press = event.type === 'click';
@@ -83,22 +88,24 @@ export function guardStrayPress(): () => void {
     if ((press && event.detail === 0) || !document.elementFromPoint) return;
     if (event.type === 'pointerdown') {
       mouse = (event as PointerEvent).pointerType === 'mouse';
-      gone = false;
-      idle = false;
+      stray = null;
     }
     const { clientX: x, clientY: y, timeStamp: at } = event;
     // Which click is the second of a mouse's double one, the browser itself says.
     const second = mouse
       ? event.detail > 1
       : at - last.at < WAIT_MS && Math.hypot(x - last.x, y - last.y) <= REACH;
-    gone ||= second && pressedAt(last.x, last.y) !== last.what;
-    idle ||= gone || looks.some((look) => late(look, at) && !wasThere(look, x, y));
-    if (idle) {
+    if (second && pressedAt(last.x, last.y) !== last.what) stray ??= { saw: last.what };
+    for (const look of looks) {
+      const saw = late(look, at) ? seenBefore(look, x, y) : undefined;
+      if (saw !== undefined) stray ??= { saw };
+    }
+    if (stray) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (!press || !gone || typeof last.what !== 'string') return;
-      document.querySelector<HTMLElement>(`[data-tap="${last.what}"]`)?.click();
-      last.at = at;
+      if (!press || typeof stray.saw !== 'string') return;
+      document.querySelector<HTMLElement>(`[data-tap="${stray.saw}"]`)?.click();
+      last = { what: stray.saw, x, y, at };
     } else if (press) last = { what: pressedAt(x, y), x, y, at };
   };
 
