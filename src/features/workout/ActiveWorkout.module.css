@@ -652,7 +652,7 @@
     top: 0;
     flex: none;
     margin: 0 calc(-1 * var(--k-side));
-    padding: calc(var(--safe-top) + 12px) 16px 12px;
+    padding: calc(var(--safe-top) + 8px) 16px 8px;
     background: var(--k-grain), var(--k-page-top);
     box-shadow:
       0 1px 0 #000,
@@ -680,7 +680,7 @@
     align-items: center;
     justify-content: flex-end;
     gap: 8px 12px;
-    margin-top: 9px;
+    margin-top: 7px;
   }
 
   .stats {
@@ -717,7 +717,7 @@
 
   .pauseButton {
     min-width: 82px;
-    min-height: 46px;
+    min-height: 44px;
     padding: 6px 12px;
     border: 0;
     border-radius: 11px;
@@ -754,20 +754,32 @@
     bottom: calc(var(--nav-height) + var(--safe-bottom));
   }
 
-  /* What the last change did, with its way back. */
+  /* What the last change did, with its way back: lit along its edge, as what the coach says is, so
+     that a new weight is never missed. */
   .summary {
+    --say: var(--a18);
+
     gap: 10px;
-    margin: 14px 0 0;
-    padding: 12px 12px 12px 16px;
+    margin: 12px 0 0;
+    padding: 9px 10px 9px 17px;
     border: 0;
     border-radius: 13px;
-    background: var(--k-slab);
-    box-shadow: var(--k-slab-edge);
+    background:
+      linear-gradient(90deg, var(--say) 5px, #0000 5px),
+      linear-gradient(100deg, color-mix(in srgb, var(--say) 12%, #0000), #0000 60%), var(--k-slab);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--say) 55%, #07090a),
+      0 10px 18px -10px #000;
+  }
+
+  .summary[role='alert'] {
+    --say: var(--k-care);
   }
 
   .summaryText {
-    font-size: 0.96875rem;
-    line-height: 1.38;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    line-height: 1.34;
   }
 
   .summaryActions {
@@ -791,6 +803,10 @@
     text-decoration: none;
   }
 
+  .setRow > .undo {
+    min-height: 38px;
+  }
+
   .endEarly {
     align-self: stretch;
     min-height: 52px;
@@ -798,12 +814,12 @@
 
   /* The sets done, and those to come. */
   .sets {
-    margin: 0 0 14px;
+    margin: 0 0 8px;
   }
 
   .setRow,
   .setRow[data-state='upcoming'] {
-    min-height: 46px;
+    min-height: 42px;
     gap: 0 10px;
     padding: 2px 0;
     border-bottom: 1px solid var(--k-cut);
@@ -828,7 +844,7 @@
 
   .setValue {
     gap: 10px;
-    min-height: 42px;
+    min-height: 38px;
     padding: 0;
     border: 0;
     border-radius: 6px;
@@ -860,7 +876,7 @@
   }
 
   .setsToggle {
-    min-height: 42px;
+    min-height: 38px;
     color: var(--k-dim);
     font-size: 0.9375rem;
     font-weight: 450;
@@ -868,13 +884,30 @@
 
   .warmupActions,
   .dock > .panelNote {
-    padding: 0 16px 10px;
+    padding: 0 16px 6px;
+  }
+
+  /* What a ramp is, beside the way past it rather than under it. */
+  .warmupActions {
+    flex-wrap: nowrap;
+    gap: 12px;
+  }
+
+  .warmupActions > .smallButton {
+    flex: none;
+    max-width: 60%;
+    min-height: 42px;
+  }
+
+  .warmupActions > .panelNote {
+    font-size: 0.875rem;
+    line-height: 1.3;
   }
 
   /* The exercise's own tools, on the same steel as the numbers. */
   .panels {
     gap: 0;
-    padding: 0 16px 8px;
+    padding: 0 16px 3px;
   }
 
   .panelTabs {
@@ -884,7 +917,7 @@
   .panelTab {
     position: relative;
     flex: 1 1 auto;
-    min-height: 48px;
+    min-height: 46px;
     padding: 0 6px;
     border: 0;
     border-radius: 0;

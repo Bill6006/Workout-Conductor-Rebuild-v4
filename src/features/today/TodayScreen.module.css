@@ -755,11 +755,15 @@
     flex-wrap: wrap;
     gap: 12px;
     margin: 14px 0 0;
-    padding: 16px;
+    padding: 14px 14px 14px 20px;
     border: 0;
     border-radius: 13px;
-    background: var(--k-slab);
-    box-shadow: var(--k-slab-edge);
+    background:
+      linear-gradient(90deg, var(--a18) 5px, #0000 5px),
+      linear-gradient(100deg, color-mix(in srgb, var(--a18) 12%, #0000), #0000 60%), var(--k-slab);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--a18) 55%, #07090a),
+      0 10px 18px -10px #000;
   }
 
   .part .summary {

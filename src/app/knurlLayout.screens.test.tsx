@@ -626,6 +626,89 @@ describe('a workout under way in Knurl', () => {
     expect(places()).toEqual(['change', 'exercise', 'length']);
   });
 
+  /** How often the page went to its top by itself, with one part of it over the top. */
+  const above = (part: string) => {
+    const scrollTo = vi.mocked(window.scrollTo).mockClear();
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return new DOMRect(0, this.matches(`[data-testid="${part}"]`) ? -300 : 200, 0, 0);
+    });
+    return () => scrollTo.mock.calls.filter(([x, y]) => x === 0 && y === 0).length;
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  /** The set in front, well short of what it asks for: the plan and the coach answer it. */
+  const fallShort = () =>
+    act(async () => {
+      const { workout, completed } = store.getSnapshot().session!;
+      const keys = doneKeys(completed);
+      const { entryId, setIndex } = currentPosition(workout, (entry, index) =>
+        keys.has(`${entry}:${index}`),
+      )!;
+      await store.logSet(entryId, setIndex, { weight: 100, reps: 2, rir: 0 });
+    });
+
+  it.each(['recalibration-summary', 'coach-card'])(
+    'shows the %s that a set brings in over the top of the page, in Knurl alone',
+    async (part) => {
+      for (const look of ['classic', 'knurl'] as const) {
+        cleanup();
+        await begin(look);
+        await log();
+        const moves = above(part);
+        await fallShort();
+        expect(await screen.findByTestId(part)).toBeInTheDocument();
+        expect(moves(), look).toBe(look === 'knurl' ? 1 : 0);
+        vi.restoreAllMocks();
+      }
+    },
+  );
+
+  it('has the numbers in reach again once the lifter ends the rest', async () => {
+    const moved = vi.fn();
+    vi.stubGlobal('scrollBy', moved);
+    await begin();
+    await log();
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return this.matches('nav') ? new DOMRect(0, 682, 384, 72) : new DOMRect(0, 500, 384, 330);
+    });
+    await press(screen.getByTestId('skip-rest'));
+    expect(moved.mock.calls).toEqual([[0, 148]]);
+  });
+
+  it('leaves the page between the moves of a pair, and shows what changed in the rest', async () => {
+    await begin();
+    const pair = () =>
+      store.getSnapshot().session!.workout.blocks.find((block) => block.kind !== 'straight')!;
+    await logUntil((entryId) => entryId === pair().entries[0]!.id);
+    await act(async () => store.dismissSummary());
+    const moves = above('recalibration-summary');
+    await fallShort();
+    await screen.findByTestId('recalibration-summary');
+    expect(screen.queryByTestId('rest-timer')).toBeNull();
+    expect(moves()).toBe(0);
+    await log();
+    expect(screen.getByTestId('rest-timer')).toBeInTheDocument();
+    expect(moves()).toBe(1);
+  });
+
+  it('leaves the page where another change was made, and shows it with the next set', async () => {
+    await begin();
+    await log();
+    // The set is a while ago, and its rest still runs.
+    vi.setSystemTime(Date.parse(TEST_NOW) + 10_000);
+    const moves = above('recalibration-summary');
+    await press(screen.getByTestId('options-tab'));
+    await press(within(await screen.findByRole('dialog')).getByTestId('equipment-busy'));
+    await screen.findByTestId('recalibration-summary');
+    expect(moves()).toBe(0);
+    await log();
+    expect(moves()).toBe(1);
+  });
+
   it('says that a save did not go through where the button was, and brings it into view', async () => {
     await begin();
     await log();

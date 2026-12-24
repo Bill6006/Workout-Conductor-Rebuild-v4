@@ -12,7 +12,7 @@ import { Card } from '../../components/Card/Card';
 import { bottomOf, type BottomState } from '../../components/Dock/bottom';
 import { Dock } from '../../components/Dock/Dock';
 import { useStrip } from '../../components/Dock/useDock';
-import { useInView } from '../../components/Dock/useInView';
+import { useInReach, useInView, useShownAtTop } from '../../components/Dock/useInView';
 import { usePast } from '../../components/Dock/usePast';
 import { useTall } from '../../components/Dock/useTall';
 import { DurationSelector } from '../../components/DurationSelector/DurationSelector';
@@ -51,7 +51,7 @@ import type { UnitSystem } from '../../core/validation/profile';
 import type { SessionRating } from '../../core/validation/workoutRecord';
 import { entryAlternatives } from '../../engine/alternatives/entryAlternatives';
 import { liveSetRecords } from '../../engine/scoring/personalRecords';
-import type { CoachAction, CoachSignal } from '../../engine/coach/coachConductor';
+import { declineKey, type CoachAction, type CoachSignal } from '../../engine/coach/coachConductor';
 import { useCoach } from '../coach/useCoach';
 import { ReadinessSheet } from '../today/ReadinessSheet';
 import { useLifeMirrorPrefill } from '../today/useLifeMirrorPrefill';
@@ -297,6 +297,16 @@ export function ActiveWorkoutScreen() {
   useInView(knurl && lastPanel ? `[data-panels="${lastPanel.entryId}"]` : null, lastPanel?.panel);
   useInView(knurl && viewingBlockId ? '[data-seek="viewing"]' : null, viewingBlockId, 'start');
   useInView(knurl && saveProblem ? '[data-seek="not-saved"]' : null, saveProblem);
+  // So is what a set brings in at its top: what it changed, and what the coach has to say.
+  const sets = session?.completed.sets;
+  const restEnds = session?.rest?.endsAt;
+  const change = knurl ? (session?.lastSummary ?? null) : null;
+  const prompt = knurl && coach?.card ? declineKey(coach.card.signal) : null;
+  useShownAtTop('[data-testid="recalibration-summary"]', change, sets, restEnds);
+  useShownAtTop('[data-testid="coach-card"]', prompt, sets, restEnds);
+  // How many rests the lifter has ended: the next set's numbers are wanted then.
+  const [restsEnded, setRestsEnded] = useState(0);
+  useInReach(restsEnded);
 
   if (!session || !profile || session.status === 'preview' || session.status === 'completed') {
     return null;
@@ -589,7 +599,10 @@ export function ActiveWorkoutScreen() {
         rest={resting}
         paused={paused}
         onAdjust={(delta) => store.adjustRest(delta)}
-        onSkip={() => store.skipRest()}
+        onSkip={() => {
+          store.skipRest();
+          setRestsEnded((ended) => ended + 1);
+        }}
         form={form}
       />
     ) : null;

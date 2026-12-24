@@ -288,8 +288,8 @@
 :global(:where(:root[data-look='knurl'])) {
   /* The numbers and the one button, on the dock the workout screen lays them in. */
   .logger {
-    gap: 12px;
-    padding: 12px 16px 14px;
+    gap: 8px;
+    padding: 8px 16px;
     border: 0;
     border-radius: 0;
     background: none;
@@ -298,7 +298,7 @@
   .head {
     align-items: center;
     gap: 2px 12px;
-    min-height: 38px;
+    min-height: 32px;
     margin: 0 2px;
   }
 
@@ -337,7 +337,8 @@
     line-height: 1.42;
   }
 
-  /* Number wheels: knurled at the edges, brushed steel between, dark where they turn away. */
+  /* Number wheels: knurled at the edges, brushed steel between, dark where they turn away. As low as
+     a thumb on an arrow allows, so that the sets done and to come stay in sight over them. */
   .dials {
     grid-template-columns: 1.36fr 1fr 1fr;
     gap: 10px;
@@ -348,14 +349,14 @@
   }
 
   .dials[data-count='4'] {
-    gap: 14px 10px;
+    gap: 10px;
   }
 
   .dial {
     position: relative;
     gap: 0;
     grid-template-rows:
-      1.5rem clamp(46px, 6.2vh, 56px) clamp(58px, 8.6vh, 74px) clamp(46px, 6.2vh, 56px)
+      1.25rem clamp(32px, 4.5vh, 38px) clamp(40px, 5.8vh, 48px) clamp(32px, 4.5vh, 38px)
       auto;
     padding: 0;
     border-radius: 0;
@@ -400,28 +401,29 @@
   .shade::after {
     position: absolute;
     top: 50%;
-    border: 7px solid #0000;
+    border: 6px solid #0000;
     content: '';
     transform: translateY(-50%);
   }
 
   .shade::before {
     left: 1px;
-    border-left: 9px solid var(--a18);
+    border-left: 8px solid var(--a18);
   }
 
   .shade::after {
     right: 1px;
-    border-right: 9px solid var(--a18);
+    border-right: 8px solid var(--a18);
   }
 
   .nudge {
+    position: relative;
     display: flex;
     min-height: 0;
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
-    padding: 6px 0 1px;
+    padding: 4px 0 0;
     border-radius: 12px;
     background: none;
     color: #fff;
@@ -431,8 +433,25 @@
 
   .value ~ .nudge,
   .input ~ .nudge {
-    padding: 1px 0 6px;
+    padding: 0 0 4px;
     grid-row: 4;
+  }
+
+  /* An arrow takes the thumb a little past its wheel, over its name and down to its target. */
+  .nudge::after {
+    position: absolute;
+    z-index: 1;
+    top: -10px;
+    right: 0;
+    left: 0;
+    height: 10px;
+    content: '';
+  }
+
+  .value ~ .nudge::after,
+  .input ~ .nudge::after {
+    top: 100%;
+    height: 7px;
   }
 
   .nudge:active:not(:disabled) {
@@ -443,11 +462,11 @@
   .arrow {
     position: relative;
     z-index: 3;
-    width: 11px;
-    height: 11px;
-    margin-top: 4px;
+    width: 9px;
+    height: 9px;
+    margin-top: 3px;
     border: solid currentColor;
-    border-width: 3px 0 0 3px;
+    border-width: 2.5px 0 0 2.5px;
     border-radius: 1px;
     font-size: 0;
     transform: rotate(45deg);
@@ -456,7 +475,7 @@
   .value ~ .nudge .arrow,
   .input ~ .nudge .arrow {
     margin-top: auto;
-    margin-bottom: 4px;
+    margin-bottom: 3px;
     transform: rotate(-135deg);
   }
 
@@ -465,11 +484,11 @@
     z-index: 1;
     min-height: 1em;
     color: #0e1012;
-    font-size: min(1.5rem, 24px, 23cqw);
+    font-size: min(1.0625rem, 17px, 17cqw);
     font-weight: 600;
     font-stretch: 115%;
     font-variant-numeric: tabular-nums;
-    line-height: 1.1;
+    line-height: 1;
   }
 
   .value {
@@ -487,11 +506,16 @@
     position: relative;
     z-index: 1;
     color: #0e1012;
-    font-size: min(3.5625rem, calc((100cqw - 36px) / (0.62 * var(--digits, 3))));
+    font-size: min(2.75rem, 44px, calc((100cqw - 36px) / (0.62 * var(--digits, 3))));
     font-weight: 680;
     font-stretch: 110%;
     line-height: 1;
     letter-spacing: -0.035em;
+  }
+
+  /* Its letters reach over its own row: a tap there is the arrow's. */
+  .number {
+    pointer-events: none;
   }
 
   .dial[data-tone='warn'] .number {
@@ -535,7 +559,7 @@
     background: #fff;
     box-shadow: 0 0 0 3px var(--a18);
     color: #0e1012;
-    font-size: min(2.5rem, 40px, 24cqw);
+    font-size: min(2.125rem, 34px, 24cqw);
     font-weight: 680;
     grid-column: 1;
     grid-row: 3;
@@ -564,7 +588,7 @@
   }
 
   .hintButton {
-    padding-bottom: 8px;
+    padding-bottom: 2px;
     align-self: start;
     text-decoration: underline;
     text-decoration-color: #ffffff4d;
@@ -591,7 +615,7 @@
   /* The one to press: the accent between two knurled ends. */
   .primary {
     position: relative;
-    min-height: 64px;
+    min-height: 54px;
     padding: 8px 40px;
     overflow: hidden;
     border-radius: 13px;
@@ -625,7 +649,7 @@
   }
 
   .secondary {
-    min-height: 64px;
+    min-height: 54px;
     border: 0;
     border-radius: 11px;
     background: var(--k-key);

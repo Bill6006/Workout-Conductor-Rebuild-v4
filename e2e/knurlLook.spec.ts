@@ -361,6 +361,13 @@ test.describe('the Knurl look', () => {
  */
 test.describe('the bottom of a workout in Knurl', () => {
   test.skip(({ isMobile }) => !isMobile, 'there is no thumb on a desktop');
+  /** On a phone this low the numbers reach the tabs from the top of the page on, sets done or not. */
+  const LOW = 740;
+  /** Another width leaves the page where it was, once it has heard of it. */
+  const size = async (page: Page, width: number, height: number) => {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(200);
+  };
   const tops = (page: Page) => page.evaluate(() => window.scrollTo(0, 0));
 
   test('a finger that taps twice does what one tap does', async ({ page }) => {
@@ -495,12 +502,12 @@ test.describe('the bottom of a workout in Knurl', () => {
     await begin(page);
     const rest = page.getByTestId('rest-timer');
     const logger = page.locator('[data-testid="set-logger"][data-mode="log"]').first();
-    const { width, height } = page.viewportSize()!;
+    const { width } = page.viewportSize()!;
     await logger.getByTestId('logger-weight').click();
     await page.setViewportSize({ width, height: 420 });
     await page.getByRole('spinbutton', { name: 'Weight' }).fill('115');
     await page.keyboard.press('Enter');
-    await page.setViewportSize({ width, height });
+    await page.setViewportSize({ width, height: LOW });
     const at = (await logger.getByTestId('log-set').boundingBox())!;
     await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
     await expect(rest).toHaveAttribute('data-form', 'large');
@@ -631,6 +638,7 @@ test.describe('the bottom of a workout in Knurl', () => {
     await page.clock.install();
     await page.clock.resume();
     await begin(page);
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: LOW });
     const rest = page.getByTestId('rest-timer');
     const skip = page.getByTestId('skip-rest');
     const list = page.getByText('Whole workout', { exact: true });
@@ -687,7 +695,7 @@ test.describe('the bottom of a workout in Knurl', () => {
     // Scrolled on, they stand over it, but for their tools: nothing on the page moves as it goes.
     // What lay under it takes no press yet, what was in sight takes one at once.
     await nearlyOver();
-    await over(230);
+    await over(200);
     const stood = await middle(log);
     const lay = await late(page, await middle(page.getByTestId('notes-tab').first()), LARGE);
     expect(lay.there).toBe('Notes');
@@ -696,7 +704,7 @@ test.describe('the bottom of a workout in Knurl', () => {
     expect(await middle(log), 'the numbers stay').toEqual(stood);
     await skip.click();
     await nearlyOver();
-    await over(230);
+    await over(200);
     const made = await count();
     const seen = await late(page, await middle(log), LARGE);
     expect(seen.reached, 'Log, as it was').toEqual([expect.stringContaining('Log')]);
@@ -733,7 +741,7 @@ test.describe('the bottom of a workout in Knurl', () => {
     }
   });
 
-  test('nothing in use is under something else, on any of three phones', async ({ page }) => {
+  test('nothing in use is under something else, on any of four phones', async ({ page }) => {
     test.setTimeout(60_000);
     await page.clock.install();
     await page.clock.resume();
@@ -744,6 +752,7 @@ test.describe('the bottom of a workout in Knurl', () => {
     const phones = [
       { width: 412, height: 839 },
       { width: 412, height: 780 },
+      { width: 384, height: 754 },
       { width: 360, height: 740 },
     ];
     /** At the top of the page, or after a short swipe where the page is longer than the phone. */
@@ -756,9 +765,7 @@ test.describe('the bottom of a workout in Knurl', () => {
               .toBeGreaterThan(0.8);
           }
         };
-        await page.setViewportSize(phone);
-        // Another width leaves the page where it was, once it has heard of it.
-        await page.waitForTimeout(200);
+        await size(page, phone.width, phone.height);
         await page.evaluate(() => window.scrollTo(0, 0));
         await tops(page);
         await seen(atOnce);
@@ -801,10 +808,10 @@ test.describe('the bottom of a workout in Knurl', () => {
     await page.setViewportSize(phones[0]!);
     await page.getByTestId('notes-tab').click();
 
-    // The rest is over: the numbers again, with its line over the tools.
+    // The rest is over: the numbers again, its line among them or, where they end higher, under them.
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.clock.fastForward(10 * 60_000);
-    await expect(rest).toHaveAttribute('data-form', 'in-dock');
+    await expect(rest).toHaveAttribute('data-form', /^(in-dock|line)$/);
     await onEachPhone(
       {
         name,
@@ -820,6 +827,90 @@ test.describe('the bottom of a workout in Knurl', () => {
     const docked = page.locator('[data-docked="true"]');
     await expect(docked).toHaveCount(1);
     expect((await docked.boundingBox())!.height).toBeLessThan(80);
+  });
+
+  /** The owner's review of 2026-12-24: the numbers stood so high that the sets were under them. */
+  test('the sets done and to come are in sight over the numbers', async ({ page }) => {
+    await begin(page);
+    await size(page, 384, 754);
+    const card = page.getByTestId('exercise-card').first();
+    const rows = page.getByTestId('set-row');
+    const seen = async (what: string) => {
+      await tops(page);
+      await settled(page);
+      const parts = [card.getByRole('heading').first(), ...(await rows.all())];
+      for (const part of [...parts, page.getByTestId('log-set'), page.getByTestId('options-tab')]) {
+        const name = await said(part);
+        await expect.poll(() => inSight(part), `${name}, ${what}`).toBeGreaterThan(0.8);
+      }
+    };
+    await seen('none done');
+    await page.getByTestId('log-set').click();
+    await page.getByTestId('skip-rest').click();
+    await expect(page.getByTestId('logged-value')).toHaveCount(1);
+    await seen('one done');
+  });
+
+  /** A thumb needs about 44 of them, more than an arrow has on its wheel. */
+  test('each arrow takes a thumb that is a little beside it', async ({ page }) => {
+    await begin(page);
+    for (const phone of [
+      { width: 384, height: 754 },
+      { width: 360, height: 740 },
+    ]) {
+      await size(page, phone.width, phone.height);
+      await tops(page);
+      const heights = await page
+        .getByTestId('set-logger')
+        .getByRole('button', { name: /^(Increase|Decrease)/ })
+        .evaluateAll((arrows) =>
+          arrows.map((arrow) => {
+            const { left, width, top, height } = arrow.getBoundingClientRect();
+            let taken = 0;
+            for (let y = top - 30; y < top + height + 30; y += 1) {
+              const there = document.elementFromPoint(left + width / 2, y);
+              if (there?.closest('button') === arrow) taken += 1;
+            }
+            return taken;
+          }),
+        );
+      expect(heights).toHaveLength(6);
+      expect(Math.min(...heights), `at ${phone.width}`).toBeGreaterThanOrEqual(40);
+    }
+  });
+
+  /** The owner's review of 2026-12-24: what the coach said came in over the top, or was missed. */
+  test('what the coach says to a set is seen, and nothing else moves the page', async ({
+    page,
+  }) => {
+    await begin(page);
+    await size(page, 384, 754);
+    const log = page.getByTestId('log-set');
+    const down = () => page.evaluate(() => window.scrollTo(0, 60));
+    const at = () => page.evaluate(() => window.scrollY);
+    // As asked: the page stays where the lifter has it.
+    await down();
+    await log.click();
+    await page.getByTestId('skip-rest').click();
+    await settled(page);
+    await aMoment(page);
+    expect(Math.abs((await at()) - 60)).toBeLessThan(10);
+    // Well short of it.
+    const less = page.getByRole('button', { name: 'Decrease reps' });
+    for (let taps = 0; taps < 4; taps += 1) await less.click();
+    await page.getByTestId('logger-rir').click();
+    await page.getByRole('spinbutton', { name: 'RIR' }).fill('0');
+    await page.keyboard.press('Enter');
+    await down();
+    await log.click();
+    const words = page.getByTestId('coach-headline');
+    await expect.poll(() => inSight(words)).toBe(1);
+    expect(await at()).toBe(0);
+    // Left unanswered, it stands over the exercise: the next set's numbers come up all the same.
+    await settled(page);
+    await aMoment(page);
+    await page.getByTestId('skip-rest').click();
+    await expect.poll(() => inSight(log)).toBeGreaterThan(0.95);
   });
 
   test('what a tap opens comes into view, and so does what takes the focus', async ({ page }) => {

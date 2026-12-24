@@ -143,7 +143,7 @@
     gap: 0;
     align-items: stretch;
     margin: 0 calc(-1 * var(--k-side)) -32px;
-    padding: 14px 16px;
+    padding: 10px 16px;
     border: 0;
     border-radius: 0;
     background: var(--k-dock);
@@ -171,15 +171,15 @@
     display: grid;
     width: auto;
     height: auto;
-    padding-bottom: 54px;
-    margin: 8px 4px 14px;
+    padding-bottom: 42px;
+    margin: 4px 4px 12px;
     border-radius: 0;
     background: none;
     grid-row: 2;
   }
 
   .clock {
-    font-size: min(5.25rem, 23vw);
+    font-size: min(4.5rem, 20vw);
     font-weight: 560;
     font-stretch: 122%;
     line-height: 0.98;
@@ -191,7 +191,7 @@
     position: absolute;
     bottom: 0;
     left: 0;
-    height: 42px;
+    height: 32px;
     border-radius: 8px;
     content: '';
   }
@@ -228,13 +228,13 @@
   .controls {
     display: grid;
     gap: 10px;
-    margin-top: 12px;
+    margin-top: 10px;
     grid-row: 4;
     grid-template-columns: 1fr 1.4fr 1fr;
   }
 
   .adjust {
-    min-height: 52px;
+    min-height: 48px;
     padding: 6px 8px;
     border: 0;
     border-radius: 11px;

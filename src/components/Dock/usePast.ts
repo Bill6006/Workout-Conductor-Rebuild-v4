@@ -23,7 +23,7 @@ const APART: Past = { ...HERE, apart: true };
 const STAYS: Past = { ...HERE, stays: true };
 
 /** How far down the bar on top reaches (`useStrip`); what is above that is out of sight. */
-const underBar = () =>
+export const underBar = (): number =>
   Number.parseFloat(document.documentElement.style.getPropertyValue('--k-strip')) || 0;
 
 /** How much of the page is still to come under the screen. */

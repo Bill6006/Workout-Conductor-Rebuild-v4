@@ -98,7 +98,7 @@
 
   .clock {
     color: var(--k-ink);
-    font-size: min(4.75rem, 21vw);
+    font-size: min(4rem, 18vw);
     font-weight: 560;
     font-stretch: 122%;
     line-height: 0.95;
@@ -115,8 +115,8 @@
   /* The steel heats as the hold goes on. */
   .bar {
     position: relative;
-    height: 42px;
-    margin: 8px 4px 4px;
+    height: 32px;
+    margin: 6px 4px 4px;
     overflow: visible;
     border-radius: 8px;
     background:
@@ -145,7 +145,7 @@
 
   .start,
   .stop {
-    min-height: 56px;
+    min-height: 54px;
     border: 0;
     border-radius: 11px;
     box-shadow: var(--k-key-edge);
@@ -161,7 +161,7 @@
 
   .stop {
     min-width: 104px;
-    min-height: 76px;
+    min-height: 68px;
     background: var(--k-care-key);
     color: var(--k-care-key-ink);
     font-size: 1.1875rem;

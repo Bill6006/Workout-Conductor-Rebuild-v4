@@ -133,7 +133,7 @@
 }
 
 .session[data-size='strip'] .bar {
-  height: 36px;
+  height: 30px;
   padding: 0 6px 0 16px;
 }
 
@@ -145,7 +145,7 @@
 .session[data-size='strip'] .collar {
   left: 10px;
   width: 6px;
-  height: 20px;
+  height: 18px;
   border-radius: 2px;
 }
 
