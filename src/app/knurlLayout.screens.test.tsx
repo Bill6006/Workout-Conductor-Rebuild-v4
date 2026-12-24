@@ -91,6 +91,35 @@ async function logUntil(there: (entryId: string, setIndex: number) => boolean): 
   });
 }
 
+describe('A double tap', () => {
+  /** src/core/look/secondTap.test.tsx has the rule itself. */
+  it('presses one thing all over the app in Knurl, and is left alone in Classic', async () => {
+    const shown = (id: string) => screen.queryByTestId(id);
+    // Log comes up where Start was.
+    Object.defineProperty(document, 'elementsFromPoint', {
+      configurable: true,
+      value: () => [shown('start-workout') ?? shown('log-set') ?? document.body],
+    });
+    try {
+      for (const look of ['classic', 'knurl'] as const) {
+        cleanup();
+        await open('today', look);
+        const start = await screen.findByTestId('start-workout');
+        await act(async () => {
+          fireEvent.click(start, { detail: 1 });
+          await new Promise((drawn) => setTimeout(drawn, 100));
+        });
+        expect(start, look).not.toBeInTheDocument();
+        expect(document.querySelectorAll('[data-second-tap]'), look).toHaveLength(
+          look === 'knurl' ? 1 : 0,
+        );
+      }
+    } finally {
+      Reflect.deleteProperty(document, 'elementsFromPoint');
+    }
+  });
+});
+
 describe('Today', () => {
   it('says what a new length changed under the length, in either look', async () => {
     for (const look of ['classic', 'knurl'] as const) {
@@ -260,21 +289,29 @@ describe('the set in front of you', () => {
     expect(first).toHaveTextContent(/^A1 /);
     expect(dockOf(first!)?.dataset.docked).toBe('true');
     expect(dockOf(other!)?.dataset.docked).toBe('false');
-    const settling = () => 'settling' in document.documentElement.dataset;
-    await waitFor(() => expect(settling()).toBe(false));
     await press(within(first!).getByRole('button', { name: 'Cancel' }));
-    expect(settling(), 'the other move, the same set').toBe(true);
     expect(group.getAllByTestId('set-logger').map((one) => dockOf(one)?.dataset.docked)).toEqual([
       'true',
     ]);
     expect(second).not.toBe('');
+    // The rest after the round has its line with the one move that is docked.
+    await press(group.getByTestId('log-set'));
+    await act(async () => store.adjustRest(-600));
+    expect(dockOf(group.getByTestId('set-logger'))).toContainElement(
+      screen.getByTestId('rest-timer'),
+    );
+    await press(group.getAllByRole('button', { name: /^Edit / }).at(-1)!);
+    expect(group.getAllByTestId('set-logger')).toHaveLength(2);
+    expect(dockOf(group.getAllByTestId('set-logger')[1]!)).toContainElement(
+      screen.getByTestId('rest-timer'),
+    );
+    await press(group.getByRole('button', { name: 'Cancel' }));
     // The next round: its first move logged, the second comes up in its place, with no rest between.
-    await press(group.getByTestId('log-set'));
     await act(async () => store.skipRest());
-    await waitFor(() => expect(settling()).toBe(false));
-    await press(group.getByTestId('log-set'));
+    const log = group.getByTestId('log-set');
+    await press(log);
     expect(screen.queryByTestId('rest-timer')).toBeNull();
-    expect(settling(), 'the next move, the same set').toBe(true);
+    expect(group.getByTestId('log-set'), 'another button, for a second tap').not.toBe(log);
   });
 
   it('is in the page in Classic, docked nowhere', async () => {
@@ -346,26 +383,57 @@ describe('a workout under way in Knurl', () => {
     expect(said()).toBe(false);
   });
 
-  it('takes no press for a moment once another set stands where the last one did', async () => {
+  /** `guardSecondTap` knows a button from another by the button, whatever it says. */
+  it('has another button for each thing a press does in one place', async () => {
     await begin();
-    const settling = () => 'settling' in document.documentElement.dataset;
+    const button = () => screen.getByTestId('log-set');
+    const last = button();
     await log();
-    expect(settling(), 'the rest, over Log').toBe(true);
     await over();
-    await waitFor(() => expect(settling()).toBe(false));
     await press(screen.getByTestId('skip-rest'));
+    expect(button(), 'the next set').not.toBe(last);
+    const logged = () => screen.getAllByRole('button', { name: /^Edit / });
+    for (const leave of ['Save set', 'Cancel', 'Remove']) {
+      const before = button();
+      await press(logged().at(-1)!);
+      const save = button();
+      expect(save, `correcting, then ${leave}`).not.toBe(before);
+      await press(leave === 'Save set' ? save : screen.getByRole('button', { name: leave }));
+      expect(screen.getByTestId('set-logger')).toHaveAttribute('data-mode', 'log');
+      expect(button(), `logging, after ${leave}`).not.toBe(save);
+    }
+    // One set corrected after another.
     await log();
-    await over();
-    const edits = () => screen.getAllByRole('button', { name: /^Edit / });
-    await press(edits()[0]!);
-    await waitFor(() => expect(settling()).toBe(false));
-    // One set corrected after another: the dock stays, and holds other numbers.
-    await press(edits().at(-1)!);
-    expect(bottom()).toEqual(['numbers', 'in-dock']);
-    expect(settling(), 'another set').toBe(true);
+    await act(async () => store.skipRest());
+    await log();
+    await act(async () => store.skipRest());
+    await press(logged()[0]!);
+    const first = button();
+    await press(logged().at(-1)!);
+    expect(button(), 'another set').not.toBe(first);
   });
 
-  it('takes none as a hold starts or stops, which share one place', async () => {
+  it('takes no press for a moment where a rest runs out and the numbers come up', async () => {
+    await begin();
+    const settling = () => 'settling' in document.documentElement.dataset;
+    const quiet = () => waitFor(() => expect(settling()).toBe(false));
+    await quiet();
+    await log();
+    expect(settling(), 'a rest a tap started').toBe(false);
+    await over();
+    expect(settling(), 'over: Log where Skip was').toBe(true);
+    await quiet();
+    await press(screen.getByTestId('skip-rest'));
+    expect(settling(), 'put away by a tap').toBe(false);
+    // Corrected in a rest, the set has the bottom through its end: only the line's words change.
+    await log();
+    await press(screen.getAllByRole('button', { name: /^Edit / }).at(-1)!);
+    await over();
+    expect(bottom()).toEqual(['numbers', 'in-dock']);
+    expect(settling(), 'the same Save under the finger').toBe(false);
+  });
+
+  it('takes none as a hold runs out, with Start again where Stop was', async () => {
     await open('workout', 'knurl');
     await act(async () => {
       const first = allEntries(store.getSnapshot().session!.workout.blocks)[0]!;
@@ -378,43 +446,17 @@ describe('a workout under way in Knurl', () => {
           ?.exerciseId === 'plank',
     );
     const settling = () => 'settling' in document.documentElement.dataset;
-    for (const button of ['hold-start', 'hold-stop']) {
-      await waitFor(() => expect(settling()).toBe(false));
-      await press(screen.getByTestId(button));
-      expect(settling(), button).toBe(true);
-    }
-  });
-
-  it('takes none as the rest’s line leaves the numbers, with Log or Save under it', async () => {
-    await begin();
-    const settling = () => 'settling' in document.documentElement.dataset;
-    const quiet = () => waitFor(() => expect(settling()).toBe(false));
-    await log();
-    await over();
-    await quiet();
-    await press(screen.getByTestId('skip-rest'));
-    expect(settling(), 'Continue').toBe(true);
-    const correctLast = async () => {
-      await log();
-      await press(screen.getAllByRole('button', { name: /^Edit / }).at(-1)!);
-      await quiet();
-    };
-    await correctLast();
-    await press(screen.getByRole('button', { name: 'Skip' }));
-    expect(settling(), 'Skip, a set being corrected').toBe(true);
-    expect(screen.getByTestId('set-logger')).toHaveAttribute('data-mode', 'edit');
-    await quiet();
-    await press(screen.getByRole('button', { name: 'Remove' }));
-    expect(screen.getByTestId('set-logger')).toHaveAttribute('data-mode', 'log');
-    expect(settling(), 'Remove, with the same set to log there').toBe(true);
-    await correctLast();
-    await over();
-    expect(settling(), 'the last of the rest taken off').toBe(true);
-    await press(screen.getByRole('button', { name: 'Cancel' }));
-    await press(screen.getByRole('button', { name: 'Continue' }));
-    await quiet();
-    await press(screen.getByTestId('notes-tab'));
-    expect(settling(), 'the numbers let go of the bottom').toBe(true);
+    await waitFor(() => expect(settling()).toBe(false));
+    const start = screen.getByTestId('hold-start');
+    await press(start);
+    expect(settling(), 'started by a tap').toBe(false);
+    await press(screen.getByTestId('hold-stop'));
+    expect(settling(), 'stopped by one').toBe(false);
+    expect(screen.getByTestId('hold-start'), 'Start again, not Start').not.toBe(start);
+    await press(screen.getByTestId('hold-start'));
+    vi.setSystemTime(Date.parse(TEST_NOW) + 600_000);
+    await waitFor(() => expect(settling()).toBe(true), { timeout: 3000 });
+    expect(screen.getByTestId('hold-held')).toBeInTheDocument();
   });
 
   it('takes one at once as the keyboard goes, which changes no set', async () => {
@@ -452,23 +494,32 @@ describe('a workout under way in Knurl', () => {
         rest: screen.getByTestId('rest-timer'),
       });
     expect(ends()).toEqual(['list', 'rest']);
-    // Its exercise gone under the strip, the rest is one line, and none of its presses are held up.
+    // Its numbers gone under the strip, the rest is one line: running, over, or as a set is corrected.
+    let edge = -40;
     const box = vi
-      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockReturnValue({ bottom: 40, height: 900 } as DOMRect);
-    await waitFor(() => expect('settling' in document.documentElement.dataset).toBe(false));
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockImplementation(() => ({ top: edge - 110, bottom: edge, height: 440 }) as DOMRect);
+    const long = vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(9999);
+    const high = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(57);
     const scroll = () => act(async () => void window.dispatchEvent(new Event('scroll')));
     await scroll();
     expect(bottom()).toEqual(['rest', 'line']);
     await over();
     expect(bottom()).toEqual(['rest', 'line']);
     expect(ends()).toEqual(['list', 'rest']);
-    await waitFor(() => expect('settling' in document.documentElement.dataset).toBe(false));
-    box.mockReturnValue({ bottom: 800, height: 900 } as DOMRect);
+    // Its place in the numbers waits for it, as high as it was, so that nothing moves.
+    const place = () => document.querySelector('[data-rest-line]');
+    expect(place()).toBeEmptyDOMElement();
+    expect(place()).toHaveStyle({ height: '57px' });
+    edge = 700;
     await scroll();
     expect(bottom()).toEqual(['numbers', 'in-dock']);
-    expect('settling' in document.documentElement.dataset).toBe(false);
-    box.mockRestore();
+    expect(place()).toContainElement(screen.getByTestId('rest-timer'));
+    // Out of sight where nobody scrolls: seen as the page changes.
+    edge = -40;
+    await press(screen.getAllByRole('button', { name: /^Edit / }).at(-1)!);
+    expect(bottom()).toEqual(['rest', 'line']);
+    for (const mock of [box, long, high]) mock.mockRestore();
   });
 
   it('gives the bottom to the set being corrected while the rest runs on in one line', async () => {

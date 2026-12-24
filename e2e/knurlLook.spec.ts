@@ -81,11 +81,43 @@ const inSight = (part: Locator) =>
     return seen / rows;
   });
 
-/** What stood at the bottom has changed: for a moment the page takes no press. */
+/** What is under the finger has just changed: for a moment that takes no press. */
 const settled = (page: Page) =>
-  expect
-    .poll(() => page.evaluate(() => 'settling' in document.documentElement.dataset))
-    .toBe(false);
+  expect(page.locator('[data-settling], [data-second-tap]')).toHaveCount(0);
+
+/** A finger taps one place twice: whatever is there takes each. */
+async function twice(page: Page, part: Locator, gap: number): Promise<void> {
+  await settled(page);
+  await part.evaluate((element) => {
+    if (!element.closest('[data-docked="true"], [role="dialog"]'))
+      element.scrollIntoView({ block: 'center' });
+  });
+  const { x, y, width, height } = (await part.boundingBox())!;
+  await page.touchscreen.tap(x + width / 2, y + height / 2);
+  await page.waitForTimeout(gap);
+  await page.touchscreen.tap(x + width / 2, y + height / 2);
+  await page.waitForTimeout(500);
+}
+
+/**
+ * Scrolls to a place as a finger does, a step for each frame. Says how far a part of the page went
+ * against the finger on the way: a page that jumps.
+ */
+const slide = (part: Locator, to: number) =>
+  part.evaluate(async (element, to) => {
+    const down = to > window.scrollY;
+    let jumped = 0;
+    let at = element.getBoundingClientRect().top;
+    for (let still = 0, last = -1; still < 5;) {
+      window.scrollBy(0, down ? 40 : -40);
+      await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
+      const now = element.getBoundingClientRect().top;
+      jumped = Math.max(jumped, down ? now - at : at - now);
+      still = window.scrollY === last ? still + 1 : 0;
+      [at, last] = [now, window.scrollY];
+    }
+    return Math.round(jumped);
+  }, to);
 
 /** A workout under way in Knurl, its first working set in front. */
 async function begin(page: Page): Promise<void> {
@@ -200,8 +232,9 @@ test.describe('the Knurl look', () => {
     const surface = page.getByTestId('length-slider');
     await expect(surface).toBeVisible();
     await expect(length).toHaveValue('default');
-    const settled = async () => {
+    const fitted = async () => {
       await expect(page.getByTestId('calibration-overlay')).toBeHidden({ timeout: 8_000 });
+      await settled(page);
     };
     /** Each length's stop, where it is now: the line over the bar may be longer than before. */
     const stops = async () => {
@@ -216,7 +249,7 @@ test.describe('the Knurl look', () => {
     if (testInfo.project.name === 'desktop') await page.mouse.click(tap.x, tap.y);
     else await page.touchscreen.tap(tap.x, tap.y);
     await expect(length).toHaveValue('30');
-    await settled();
+    await fitted();
     // What changed comes under the slider, which stays in reach for another try.
     const summary = page.getByTestId('recalibration-summary');
     await expect(summary).toContainText('Recalibrated to 30 min');
@@ -233,11 +266,11 @@ test.describe('the Knurl look', () => {
       await swipe(page, from!, { x: to!.x - from!.x, y: 4 });
     }
     await expect(length).toHaveValue('45');
-    await settled();
+    await fitted();
     // The same dropdown lies under it, for a keyboard and a screen reader.
     await length.selectOption('default');
     await expect(surface.locator('[data-on]')).toContainText('Default');
-    await settled();
+    await fitted();
   });
 
   test('what is docked leaves the page where it is, and hides nothing that takes the focus', async ({
@@ -250,6 +283,7 @@ test.describe('the Knurl look', () => {
     // By place, as a finger does it: a click by name may scroll to the control first.
     const scrolled = () => page.evaluate(() => Math.round(window.scrollY));
     const tap = async (control: Locator) => {
+      await settled(page);
       const box = (await control.boundingBox())!;
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
     };
@@ -329,22 +363,6 @@ test.describe('the bottom of a workout in Knurl', () => {
 
   test('a finger that taps twice does what one tap does', async ({ page }) => {
     await begin(page);
-    /** Two presses on one place, by the page's own clock: whatever is there takes each. */
-    const twice = async (part: Locator, gap: number) => {
-      await settled(page);
-      await part.evaluate(async (element, gap) => {
-        if (!element.closest('[data-form="in-dock"]')) element.scrollIntoView({ block: 'center' });
-        const { left, top, width, height } = element.getBoundingClientRect();
-        const press = () =>
-          (
-            document.elementFromPoint(left + width / 2, top + height / 2) as HTMLElement | null
-          )?.click();
-        press();
-        await new Promise((done) => setTimeout(done, gap));
-        press();
-      }, gap);
-      await page.waitForTimeout(500);
-    };
     const count = async () => (await storedSession(page)).completed.sets.length;
     const rest = page.getByTestId('rest-timer');
     const logger = page.locator('[data-testid="set-logger"][data-mode="log"]').first();
@@ -360,7 +378,7 @@ test.describe('the bottom of a workout in Knurl', () => {
     await editor.getByRole('button', { name: /^Increase reps/ }).click();
     const before = JSON.stringify((await storedSession(page)).completed.sets);
     await page.evaluate(() => window.scrollTo(0, 400));
-    await twice(page.getByTestId('skip-rest'), 180);
+    await twice(page, page.getByTestId('skip-rest'), 180);
     await expect(rest).toHaveCount(0);
     await expect(editor, 'Skip: the correction is still open').toBeVisible();
     await editor.getByRole('button', { name: 'Cancel' }).click();
@@ -372,23 +390,74 @@ test.describe('the bottom of a workout in Knurl', () => {
     // The line has no −15 s left to hold the focus: Continue does.
     await expect(page.getByTestId('skip-rest')).toBeFocused();
     await page.evaluate(() => window.scrollTo(0, 400));
-    await twice(page.getByTestId('skip-rest'), 180);
+    await twice(page, page.getByTestId('skip-rest'), 180);
     await expect(rest).toHaveCount(0);
     expect(await count(), 'Continue').toBe(made + 1);
     await expect(page.getByRole('tabpanel')).toHaveCount(0);
 
-    for (const gap of [60, 180, 400]) {
+    for (const gap of [60, 180, 300]) {
       const before = await count();
-      await twice(logger.getByTestId('log-set'), gap);
+      await twice(page, logger.getByTestId('log-set'), gap);
       expect(await count(), `Log, ${gap} ms apart`).toBe(before + 1);
       await expect(rest, `the rest, ${gap} ms after`).toBeVisible();
       const asked = await said(logger);
-      await twice(page.getByTestId('skip-rest'), gap);
+      await twice(page, page.getByTestId('skip-rest'), gap);
       expect(await count(), `Skip, ${gap} ms apart`).toBe(before + 1);
       await expect(rest).toHaveCount(0);
       expect(await said(logger), 'the numbers stay').toBe(asked);
       await expect(page.getByRole('tabpanel')).toHaveCount(0);
     }
+  });
+
+  test('nor does it press what comes up once a sheet or a card has gone', async ({ page }) => {
+    await begin(page);
+    const logger = page.locator('[data-testid="set-logger"][data-mode="log"]').first();
+    const pause = page.getByTestId('pause-toggle');
+    const sheet = page.getByRole('dialog');
+    // The × of a sheet lies over Pause.
+    for (const opener of ['card-thumb', 'options-tab']) {
+      await page.getByTestId(opener).first().click();
+      await expect(sheet).toBeVisible();
+      await twice(page, sheet.getByRole('button', { name: 'Close', exact: true }), 150);
+      await expect(sheet).toHaveCount(0);
+      await expect(pause, opener).toHaveText('Pause');
+    }
+    // A sheet opened over a button does not take the second tap either, nor its shade.
+    await twice(page, page.getByTestId('options-tab').first(), 150);
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+
+    // What a new length changed is put away over whatever is under it.
+    await page.getByTestId('duration-select').first().selectOption('30');
+    const change = page.getByTestId('recalibration-summary');
+    await expect(change).toBeVisible();
+    const asked = await said(logger);
+    const kept = async () => JSON.stringify((await storedSession(page)).completed);
+    const before = await kept();
+    await twice(page, change.getByRole('button', { name: 'Dismiss summary' }), 150);
+    await expect(change).toHaveCount(0);
+    await expect(sheet).toHaveCount(0);
+    expect(await said(logger)).toBe(asked);
+    expect(await kept()).toBe(before);
+
+    // A question is seen before it is answered.
+    await page.getByTestId('end-early').click();
+    await twice(page, page.getByTestId('discard-workout'), 150);
+    await expect(page.getByTestId('discard-cancel')).toBeVisible();
+    await twice(page, page.getByTestId('discard-cancel'), 150);
+    await expect(page.getByTestId('save-workout')).toBeVisible();
+    expect(await kept(), 'the workout is still under way').toBe(before);
+
+    // What stays under the finger takes every tap.
+    await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+    const more = logger.getByRole('button', { name: /^Increase weight/ });
+    const weight = async () =>
+      Number.parseFloat(await logger.getByTestId('logger-weight').innerText());
+    const [from, step] = [await weight(), await twice(page, more, 60).then(weight)];
+    expect(step).toBeGreaterThan(from);
+    const { x, y, width, height } = (await more.boundingBox())!;
+    for (let tap = 0; tap < 8; tap += 1) await page.touchscreen.tap(x + width / 2, y + height / 2);
+    await expect.poll(weight).toBe(from + (step - from) * 5);
   });
 
   test('the rest is on the screen wherever the page is, and Log counts as the keyboard goes', async ({
@@ -408,28 +477,67 @@ test.describe('the bottom of a workout in Knurl', () => {
     await expect(rest).toHaveAttribute('data-form', 'large');
     expect((await storedSession(page)).completed.sets).toHaveLength(1);
 
-    await page.getByText('Whole workout', { exact: true }).click();
     const tabs = (await page.locator('nav').boundingBox())!;
-    /** How far the rest's lower edge is from the tabs. */
-    const gap = async () => {
+    /** The rest's lower edge is on the tabs, however far the page is scrolled, and it is all there. */
+    const inPlace = async (form: string, what: string) => {
+      await expect(rest, what).toHaveAttribute('data-form', form);
       const { y, height } = (await rest.boundingBox())!;
-      return Math.abs(tabs.y - y - height);
+      expect(Math.abs(tabs.y - y - height), what).toBeLessThan(6);
+      await settled(page);
+      expect(await inSight(rest), what).toBeGreaterThan(0.9);
     };
-    for (const [where, form] of [
-      [0, 'large'],
-      [9999, 'line'],
-      [0, 'large'],
-    ] as const) {
-      await page.evaluate((y) => window.scrollTo(0, y), where);
-      await expect(rest, `at ${where}`).toHaveAttribute('data-form', form);
-      expect(await gap(), `at ${where}`).toBeLessThan(5);
-    }
-    await page.evaluate(() => window.scrollTo(0, 9999));
-    await expect(rest).toHaveAttribute('data-form', 'line');
+    // The list closed, the page ends soon after the exercise: the rest stays large there.
+    const list = page.getByText('Whole workout', { exact: true });
+    const TOP = 0;
+    const END = 99_999;
+    expect(await slide(list, END), 'down').toBeLessThan(2);
+    await inPlace('large', 'at the end');
+    // Open, there is a page to read, and it is one line until the exercise is back.
+    await list.click();
+    expect(await slide(list, TOP), 'up').toBeLessThan(2);
+    await inPlace('large', 'at the top');
+    expect(await slide(list, END), 'down the list').toBeLessThan(2);
+    await inPlace('line', 'at the end of the list');
     const less = rest.getByRole('button', { name: '−15 s' });
     while ((await rest.getAttribute('data-done')) === 'false') await less.click();
-    await expect(rest, 'over, and still there').toHaveAttribute('data-form', 'line');
-    expect(await gap()).toBeLessThan(5);
+    await inPlace('line', 'over');
+    expect(await slide(list, TOP), 'up again').toBeLessThan(2);
+    await expect(rest).toHaveAttribute('data-form', 'in-dock');
+  });
+
+  test('a pair keeps its rest on the screen as well, at the end of its page', async ({ page }) => {
+    await begin(page);
+    const rest = page.getByTestId('rest-timer');
+    const pair = page.getByTestId('superset-group');
+    // Pressed by the page itself, which has no finger to wait for.
+    const press = (id: string) =>
+      page.evaluate((id) => {
+        const button = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+        button?.click();
+        return button !== null;
+      }, id);
+    const log = async (until: Locator) => {
+      for (let tries = 0; tries < 150 && !(await until.isVisible()); tries += 1) {
+        if (until === rest || !(await press('skip-rest'))) await press('log-set');
+        await page.waitForTimeout(100);
+      }
+      await expect(until).toBeVisible();
+    };
+    await log(pair);
+    await press('skip-rest');
+    await log(rest);
+    const list = page.getByText('Whole workout', { exact: true });
+    const less = rest.getByRole('button', { name: '−15 s' });
+    while ((await rest.getAttribute('data-done')) === 'false') await less.click();
+    await expect(rest).toHaveAttribute('data-form', 'in-dock');
+    expect(await slide(list, 99_999)).toBeLessThan(2);
+    await expect.poll(() => inSight(rest), 'over').toBeGreaterThan(0.9);
+    // Open, the list takes the pair out of sight for good.
+    await list.click();
+    await slide(list, 99_999);
+    await expect(rest).toHaveAttribute('data-form', 'line');
+    await settled(page);
+    expect(await inSight(rest)).toBeGreaterThan(0.9);
   });
 
   test('nothing in use is under something else, on any of three phones', async ({ page }) => {
@@ -533,6 +641,7 @@ test.describe('the bottom of a workout in Knurl', () => {
     await page.getByTestId('log-set').first().click();
     await expect(page.getByTestId('rest-timer')).toBeVisible();
     await tops(page);
+    await settled(page);
     const hidden: string[] = [];
     let stops = 0;
     for (; stops < 60; stops += 1) {

@@ -2,23 +2,18 @@ import { useLayoutEffect, useRef } from 'react';
 import { settle } from './settle';
 
 /**
- * The page takes no press for a moment (`settle`) each time `holds` changes, which names what a
- * press at the bottom of the page would land on: another set, a rest come, over or put away. So too
- * as it leaves with its page, unless a tab took the lifter away: the tabs stay where they are, and
- * the page they open takes its first tap at once.
+ * What the clock puts at the bottom by itself may come up under a finger already on its way: the
+ * numbers as a rest runs out, Start again as a hold does. What stands there takes no press for a
+ * moment then (`settle`). `ranOut` names what has run out, and `stands` what a press would land on:
+ * one without the other is no change under the finger. What a tap puts there is the second tap's
+ * matter (src/core/look/secondTap.ts).
  */
-export function useSettle(holds: string): void {
-  const held = useRef(holds);
-  // Before the change is drawn: a second tap may already be on its way.
+export function useSettle(ranOut: string, stands: string): void {
+  const was = useRef({ ranOut, stands });
+  // Before the change is drawn.
   useLayoutEffect(() => {
-    if (held.current === holds) return;
-    held.current = holds;
-    settle();
-  }, [holds]);
-  useLayoutEffect(
-    () => () => {
-      if (!document.activeElement?.closest('nav')) settle();
-    },
-    [],
-  );
+    const before = was.current;
+    was.current = { ranOut, stands };
+    if (ranOut !== '' && ranOut !== before.ranOut && stands !== before.stands) settle();
+  }, [ranOut, stands]);
 }

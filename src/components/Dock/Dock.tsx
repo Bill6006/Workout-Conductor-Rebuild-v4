@@ -13,7 +13,6 @@ interface DockProps {
 export function Dock({ className, docked = true, children }: DockProps) {
   const dock = useRef<HTMLDivElement>(null);
   useDock(dock, docked);
-  useSettle('');
   return (
     <div ref={dock} className={className} data-docked={docked}>
       {children}
@@ -21,8 +20,8 @@ export function Dock({ className, docked = true, children }: DockProps) {
   );
 }
 
-/** For a page whose docks hold one thing after another: `holds` names what is there (`useSettle`). */
-export function Settle({ holds }: { holds: string }) {
-  useSettle(holds);
+/** For a page whose clock changes what is docked (`useSettle`). */
+export function Settle({ ranOut, stands }: { ranOut: string; stands: string }) {
+  useSettle(ranOut, stands);
   return null;
 }

@@ -273,7 +273,6 @@ export function ActiveWorkoutScreen() {
   const now = useTicker(1000, active);
   const knurl = useLook() === 'knurl';
   const tall = useTall();
-  const past = usePast(knurl ? '[data-front="true"]' : null);
   /** The notes and plates open now, the last one opened last (Knurl). */
   const [panels, setPanels] = useState<readonly OpenPanel[]>([]);
   const onPanel = useCallback((entryId: string, panel: OpenPanel['panel'] | null) => {
@@ -283,6 +282,14 @@ export function ActiveWorkoutScreen() {
       return panel === null ? others : [...others, { entryId, panel }];
     });
   }, []);
+  const { past, room } = usePast(knurl, {
+    session,
+    now,
+    editing,
+    viewing: viewingBlockId,
+    panels,
+    tall,
+  });
   // Knurl keeps the thumb at the bottom of a page that is long under it, so what a tap opens
   // elsewhere on the page is brought into view.
   const lastPanel = panels.at(-1);
@@ -379,19 +386,11 @@ export function ActiveWorkoutScreen() {
     rest: resting ? (restOver ? 'over' : 'running') : null,
   };
   const bottom = bottomOf(standing);
-  // What a press there would land on. The keyboard that comes and goes, and a page that scrolls, put
-  // nothing new under a finger that taps twice.
-  const under = bottomOf({ ...standing, tall: true, past: false });
-  const holds = [
-    under.docked ? 'numbers' : 'page',
-    under.rest,
-    restOver && 'over',
-    correcting ? 'correct' : 'log',
-    front?.entryId,
-    front?.setIndex,
-    // Start and Stop of a hold share one place too.
-    session.hold !== null && heldSeconds(session.hold, now) === null && 'counting',
-  ].join(' ');
+  // What has run out by itself, and what a press at the bottom would land on (`useSettle`).
+  const held = session.hold ? heldSeconds(session.hold, now) : null;
+  const holdOver = held !== null && session.hold?.held === null;
+  const ranOut = [restOver && 'rest', holdOver && 'hold'].filter(Boolean).join(' ');
+  const stands = [bottom.rest, held === null].join(' ');
 
   // Skip today has nothing to do once every set is logged; the button says so instead of failing.
   const skipReasonFor = (entry: WorkoutEntry) =>
@@ -940,14 +939,18 @@ export function ActiveWorkoutScreen() {
     }
     // Knurl docks the numbers and the exercise's tools at the bottom of the screen, never higher
     // than the exercise's name (`bottomOf`).
-    const docked = bottom.docked && front?.entryId === entry.id;
+    const here = front?.entryId === entry.id;
     const inFront = front?.entryId ?? viewingBlock?.entries[0]?.id;
     return (
       <div className={styles.work} data-k="work" data-front={entry.id === inFront}>
         {setsSoFar}
-        <Dock className={styles.dock} docked={docked}>
+        <Dock className={styles.dock} docked={bottom.docked && here}>
           {setLogger}
-          {docked ? restIn('in-dock') : null}
+          {bottom.place && here ? (
+            <div data-rest-line style={bottom.docked ? undefined : { height: room }}>
+              {bottom.docked ? restIn('in-dock') : null}
+            </div>
+          ) : null}
           {tools}
         </Dock>
       </div>
@@ -1357,7 +1360,7 @@ export function ActiveWorkoutScreen() {
   // last thing in the page, so its clock is there wherever the page is scrolled to.
   const page = knurl ? (
     <>
-      <Settle holds={holds} />
+      <Settle ranOut={ranOut} stands={stands} />
       <LiveStrip>
         <div className={styles.unseen}>
           <h1>{title}</h1>

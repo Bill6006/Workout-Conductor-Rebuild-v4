@@ -72,7 +72,13 @@ export function RestTimer({ rest, paused, onAdjust, onSkip, form = 'large' }: Re
   const fraction = rest.seconds > 0 ? Math.min(1, Math.max(0, 1 - remaining / rest.seconds)) : 1;
 
   const longer = (
-    <button type="button" className={styles.adjust} onClick={() => onAdjust(15)}>
+    <button
+      type="button"
+      className={styles.adjust}
+      onClick={() => onAdjust(15)}
+      // Tapped twice it adds twice, though the rest is drawn anew in between (`guardSecondTap`).
+      data-tap={knurl ? 'rest-longer' : undefined}
+    >
       +15 s
     </button>
   );

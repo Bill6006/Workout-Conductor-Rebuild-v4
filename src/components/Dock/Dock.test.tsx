@@ -119,6 +119,16 @@ describe('what Knurl keeps at the bottom of a page', () => {
     expect(room()).toBe('430px');
   });
 
+  it('has one +15 s for a finger that taps on, wherever the rest stands', () => {
+    for (const form of ['large', 'line', 'in-dock'] as const) {
+      const view = render(timer(form));
+      const [more] = screen.getAllByRole('button', { name: '+15 s' });
+      expect(more, form).toHaveAttribute('data-tap', 'rest-longer');
+      expect(view.container.querySelectorAll('[data-tap]'), form).toHaveLength(1);
+      view.unmount();
+    }
+  });
+
   it('leaves the page alone in Classic', () => {
     applyLook({ look: 'classic' });
     render(
@@ -130,16 +140,17 @@ describe('what Knurl keeps at the bottom of a page', () => {
     const shown = screen.getByTestId('rest-timer');
     expect(shown).not.toHaveAttribute('data-docked');
     expect(shown).not.toHaveAttribute('data-form');
+    expect(shown.querySelector('[data-tap]')).toBeNull();
     expect(page.getAttribute('style') ?? '').toBe('');
     expect(settling()).toBe(false);
   });
 });
 
 /**
- * A finger that taps twice taps the same place, and what stands there has just changed: Log makes
- * way for the rest, Skip for Log. The second tap is nobody's.
+ * The clock puts things at the bottom by itself, maybe under a finger on its way to what was there:
+ * Log where Skip was as a rest runs out. That press is nobody's.
  */
-describe('a press just after what is docked has changed', () => {
+describe('a press just after the clock has changed what is docked', () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -148,73 +159,39 @@ describe('a press just after what is docked has changed', () => {
     vi.useRealTimers();
   });
   const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  const at = (ranOut: string, stands: string) => <Settle ranOut={ranOut} stands={stands} />;
 
-  it('waits, from before the change is drawn until a double tap is past', () => {
-    const view = render(<Settle holds="log a 1" />);
+  it('waits, from before the change is drawn until the finger has seen it', () => {
+    const view = render(at('', 'rest'));
     expect(settling(), 'a page just opened').toBe(false);
-    view.rerender(<Settle holds="log a 2" />);
+    view.rerender(at('rest', 'numbers'));
     expect(settling()).toBe(true);
     wait(SETTLE_MS - 1);
     expect(settling()).toBe(true);
     wait(1);
     expect(settling()).toBe(false);
-    // Longer than the taps of a double tap are apart, and no longer than the logger's own wait.
     expect(SETTLE_MS).toBeGreaterThanOrEqual(400);
     expect(SETTLE_MS).toBeLessThanOrEqual(450);
   });
 
-  it('waits again for each thing that comes in its place, and not for the same one', () => {
-    const view = render(<Settle holds="log a 1" />);
-    view.rerender(<Settle holds="log a 1" />);
-    expect(settling(), 'the same set').toBe(false);
-    for (const next of ['log a 2', 'rest', 'log a 2']) {
-      view.rerender(<Settle holds={next} />);
-      expect(settling(), next).toBe(true);
-      wait(SETTLE_MS);
-      expect(settling(), next).toBe(false);
-    }
+  it('counts where the clock changed nothing under the finger, or a finger did it', () => {
+    const view = render(at('', 'numbers'));
+    view.rerender(at('rest', 'numbers'));
+    expect(settling(), 'over, in the same line').toBe(false);
+    view.rerender(at('rest', 'another set'));
+    expect(settling(), 'a tap on another set').toBe(false);
+    view.rerender(at('', 'rest'));
+    expect(settling(), 'more rest, or none').toBe(false);
   });
 
   it('counts from the last change', () => {
-    const view = render(<Settle holds="log a 1" />);
-    view.rerender(<Settle holds="log a 2" />);
+    const view = render(at('', 'rest'));
+    view.rerender(at('rest', 'numbers'));
     wait(SETTLE_MS - 50);
-    view.rerender(<Settle holds="log a 3" />);
+    view.rerender(at('rest hold', 'numbers held'));
     wait(SETTLE_MS - 50);
     expect(settling()).toBe(true);
     wait(50);
-    expect(settling()).toBe(false);
-  });
-
-  it('waits as a dock leaves with its page, unless a tab opened the next one', async () => {
-    const button = (
-      <Dock>
-        <button type="button">Start</button>
-      </Dock>
-    );
-    const page = (shown: boolean) => (
-      <>
-        {shown ? button : null}
-        <nav>
-          <a href="#/plan">Plan</a>
-        </nav>
-      </>
-    );
-    const view = render(page(true));
-    act(() => screen.getByRole('button').focus());
-    view.rerender(page(false));
-    expect(settling(), 'Start was pressed').toBe(true);
-    wait(SETTLE_MS);
-    view.rerender(page(true));
-    act(() => screen.getByRole('link').focus());
-    view.rerender(page(false));
-    expect(settling(), 'a tab was').toBe(false);
-  });
-
-  it('does not wait for a dock that goes in or out of the page as the keyboard comes and goes', () => {
-    const view = render(dock('logger'));
-    view.rerender(dock('logger', false));
-    view.rerender(dock('logger'));
     expect(settling()).toBe(false);
   });
 });

@@ -1,28 +1,69 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 
-/** Its lower edge above this, an exercise is out of sight under the bar on top. */
-const GONE = 130;
-/**
- * It is back once this much of the screen is its own again. Well apart from the first: the rest
- * shrinks to a line in between, and the page's end, which moves with it, must not bring it back.
- */
+/** Scrolled back, the exercise is in front again once it reaches this far down the screen. */
 const BACK = 450;
 
+export interface Past {
+  past: boolean;
+  /** The height its place in the numbers' dock keeps while the rest's line stands elsewhere. */
+  room: number;
+}
+
+const HERE: Past = { past: false, room: 0 };
+
+/** How far down the bar on top reaches (`useStrip`); what is above that is out of sight. */
+const underBar = () =>
+  Number.parseFloat(document.documentElement.style.getPropertyValue('--k-strip')) || 0;
+
+/** How much of the page is still to come under the screen. */
+const below = () => document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
+
+function look(was: Past): Past {
+  const dock = document.querySelector('[data-front="true"] > [data-docked]');
+  const edge = dock?.getBoundingClientRect();
+  if (!dock || !edge?.height) return HERE;
+  // The rest's line has a place in the numbers' dock: it stands there as long as that is in sight.
+  // The place keeps its height, so nothing moves as the line goes and comes.
+  const line = dock.querySelector('[data-rest-line]')?.getBoundingClientRect();
+  if (line) {
+    if (line.top >= underBar()) return HERE;
+    if (was.room > 0) return was;
+    const rest = document.querySelector<HTMLElement>('[data-form="in-dock"], [data-form="line"]');
+    return { past: true, room: rest?.offsetHeight ?? 0 };
+  }
+  if (was.past) return edge.bottom < BACK ? was : HERE;
+  if (edge.bottom >= underBar()) return was;
+  // The large rest shrinks only where the page goes on for longer than it gives up: at the end of
+  // it the text would jump under the finger.
+  const large = document.querySelector<HTMLElement>('[data-form="large"]');
+  return large && below() < large.offsetHeight ? was : { past: true, room: 0 };
+}
+
+/** What moves the numbers, or brings the rest's line to them, where nobody scrolls. */
+interface OnThePage {
+  session: unknown;
+  now: number;
+  editing: unknown;
+  viewing: unknown;
+  panels: unknown;
+  tall: boolean;
+}
+
 /**
- * Whether the page has been scrolled past an exercise, and what was docked with it is gone from the
- * bottom of the screen. Null: there is none.
+ * Whether the page has been scrolled past the exercise in front, its numbers with it, so that the
+ * rest is one line at the bottom by itself (`bottomOf`): its clock is always on the screen, and
+ * leaves the page room to be read. Seen as the page scrolls, and as what is on it changes, before
+ * that is drawn.
  */
-export function usePast(selector: string | null): boolean {
-  const [past, setPast] = useState(false);
-  useEffect(() => {
-    if (selector === null) return undefined;
-    const look = () => {
-      const box = document.querySelector(selector)?.getBoundingClientRect();
-      setPast((was) => Boolean(box?.height) && box!.bottom < (was ? BACK : GONE));
-    };
-    look();
-    window.addEventListener('scroll', look, { passive: true });
-    return () => window.removeEventListener('scroll', look);
-  }, [selector]);
-  return selector !== null && past;
+export function usePast(on: boolean, page: OnThePage): Past {
+  const { session, now, editing, viewing, panels, tall } = page;
+  const [past, setPast] = useState(HERE);
+  useLayoutEffect(() => {
+    if (!on) return undefined;
+    const see = () => setPast(look);
+    see();
+    window.addEventListener('scroll', see, { passive: true });
+    return () => window.removeEventListener('scroll', see);
+  }, [on, session, now, editing, viewing, panels, tall]);
+  return on ? past : HERE;
 }

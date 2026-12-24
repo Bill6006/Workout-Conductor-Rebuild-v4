@@ -14,7 +14,8 @@ const notesOpen = { panelHere: true, panelAnywhere: true };
 
 /** docs/reports/knurl-look.md: one thing at a time, and nothing the lifter is using under it. */
 describe('what stands at the bottom of the screen in a workout', () => {
-  it.each<[string, Partial<BottomState>, Bottom]>([
+  /** `place` is said where the rest's line has one in the numbers' dock. */
+  it.each<[string, Partial<BottomState>, Omit<Bottom, 'place'> & { place?: true }]>([
     ['the numbers of the set to log', {}, { docked: true, rest: null }],
     [
       'a running rest, large, over a page that scrolls',
@@ -24,13 +25,13 @@ describe('what stands at the bottom of the screen in a workout', () => {
     [
       'the numbers once it is over, with its line in them',
       { rest: 'over' },
-      { docked: true, rest: 'in-dock' },
+      { docked: true, rest: 'in-dock', place: true },
     ],
     ['the numbers being corrected', { numbers: 'correct' }, { docked: true, rest: null }],
     [
       '... while a rest runs too, its line in them',
       { numbers: 'correct', rest: 'running' },
-      { docked: true, rest: 'in-dock' },
+      { docked: true, rest: 'in-dock', place: true },
     ],
     ['nothing over the notes being typed', notesOpen, { docked: false, rest: null }],
     [
@@ -85,11 +86,15 @@ describe('what stands at the bottom of the screen in a workout', () => {
       { past: true, rest: 'running' },
       { docked: false, rest: 'line' },
     ],
-    ['... or is over', { past: true, rest: 'over' }, { docked: false, rest: 'line' }],
+    [
+      '... or is over, its place in the numbers kept',
+      { past: true, rest: 'over' },
+      { docked: false, rest: 'line', place: true },
+    ],
     [
       '... while a set far above is being corrected',
       { past: true, numbers: 'correct', rest: 'running' },
-      { docked: false, rest: 'line' },
+      { docked: false, rest: 'line', place: true },
     ],
     ['nothing on a phone on its side', { tall: false }, { docked: false, rest: null }],
     [
@@ -103,6 +108,6 @@ describe('what stands at the bottom of the screen in a workout', () => {
       { docked: false, rest: 'line' },
     ],
   ])('is %s', (_, state, bottom) => {
-    expect(bottomOf({ ...UPRIGHT, ...state })).toEqual(bottom);
+    expect(bottomOf({ ...UPRIGHT, ...state })).toEqual({ place: false, ...bottom });
   });
 });

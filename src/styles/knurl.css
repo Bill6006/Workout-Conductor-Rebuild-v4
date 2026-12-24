@@ -385,11 +385,10 @@
   --k-over-dock: 0px;
 }
 
-/* What stood at the bottom has just changed under the finger (`settle`): for a moment this takes the
-   press, over the page and under the tabs. */
-:root[data-look='knurl'][data-settling] body::after {
-  position: fixed;
-  z-index: 15;
+/* What stands at the bottom has just changed by itself (`settle`): for a moment this takes the press. */
+:root[data-look='knurl'][data-settling] [data-docked='true']::after {
+  position: absolute;
+  z-index: 5;
   content: '';
   inset: 0;
 }
