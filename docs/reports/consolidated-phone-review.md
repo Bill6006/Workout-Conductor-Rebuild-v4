@@ -5,7 +5,7 @@ owner has already passed: Phases 0 to 7, and Maintenance 1 to 3, 6, 7, 12, 13, 1
 and 26, all GREEN. Only the owner marks a gate GREEN; until then every round below stays YELLOW.
 
 - **Live app:** https://bill6006.github.io/Workout-Conductor-Rebuild-v4/
-- **The release to check:** build `769bf53` (Settings, **About this app**).
+- **The release to check:** build `e57b74c` (Settings, **About this app**).
 - **Never clear Chrome's site data or storage:** one clear wipes every app at bill6006.github.io.
 
 It comes in three parts:
@@ -403,25 +403,30 @@ drag to it on the slider.
 1. **Today**: dark steel with one orange, and the session drawn as a loaded bar, a plate for each
    exercise. Tap **30** under Workout length: the session changes once, and what changed is said right
    under it, with **Undo**. Undo it.
-2. **Start Workout**. Swipe up with your finger starting on a number wheel: the page moves and the
-   weight stays. Tap an arrow: one step. Tap the number: you can type it.
+2. **Start Workout**. The sets to come are a line above the number wheels. Swipe up with your finger
+   starting on a wheel: the page moves and the weight stays. Tap an arrow: one step. Tap the number:
+   you can type it.
 3. **Log set**: the rest runs, large. Tap the set you just logged: its numbers come up to be corrected,
    and the rest runs on in one line under them. **Cancel**, then let the rest run out: the next set is
    at the bottom again, with **Go** and **Continue** under the button, and **How to**, **Notes**,
    **Plates** and **Options** under that. (Scrolled on, **Go** is in a line at the very bottom instead,
    and at the end of the page the rest stays large with its **Go**: nothing on the page moves.) Tap
    **Continue** twice, quickly: the rest goes away, and no set is logged.
-4. **Settings**, **Look**: try each accent color. In lime, the rest timer and Stop are yellow, so they
+4. Set the next one to **2** reps and **0** in reserve, and tap **Log set**: the page goes to its top,
+   where the coach's prompt is lit in the accent, with **Add 30 s to this rest** and **Not now** above
+   the clock. What the set changed starts right under it. Tap **Skip**: the next set's numbers and
+   **Log set** are at the bottom, all of them in sight.
+5. **Settings**, **Look**: try each accent color. In lime, the rest timer and Stop are yellow, so they
    never look like the button that logs.
-5. Tap **Classic**: the app is as it was before this update, on every tab, and the workout is still
-   under way with your set in it. Tap **Knurl**: your accent is back.
+6. Tap **Classic**: the app is as it was before Knurl, on every tab, and the workout is still under
+   way with your sets in it. Tap **Knurl**: your accent is back.
 
 ## Part 2: on your installed app, now
 
 ### 2A. The update and the launcher icon
 
 1. Open Workout Conductor from its home-screen icon. If "New version available" shows, tap Reload.
-   Settings, About this app shows the build under Verification: `769bf53`.
+   Settings, About this app shows the build under Verification: `e57b74c`.
 2. Close the app and open it again. Chrome reads the manifest as the app opens and finds the new
    icon. If it asks about the new icon (a dialog, or "Review app update" in Chrome's menu), accept
    it.
@@ -523,7 +528,9 @@ Look only. Change no setting, place, weight or schedule, and never touch the tok
 
 1. Open each tab: your sessions, charts, places and settings are the ones you had. Say if anything is
    hard to read, hard to reach or missing.
-2. **Settings**, **Look**: keep the look and the accent you like. It stays on this phone.
+2. In your next workout: the sets done and to come are in sight above the wheels, and a coach's prompt
+   stands out as it comes. Say if anything is now too small, or still easy to miss.
+3. **Settings**, **Look**: keep the look and the accent you like. It stays on this phone.
 
 ## Part 3: as it comes up in your training
 

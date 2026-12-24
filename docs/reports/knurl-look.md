@@ -1,6 +1,7 @@
 # The Knurl look, its accent colors, and the way back to Classic (2026-12-23)
 
-Built on the owner's word of 2026-12-23, outside the rounds, as its own chunk. Live since 2026-12-24 (`769bf53`).
+Built on the owner's word of 2026-12-23, outside the rounds, as its own chunk. Live since 2026-12-24 (`769bf53`);
+lower, and lit, since later that day (`e57b74c`).
 YELLOW: waiting for the owner's phone review, like every round since 2026-10-11.
 
 ## The ask
@@ -37,7 +38,7 @@ dropped alone. No stored enum extended. An older copy of the app passes both by.
 - **The number wheels do not roll under a finger.** A swipe that starts on one scrolls the page, as
   today, so a scroll never changes a weight. The arrows and tapping the number to type it work as
   before.
-- **The rest** runs in the place of the numbers, with a smaller clock (84 px). Over, or while a set is
+- **The rest** runs in the place of the numbers, with a smaller clock (72 px). Over, or while a set is
   corrected or notes or plates are open, it is one line, so nothing in use is under it.
 - **The exercise's sheet** is one page with a bar that jumps to its parts, not separate tabs, so
   nothing is a tap further away.
@@ -89,10 +90,49 @@ double taps too: asked whether it should get this rule, the owner chose to leave
 On a page scrolled no further than Log needs, the rest's line, running or over, can be under the tabs: on
 a small phone, and on any while a coach's card stands on top. Log, or Save, comes first there.
 
+### Lower, and lit (2026-12-24)
+
+After a first workout in Knurl the owner found the coach's prompt hard to notice, and the wheels so tall
+that the sets done and to come were hidden behind them. That the numbers stay put while the page scrolls
+under them, they like; and rather than have it cramped, they would scroll a little. On a phone of their
+size (384x754), in CSS pixels:
+
+|                                      | Before     | Now        |
+| ------------------------------------ | ---------- | ---------- |
+| The numbers, Log set and the tools   | 422        | 330        |
+| ... in a warm-up                     | 507        | 378        |
+| A wheel, and the number in it        | 158 and 57 | 112 and 44 |
+| Log set                              | 64         | 54         |
+| The rest                             | 295        | 251        |
+| The strip on top                     | 115        | 97         |
+| The row of a set                     | 51         | 43         |
+| The coach's prompt after a short set | 268        | 239        |
+
+- **The sets done and to come stand above the numbers** where a lift begins; before, they were behind
+  them. After many sets, under a long name or under a prompt it still takes a short scroll.
+- **What the coach asks is lit:** the accent round it, along its edge and in its name, with a short glow as
+  it comes, which a phone set to less motion leaves out. A warning about safety is taped off in stripes,
+  in any accent, and a card with nothing to ask is a plain one. What a set changed has the lit edge too,
+  here and on Today.
+- **It is seen as it comes** (`src/components/Dock/useInView.ts`). A prompt stands at the top of the page,
+  and on a page scrolled a little the browser keeps what is read in its place, so it came in out of
+  sight. Now the page goes to its top for it, once: only as the answer to the lifter's own set, and only
+  while a rest runs; between the two moves of a superset it waits for that. What a set changed moves
+  nothing, nor does the clock, or the app opened again. The prompt comes before what the set changed, so
+  both its answers are above the rest's clock.
+- **A rest the lifter ends** leaves the page where it is, to the pixel, unless the next set's numbers would
+  be under the tabs, as after a prompt left unanswered: then they come up.
+- **A message, or the offer of a new version,** stands clear of the numbers wherever they end: on a tall
+  screen that is now higher up than the bottom (`useOverDock`, `src/components/Dock/useDock.ts`). In large
+  text the offer may stand over the bar on top, and with too little room on both sides of the numbers it
+  takes the side with more.
+
 ## Evidence
 
-No training rule is touched, so no research. For the screen: touch targets of 44 px and more, and text
-contrast of 4.5 to 1 (3 to 1 for large text), as WCAG 2.2 asks at AA.
+No training rule is touched, so no research. For the screen: touch targets of 44 px and more (since the
+wheels are lower, 40 for their arrows, whose area reaches past what is drawn, and 38 for what is in a
+set's row; WCAG 2.2 asks for 24 at AA), and text contrast of 4.5 to 1 (3 to 1 for large text), as it asks
+at AA.
 
 ## The review
 
@@ -173,6 +213,40 @@ opens:
   press, nor does what was less than half in sight;
 - from then on, a press on the place where the large rest had its +15 s is for what stands there by now.
 
+### The lower block's own review
+
+Independent passes again, on phones from 320 to 430 wide, on their side, in large text. Classic held in each.
+The first found nine problems, all fixed:
+
+1. the page went to its top for every set that changed the plan, and could leave the next set's numbers
+   under the tabs;
+2. Skip did not bring the numbers back where they are part of the page: Notes or Plates open, a small phone,
+   or one on its side;
+3. both answers to a prompt could be behind the rest's clock;
+4. the page crept a few pixels at every Skip;
+5. a warning that went on to the next lift was not shown;
+6. an ordinary set took the page to a notice already read, after the app was opened again;
+7. the target under a wheel, which opens Plates, was small to a thumb and close to Log set;
+8. a card with nothing to ask was lit like a prompt;
+9. a warning about safety looked like a tip, in orange.
+
+GitHub's browser tests found that the offer of a new version lay over the first lines of the lower block on
+a tall screen.
+
+The second pass found the one that mattered most, in those fixes: where the numbers are part of the page, a
+rest ended with Skip left the app blank at the next step, in a new enough browser. Nothing logged was lost.
+Such a browser gives a promise for a scroll, and React was handed it to call. No test had seen it, for the
+tests' own scrolling gave nothing back; it gives a promise now, on every screen. The pass also found the
+offer over the numbers in large text, fixed; and a reserve check, taller than the screen, whose Log set is a
+short swipe down after Skip, left so, since its words are to be read first.
+
+A third pass found the blank page gone, in every way it knew to end a rest or leave the page, and two smaller
+faults in where the offer stands: it did not follow a rest's line that is a clock again, once notes are
+closed or the phone is upright, and with too little room it covered more than it had to. Both are fixed.
+That pass's own steps, run again, find what is docked clear of it in a phone's normal text, but for a frame or
+two as the page moves; in a few places on the page it stands over the bar on top instead. In text half as
+large again it still covers up to 109 px of the numbers in some places, until it is answered.
+
 ## Measured
 
 Synthetic lifters only.
@@ -209,7 +283,12 @@ Synthetic lifters only.
   files, the 177 local-day tests in two time zones, 855 screen tests again in Knurl, and 525 browser
   tests (31 more are skipped by design). The whole browser suite in Classic, on the owner's computer:
   490 passed + 29 skipped by design. Live suite from the owner's machine: 520 passed + 36 skipped by design, each test given 90 s. One of them, a restored cloud token's notice, first looked too late on two of the three sizes: the notice goes with the first sync, in either look, and in Knurl the page takes a little longer to load over the network. The test now holds that sync until it has read the notice, and passes on all three.
-- **Reverts:** `tools/reverts/mutate-knurl-look.py`, 189 entries, every one caught.
+- GitHub, on the lower, lit build (`e57b74c`, Deploy Pages run 51641142386): 4572 unit tests in 703 files,
+  the 177 local-day tests in two time zones, 883 screen tests again in Knurl, and 535 browser tests
+  (36 more are skipped by design). Live suite from the owner's machine: 530 passed + 41 skipped by
+  design, each test given 90 s. The phone steps of 1P, walked on the live app as a new visitor at the
+  owner's size, each do what they say.
+- **Reverts:** `tools/reverts/mutate-knurl-look.py`, 225 entries, every one caught.
 
 ## Review on the phone
 
