@@ -93,6 +93,8 @@ test.describe('alerts', () => {
     );
     await expect(card).toContainText('exercises have logged sets, and nothing is lost.');
     await capture(page, testInfo, 'workout-left-open', card);
+    // Knurl lets the page be seen before it takes a press: the card has just come up.
+    await page.waitForTimeout(500);
     await card.getByTestId('coach-action').click();
     const sheet = page.getByRole('dialog', { name: 'End the workout early?' });
     await expect(sheet).toBeVisible();

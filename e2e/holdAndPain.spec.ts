@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { ensureProfile } from './helpers';
+import { ensureProfile, openWith } from './helpers';
 
 /**
  * Maintenance 20, round B. A held exercise counts down on the phone and logs
@@ -10,7 +10,6 @@ import { ensureProfile } from './helpers';
  */
 
 const DB_NAME = 'workout-conductor-v4';
-const SESSION_KEY = 'wc.v1.session';
 const screenshotDir = process.env.SCREENSHOT_DIR;
 
 async function capture(page: Page, testInfo: TestInfo, name: string, target?: Locator) {
@@ -22,49 +21,6 @@ async function capture(page: Page, testInfo: TestInfo, name: string, target?: Lo
   });
   if (target) await target.scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(screenshotDir, `${testInfo.project.name}-${name}.png`) });
-}
-
-/**
- * Makes the planned workout open with the given exercise, two working sets of it, whatever
- * today's template is, so the test does not depend on the day it runs.
- */
-async function openWith(
-  page: Page,
-  exerciseId: string,
-  targetReps: [number, number],
-  targetRir: number,
-  role?: string,
-): Promise<void> {
-  await page.evaluate(
-    ({ key, exerciseId, targetReps, targetRir, role }) => {
-      const session = JSON.parse(window.localStorage.getItem(key) ?? '{}');
-      const block = session.workout.blocks.find(
-        (candidate: { kind: string }) => candidate.kind === 'straight',
-      );
-      session.workout.blocks = [
-        block,
-        ...session.workout.blocks.filter((b: unknown) => b !== block),
-      ];
-      const entry = block.entries[0];
-      const working = entry.sets.filter((set: { kind: string }) => set.kind === 'working');
-      entry.exerciseId = exerciseId;
-      if (role) entry.role = role;
-      entry.warmupSets = 0;
-      entry.dropSet = false;
-      delete entry.progression;
-      entry.sets = working.slice(0, 2).map((set: Record<string, unknown>, index: number) => ({
-        ...set,
-        index,
-        targetReps,
-        targetRir,
-        targetWeight: null,
-      }));
-      window.localStorage.setItem(key, JSON.stringify(session));
-    },
-    { key: SESSION_KEY, exerciseId, targetReps, targetRir, role },
-  );
-  await page.reload();
-  await expect(page.getByTestId('start-workout')).toBeVisible();
 }
 
 /** A workout saved ten days ago that reported shoulder pain. */
@@ -142,6 +98,8 @@ test.describe('a hold timer', () => {
     await expect(card.getByTestId('hold-held')).toHaveText('Held 30 s');
     await expect(card.getByTestId('logger-reps')).toHaveText(/^30/);
     await capture(page, testInfo, 'workout-hold-done', card.getByTestId('hold-timer'));
+    // Knurl lets the page be seen before it takes a press: Log has just come up under the finger.
+    await page.waitForTimeout(500);
     await card.getByTestId('log-set').click();
     await expect(card.locator('[data-testid="set-row"][data-state="done"]').first()).toContainText(
       '30 s',

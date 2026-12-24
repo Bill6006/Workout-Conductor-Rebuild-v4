@@ -1,9 +1,7 @@
-import { useLayoutEffect, useRef } from 'react';
-import { useLook } from '../../core/look/useLook';
+import { ByTheClock } from '../../core/look/ByTheClock';
 import { heldSeconds, type HoldState } from '../../core/state/session';
 import { useWakeLock } from '../../core/screen/useWakeLock';
 import { useTicker } from '../../core/time/useTicker';
-import { settle } from '../Dock/settle';
 import styles from './HoldTimer.module.css';
 
 interface HoldTimerProps {
@@ -43,16 +41,6 @@ export function HoldTimer({
   const now = useTicker(250, counting && !paused, hold ? Date.parse(hold.endsAt) : null);
   const finished = hold ? heldSeconds(hold, now) : null;
   const running = hold !== null && finished === null;
-  // It ends by itself with Start again where Stop was, maybe under a finger: that waits in Knurl.
-  const knurl = useLook() === 'knurl';
-  const again = useRef<HTMLButtonElement>(null);
-  const ranOut = finished !== null && hold?.held === null;
-  const had = useRef(ranOut);
-  useLayoutEffect(() => {
-    if (knurl && ranOut && !had.current && again.current)
-      settle([again.current.getBoundingClientRect()]);
-    had.current = ranOut;
-  }, [knurl, ranOut]);
   // Never more than the hold's length: the first frame after a start can be a tick behind.
   const remaining = !hold
     ? seconds
@@ -65,10 +53,14 @@ export function HoldTimer({
   // Its buzzes go with its sounds, under the one switch, from the app-wide alerts (Maintenance 29).
   useWakeLock(running && !paused);
 
+  // Run out, it has Start again where Stop was, and Log higher up.
+  const clock = <ByTheClock over={finished !== null && hold?.held === null} />;
+
   if (running && hold) {
     const fraction = hold.seconds > 0 ? Math.min(1, Math.max(0, 1 - remaining / hold.seconds)) : 1;
     return (
       <div className={styles.timer} data-testid="hold-timer" data-state="running">
+        {clock}
         <div
           className={styles.clock}
           role="timer"
@@ -103,13 +95,13 @@ export function HoldTimer({
       data-testid="hold-timer"
       data-state={finished !== null ? 'done' : 'ready'}
     >
+      {clock}
       {finished !== null ? (
         <span className={styles.held} data-testid="hold-held">
           Held {finished} s
         </span>
       ) : null}
       <button
-        ref={again}
         type="button"
         className={styles.start}
         onClick={onStart}

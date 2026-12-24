@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { ensureProfile, expectNoHorizontalOverflow, skipWarmupIfShown } from './helpers';
+import { ensureProfile, expectNoHorizontalOverflow, openWith, skipWarmupIfShown } from './helpers';
 
 /**
  * The Knurl look (docs/reports/knurl-look.md): the look and its accent picked in Settings and kept,
@@ -81,9 +81,8 @@ const inSight = (part: Locator) =>
     return seen / rows;
   });
 
-/** What the clock has just changed takes no press for a moment, nor does a page planning again. */
-const settled = (page: Page) =>
-  expect(page.locator('[data-settling], [data-testid="calibration-overlay"]')).toHaveCount(0);
+/** A page that is planning again takes no press. */
+const settled = (page: Page) => expect(page.getByTestId('calibration-overlay')).toHaveCount(0);
 
 /** A finger that comes down again sooner may be the second half of a double tap. */
 const aMoment = (page: Page) => page.waitForTimeout(600);
@@ -544,7 +543,63 @@ test.describe('the bottom of a workout in Knurl', () => {
     expect(await inSight(rest)).toBeGreaterThan(0.9);
   });
 
-  test('what the clock changes by itself takes no press for a moment, and drops no page', async ({
+  /**
+   * A finger comes down as soon as something has gone, before the page can have been read. The
+   * buttons it reached, by their words, and the one that is there now.
+   */
+  async function late(page: Page, { x, y }: { x: number; y: number }, gone: string) {
+    await page.evaluate(() => {
+      const reached: string[] = [];
+      Object.assign(window, { reached });
+      document.addEventListener('click', (event) => {
+        const button = (event.target as Element).closest('button, summary');
+        if (button) reached.push(button.textContent || button.getAttribute('aria-label') || '?');
+      });
+    });
+    await page.waitForFunction((gone) => document.querySelector(gone) === null, gone, {
+      polling: 'raf',
+    });
+    await page.touchscreen.tap(x, y);
+    const now = await page.evaluate(
+      ({ x, y }) => ({
+        reached: (window as unknown as { reached: string[] }).reached,
+        there: document.elementFromPoint(x, y)?.closest('button, summary')?.textContent ?? null,
+      }),
+      { x, y },
+    );
+    await aMoment(page);
+    return now;
+  }
+
+  test('a hold that runs out under the finger on its Stop logs no set', async ({ page }) => {
+    await page.clock.install();
+    await page.clock.resume();
+    await ensureProfile(page);
+    await pick(page, 'Look', 'Knurl');
+    await page.goto('./#/today');
+    await openWith(page, 'plank', [30, 60], 0, 'finisher');
+    await page.getByTestId('start-workout').click();
+    const log = page.getByTestId('log-set').first();
+    const start = page.getByTestId('hold-start');
+    const stop = page.getByTestId('hold-stop');
+    // The numbers higher up than the bottom: Log rises as the card under Stop gets shorter.
+    await start.click();
+    await page.evaluate(
+      (by) => window.scrollBy(0, by),
+      (await stop.boundingBox())!.y - page.viewportSize()!.height * 0.6,
+    );
+    const { x, y, width, height } = (await stop.boundingBox())!;
+    const low = { x: x + width / 2, y: y + height - 8 };
+    await page.clock.fastForward(27_000);
+    expect((await late(page, low, '[data-testid="hold-stop"]')).reached).toEqual([]);
+    await expect(page.getByTestId('hold-held')).toHaveText('Held 30 s');
+    expect((await storedSession(page)).completed.sets).toHaveLength(0);
+    // What it says by now can be read, and pressed.
+    await log.click();
+    await expect.poll(async () => (await storedSession(page)).completed.sets.length).toBe(1);
+  });
+
+  test('what the clock changes by itself takes no press for a moment, and moves no page', async ({
     page,
   }) => {
     await page.clock.install();
@@ -552,12 +607,13 @@ test.describe('the bottom of a workout in Knurl', () => {
     await begin(page);
     const rest = page.getByTestId('rest-timer');
     const skip = page.getByTestId('skip-rest');
-    const longer = rest.getByRole('button', { name: '+15 s' });
+    const list = page.getByText('Whole workout', { exact: true });
     const middle = async (part: Locator) => {
       const { x, y, width, height } = (await part.boundingBox())!;
       return { x: x + width / 2, y: y + height / 2 };
     };
-    /** The next set is logged, and its rest has a second or two left. */
+    const count = async () => (await storedSession(page)).completed.sets.length;
+    /** The next set is logged, and its rest has a few seconds left. */
     const nearlyOver = async () => {
       await aMoment(page);
       await page.getByTestId('log-set').first().click();
@@ -566,43 +622,50 @@ test.describe('the bottom of a workout in Knurl', () => {
       const [, minutes, seconds] = /(\d+):(\d\d)/.exec((await rest.getAttribute('aria-label'))!)!;
       await page.clock.fastForward((Number(minutes) * 60 + Number(seconds) - 4) * 1000);
     };
-    /** What a press there meets: before the rest gives the bottom up, as it does, and after. */
-    const meets = (at: { x: number; y: number }) =>
-      page.evaluate(async ({ x, y }) => {
-        const frame = () => new Promise((drawn) => requestAnimationFrame(drawn));
-        const there = () => {
-          const top = document.elementFromPoint(x, y);
-          if (top?.hasAttribute('data-settling')) return 'nothing';
-          return top?.closest('button')?.textContent ?? 'the page';
-        };
-        const met = [there()];
-        while (document.querySelector('[data-form="large"]')) await frame();
-        met.push(there());
-        while (document.querySelector('[data-settling]')) await frame();
-        return [...met, there()];
-      }, at);
+    const LARGE = '[data-form="large"]';
+    const log = page.getByTestId('log-set').first();
+    /** The page scrolled until the numbers end so far over the tabs. */
+    const over = async (by: number) => {
+      await page.evaluate((by) => {
+        const edge = (part: string) => document.querySelector(part)!.getBoundingClientRect();
+        const numbers = edge('[data-front="true"] > [data-docked]');
+        window.scrollBy(0, numbers.bottom - edge('nav').top + by);
+      }, by);
+      await expect(rest).toHaveAttribute('data-form', 'large');
+    };
 
+    // The numbers come up from under the rest, and their tools stand where Skip was.
+    await list.click();
     await nearlyOver();
-    const [before, first, then] = await meets(await middle(longer));
-    expect([before, first], 'the numbers come up').toEqual(['+15 s', 'nothing']);
-    expect(then, 'and take a press again').not.toBe('nothing');
+    await over(0);
+    const sets = await count();
+    const up = await late(page, await middle(skip), LARGE);
+    expect(up.there, 'another button').toMatch(/Notes|Plates|Options|More/);
+    expect(up.reached, 'the numbers come up').toEqual([]);
     await expect(rest).toHaveAttribute('data-form', 'in-dock');
+    expect(await count()).toBe(sets);
     await skip.click();
+    await expect(rest).toHaveCount(0);
 
-    // The page scrolled up a little, the numbers have their own place on it: it is what comes up.
-    const list = page.getByText('Whole workout', { exact: true });
-    await list.click();
+    // Scrolled on, they stand over it, but for their tools: nothing on the page moves as it goes.
+    // What lay under it takes no press yet, what was in sight takes one at once.
     await nearlyOver();
-    const finger = await middle(longer);
-    const early = page.getByRole('button', { name: 'End workout early' });
-    await page.evaluate((by) => window.scrollBy(0, by), (await middle(early)).y - finger.y);
-    await expect(rest).toHaveAttribute('data-form', 'large');
-    const [over, under, after] = await meets(finger);
-    expect([over, under], 'the page comes up').toEqual(['+15 s', 'nothing']);
-    expect(after, 'and takes one again').not.toBe('nothing');
-    await list.click();
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await over(230);
+    const stood = await middle(log);
+    const lay = await late(page, await middle(page.getByTestId('notes-tab').first()), LARGE);
+    expect(lay.there).toBe('Notes');
+    expect(lay.reached, 'the page comes up').toEqual([]);
+    await expect(rest).toHaveAttribute('data-form', 'line');
+    expect(await middle(log), 'the numbers stay').toEqual(stood);
     await skip.click();
+    await nearlyOver();
+    await over(230);
+    const made = await count();
+    const seen = await late(page, await middle(log), LARGE);
+    expect(seen.reached, 'Log, as it was').toEqual([expect.stringContaining('Log')]);
+    expect(await count()).toBe(made + 1);
+    await skip.click();
+    await list.click();
 
     // At the end of the page there is nothing under it to come up: the page would drop instead.
     await nearlyOver();

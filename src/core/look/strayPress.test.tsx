@@ -1,11 +1,12 @@
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ByTheClock } from './ByTheClock';
 import { applyLook } from './look';
-import { REACH, WAIT_MS, guardSecondTap, useSecondTapGuard } from './secondTap';
+import { REACH, WAIT_MS, guardStrayPress, useStrayPressGuard } from './strayPress';
 
 /**
- * docs/reports/knurl-look.md: a double tap presses one thing. jsdom draws nothing, so a test says
- * what is where, and when a finger comes down.
+ * docs/reports/knurl-look.md: a press lands on what its finger saw, or counts for nothing. jsdom
+ * draws nothing, so a test says what is where, and when a finger comes down.
  */
 describe('the second half of a double tap', () => {
   /** What is on the page at a spot. */
@@ -55,7 +56,7 @@ describe('the second half of a double tap', () => {
 
   beforeEach(() => {
     heard = [];
-    now = 5000;
+    now += 5000;
     page = document.createElement('main');
     document.body.append(page);
     for (const kind of ['pointerdown', 'mousedown', 'click'])
@@ -66,7 +67,7 @@ describe('the second half of a double tap', () => {
       configurable: true,
       value: (x: number, y: number) => there(x, y),
     });
-    letGo = guardSecondTap();
+    letGo = guardStrayPress();
   });
   afterEach(() => {
     letGo();
@@ -109,12 +110,13 @@ describe('the second half of a double tap', () => {
     expect(send('click', {}), 'a link, or a box to tick').toBe(false);
   });
 
-  it('presses nothing for as long as the finger taps on', () => {
+  it('is all that is dropped: who taps on gets through', () => {
     skipThenLog();
     tap(1000);
-    for (let more = 0; more < 6; more += 1) tap(WAIT_MS - 100);
+    tap(150);
+    tap(150);
     expect(clicks()).toEqual(['Skip']);
-    tap(WAIT_MS);
+    tap(150);
     expect(clicks()).toEqual(['Skip', 'Log set']);
   });
 
@@ -156,9 +158,13 @@ describe('the second half of a double tap', () => {
     tap(1000);
     there = () => line;
     tap(150);
-    there = () => skip;
-    tap(150);
     expect(clicks()).toEqual(['+15 s', '+15 s']);
+    // Drawn again beside the finger, it has the taps there: each adds 15 s, however long it is held.
+    line.remove();
+    there = () => skip;
+    for (let more = 0; more < 4; more += 1) tap(200);
+    tap(200, {}, WAIT_MS);
+    expect(clicks()).toEqual(Array.from({ length: 7 }, () => '+15 s'));
   });
 
   it('counts on another part of the same slider', () => {
@@ -236,7 +242,7 @@ describe('the second half of a double tap', () => {
   it('counts in Classic, as it always did', () => {
     letGo();
     function App() {
-      useSecondTapGuard();
+      useStrayPressGuard();
       return null;
     }
     const twice = () => {
@@ -255,5 +261,163 @@ describe('the second half of a double tap', () => {
     act(() => applyLook({ look: 'classic' }));
     expect(twice(), 'Classic again').toEqual(['Skip', 'Log set']);
     view.unmount();
+  });
+
+  /**
+   * A rest gives way to the numbers, or to the page behind it, as it runs out, maybe under a finger on
+   * its way to Skip; a hold to Start again and Log.
+   */
+  describe('or one just after the clock has changed the page', () => {
+    /** What is drawn where; what comes later lies on top. */
+    let drawn = new Map<Element, DOMRect>();
+    const draw = (thing: Element, top: number, height = 50, left = 0, width = 412) => {
+      drawn.delete(thing);
+      drawn.set(thing, new DOMRect(left, top, width, height));
+      return thing;
+    };
+    const ran = (change: () => void) => {
+      const clock = render(<ByTheClock ends="12:02:30" over={false} />);
+      clock.rerender(<ByTheClock ends="12:02:30" over />);
+      change();
+      return clock;
+    };
+    beforeEach(() => {
+      drawn = new Map();
+      there = (x, y) =>
+        [...drawn]
+          .reverse()
+          .find(
+            ([, { left, right, top, bottom }]) => x >= left && x < right && y >= top && y < bottom,
+          )?.[0] ?? page;
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        return drawn.get(this) ?? new DOMRect();
+      });
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+      applyLook({ look: 'knurl' });
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      applyLook({ look: 'classic' });
+    });
+    /** One quick tap after another, each somewhere else. */
+    const tapAt = (y: number, x = 200) => tap(10, { x, y }, 10);
+
+    it('presses only what could be pressed there before', () => {
+      const [undo, log, arrow] = [button('Undo'), button('Log set'), button('Increase reps')];
+      const [skip, next] = [button('Skip'), button('Start again')];
+      const [large, line] = [button('+15 s', 'rest-longer'), button('+15 s', 'rest-longer')];
+      draw(large, 500);
+      draw(undo, 690);
+      draw(log, 400);
+      draw(arrow, 300, 60, 300, 60);
+      draw(skip, 680, 70);
+      ran(() => {
+        for (const gone of [skip, large]) drawn.delete(gone);
+        draw(line, 520);
+        draw(next, 600);
+        draw(arrow, 318, 60, 300, 60);
+      });
+      tapAt(715);
+      expect(clicks(), 'what the rest lay over').toEqual([]);
+      tapAt(625);
+      expect(clicks(), 'what was not there').toEqual([]);
+      tapAt(370, 330);
+      expect(clicks(), 'what was elsewhere').toEqual([]);
+      tapAt(560);
+      expect(clicks(), 'what was drawn elsewhere').toEqual([]);
+      tapAt(340, 330);
+      expect(clicks(), 'what has hardly moved').toEqual(['Increase reps']);
+      tapAt(425);
+      expect(clicks(), 'what stands where it stood').toEqual(['Increase reps', 'Log set']);
+      tapAt(540);
+      expect(clicks(), 'what is drawn there again').toEqual(['Increase reps', 'Log set', '+15 s']);
+      now += WAIT_MS;
+      tapAt(715);
+      expect(clicks().at(-1), 'seen by now').toBe('Undo');
+    });
+
+    it('goes by what was there before the first of two clocks to see the end', () => {
+      const [undo, log, skip] = [button('Undo'), button('Log set'), button('Skip')];
+      draw(undo, 690);
+      draw(skip, 680, 70);
+      // The page has seen it, and the rest's own clock sees it half a moment later.
+      ran(() => drawn.delete(skip));
+      now += WAIT_MS / 2;
+      ran(() => draw(log, 600));
+      tapAt(715);
+      expect(clicks(), 'uncovered by the first').toEqual([]);
+      now += WAIT_MS / 2;
+      tapAt(715);
+      expect(clicks(), 'seen for long enough').toEqual(['Undo']);
+      tapAt(625);
+      expect(clicks(), 'not so what the second brought').toEqual(['Undo']);
+      now += WAIT_MS / 2;
+      tapAt(625);
+      expect(clicks()).toEqual(['Undo', 'Log set']);
+    });
+
+    it('presses nothing where the finger came down before and goes up after', () => {
+      const [undo, skip] = [button('Undo'), button('Skip')];
+      draw(undo, 690);
+      draw(skip, 680, 70);
+      send('pointerdown', { y: 715 });
+      ran(() => drawn.delete(skip));
+      now += 60;
+      expect(send('click', { y: 715 })).toBe(false);
+      expect(clicks()).toEqual([]);
+      // Down just after it, a press counts for nothing however long it is held.
+      draw(skip, 680, 70);
+      ran(() => drawn.delete(skip));
+      tap(300, { y: 715 }, 300);
+      expect(clicks()).toEqual([]);
+      tap(10, { y: 715 });
+      expect(clicks(), 'the next is a new one').toEqual(['Undo']);
+    });
+
+    it('takes nothing from the page itself, as from the shade round a sheet, nor from a key', () => {
+      const [skip, log] = [button('Skip'), button('Log set')];
+      draw(skip, 680, 70);
+      ran(() => {
+        drawn.delete(skip);
+        draw(log, 690);
+      });
+      expect(send('pointerdown', { y: 100 })).toBe(true);
+      expect(send('click', { y: 100 })).toBe(true);
+      expect(send('click', { y: 715, detail: 0 })).toBe(true);
+    });
+
+    it('counts after a tap that ended it, in a page that opens with it over, and in Classic', () => {
+      const [skip, log] = [button('Skip'), button('Log set')];
+      const change = () => {
+        drawn.delete(skip);
+        draw(log, 690);
+      };
+      const after = (which: string, ends: () => void) => {
+        heard = [];
+        now += 5000;
+        drawn.delete(log);
+        draw(skip, 680, 70);
+        ends();
+        change();
+        tapAt(715);
+        expect(clicks(), which).toEqual(['Log set']);
+      };
+      after('15 s taken off', () => {
+        const clock = render(<ByTheClock ends="12:02:30" over={false} />);
+        clock.rerender(<ByTheClock ends="12:02:15" over />);
+      });
+      after('over as the page opens', () => void render(<ByTheClock ends="12:02:30" over />));
+      after('over for a while', () => {
+        const clock = render(<ByTheClock ends="12:02:30" over />);
+        clock.rerender(<ByTheClock ends="12:02:30" over />);
+      });
+      applyLook({ look: 'classic' });
+      after('Classic', () => void ran(() => {}));
+      applyLook({ look: 'knurl' });
+      Reflect.deleteProperty(document, 'elementFromPoint');
+      after('a browser that cannot say what is where', () => void ran(() => {}));
+    });
   });
 });

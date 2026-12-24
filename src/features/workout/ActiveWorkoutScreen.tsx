@@ -10,7 +10,7 @@ import { holdSounds, restSounds } from '../../core/alerts/restSounds';
 import { Button } from '../../components/Button/Button';
 import { Card } from '../../components/Card/Card';
 import { bottomOf, type BottomState } from '../../components/Dock/bottom';
-import { Dock, Settle } from '../../components/Dock/Dock';
+import { Dock } from '../../components/Dock/Dock';
 import { useStrip } from '../../components/Dock/useDock';
 import { useInView } from '../../components/Dock/useInView';
 import { usePast } from '../../components/Dock/usePast';
@@ -35,6 +35,7 @@ import { SetLogger, type SetLoggerValues } from '../../components/SetLogger/SetL
 import { Sheet } from '../../components/Sheet/Sheet';
 import { SupersetGroup } from '../../components/SupersetGroup/SupersetGroup';
 import { useToast } from '../../components/Toast/useToast';
+import { ByTheClock } from '../../core/look/ByTheClock';
 import { useLook } from '../../core/look/useLook';
 import { explainSaveFailure } from '../../core/storage/explainSaveFailure';
 import {
@@ -282,7 +283,7 @@ export function ActiveWorkoutScreen() {
       return panel === null ? others : [...others, { entryId, panel }];
     });
   }, []);
-  const { past, room, stays } = usePast(knurl, {
+  const { room, ...scrolled } = usePast(knurl, {
     session,
     now,
     editing,
@@ -382,8 +383,7 @@ export function ActiveWorkoutScreen() {
         checkSet.setIndex === front.setIndex,
     panelHere: panels.some((open) => open.entryId === front?.entryId),
     panelAnywhere: panels.length > 0,
-    past,
-    stays,
+    ...scrolled,
     rest: resting ? (restOver ? 'over' : 'running') : null,
   };
   const bottom = bottomOf(standing);
@@ -1356,7 +1356,7 @@ export function ActiveWorkoutScreen() {
   // last thing in the page, so its clock is there wherever the page is scrolled to.
   const page = knurl ? (
     <>
-      <Settle ends={resting?.endsAt ?? null} over={restOver} form={bottom.rest} />
+      <ByTheClock over={restOver} ends={resting?.endsAt} />
       <LiveStrip>
         <div className={styles.unseen}>
           <h1>{title}</h1>

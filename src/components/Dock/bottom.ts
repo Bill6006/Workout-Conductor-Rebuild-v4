@@ -8,7 +8,7 @@
  * the exercise, or the screen is short (a phone on its side, or the keyboard up). Where the numbers
  * are docked its line has a place in their dock, over the tools; elsewhere it stands at the bottom by
  * itself, and the numbers are in the page. At the end of the page, with the exercise above it, a rest
- * that is over stays large: were it to shrink there, the page would drop under the reader.
+ * that is over stays large. Nothing on the page moves as the clock runs out (`usePast`).
  */
 export interface BottomState {
   /** Whether the screen is tall enough to keep the numbers at its bottom and still show the page. */
@@ -23,7 +23,9 @@ export interface BottomState {
   panelAnywhere: boolean;
   /** The page has been scrolled past the exercise in front, and its numbers with it (`usePast`). */
   past: boolean;
-  /** The rest is large, and the page would drop if it shrank here (`usePast`). */
+  /** The numbers stand higher up than the bottom, with no place in them for the rest's line. */
+  apart: boolean;
+  /** The rest is large, at the end of the page. */
   stays: boolean;
   rest: 'running' | 'over' | null;
 }
@@ -48,7 +50,7 @@ export function bottomOf(state: BottomState): Bottom {
     !state.checking &&
     !state.panelHere &&
     (state.rest !== 'running' || correcting);
-  const docked = dock && !state.past;
+  const docked = dock && !state.past && !state.apart;
   if (state.rest === null) return { docked, rest: null, place: false };
   return { docked, rest: docked ? 'in-dock' : 'line', place: dock };
 }

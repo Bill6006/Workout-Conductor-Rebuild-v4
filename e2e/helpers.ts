@@ -15,6 +15,49 @@ export async function ensureProfile(page: Page): Promise<void> {
   }
 }
 
+/**
+ * Makes the planned workout open with the given exercise, two working sets of it, whatever
+ * today's template is, so the test does not depend on the day it runs.
+ */
+export async function openWith(
+  page: Page,
+  exerciseId: string,
+  targetReps: [number, number],
+  targetRir: number,
+  role?: string,
+): Promise<void> {
+  await page.evaluate(
+    ({ key, exerciseId, targetReps, targetRir, role }) => {
+      const session = JSON.parse(window.localStorage.getItem(key) ?? '{}');
+      const block = session.workout.blocks.find(
+        (candidate: { kind: string }) => candidate.kind === 'straight',
+      );
+      session.workout.blocks = [
+        block,
+        ...session.workout.blocks.filter((b: unknown) => b !== block),
+      ];
+      const entry = block.entries[0];
+      const working = entry.sets.filter((set: { kind: string }) => set.kind === 'working');
+      entry.exerciseId = exerciseId;
+      if (role) entry.role = role;
+      entry.warmupSets = 0;
+      entry.dropSet = false;
+      delete entry.progression;
+      entry.sets = working.slice(0, 2).map((set: Record<string, unknown>, index: number) => ({
+        ...set,
+        index,
+        targetReps,
+        targetRir,
+        targetWeight: null,
+      }));
+      window.localStorage.setItem(key, JSON.stringify(session));
+    },
+    { key: 'wc.v1.session', exerciseId, targetReps, targetRir, role },
+  );
+  await page.reload();
+  await expect(page.getByTestId('start-workout')).toBeVisible();
+}
+
 export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   const widths = await page.evaluate(() => {
     const clientWidth = document.documentElement.clientWidth;

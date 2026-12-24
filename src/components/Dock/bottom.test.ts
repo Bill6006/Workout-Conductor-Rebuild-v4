@@ -8,6 +8,7 @@ const UPRIGHT: BottomState = {
   panelHere: false,
   panelAnywhere: false,
   past: false,
+  apart: false,
   stays: false,
   rest: null,
 };
@@ -42,6 +43,11 @@ describe('what stands at the bottom of the screen in a workout', () => {
       '... though not over the notes being typed',
       { ...notesOpen, rest: 'over', stays: true },
       { docked: false, rest: 'line' },
+    ],
+    [
+      '... and only its line where the numbers stand higher up',
+      { rest: 'over', apart: true },
+      { docked: false, rest: 'line', place: true },
     ],
     ['the numbers being corrected', { numbers: 'correct' }, { docked: true, rest: null }],
     [

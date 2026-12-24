@@ -1,12 +1,16 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyLook } from '../../core/look/look';
+import { lookBefore } from '../../core/look/strayPress';
 import type { HoldState } from '../../core/state/session';
 import { formatLogged } from '../../features/workout/setFormat';
-import { SETTLE_MS } from '../Dock/settle';
 import { SetLogger } from '../SetLogger/SetLogger';
 import { HoldTimer } from './HoldTimer';
+
+vi.mock('../../core/look/strayPress', async (original) => ({
+  ...(await original<typeof import('../../core/look/strayPress')>()),
+  lookBefore: vi.fn(),
+}));
 
 /** Maintenance 20: a hold logs seconds, with a countdown above the button. */
 
@@ -33,8 +37,6 @@ function holdAt(startMs: number, seconds: number, extra: Partial<HoldState> = {}
 
 afterEach(() => {
   vi.useRealTimers();
-  vi.restoreAllMocks();
-  applyLook({ look: 'classic' });
 });
 
 describe('the logger for a hold', () => {
@@ -157,51 +159,32 @@ describe('the hold timer', () => {
     expect(screen.getByTestId('hold-start')).toBeDisabled();
   });
 
-  /** Start again comes up where Stop was, by the clock: a Stop a moment late is not a new hold. */
-  it('takes no press on Start again for a moment, from the moment it is there (Knurl)', () => {
+  /** Start again comes up where Stop was, and Log higher up: a late Stop is neither (`strayPress`). */
+  it('has the screen looked at just before it ends by itself, and only then', () => {
     vi.useFakeTimers({ now: Date.parse('2026-09-22T12:00:00.000Z') });
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: Element,
-    ) {
-      return this.matches('[data-testid="hold-start"]')
-        ? new DOMRect(16, 480, 380, 48)
-        : new DOMRect(0, 0, 0, 0);
-    });
-    const sheets = () => document.querySelectorAll<HTMLElement>('[data-settling]');
+    const stood: boolean[] = [];
+    vi.mocked(lookBefore).mockImplementation(
+      () => void stood.push(screen.queryByTestId('hold-stop') !== null),
+    );
     const props = { seconds: 5, paused: false, onStart: vi.fn(), onStop: vi.fn() };
     const step = (ms: number) => act(() => vi.advanceTimersByTime(ms));
-    const done = () => screen.getByTestId('hold-timer').dataset.state === 'done';
-    for (const look of ['knurl', 'classic'] as const) {
-      applyLook({ look });
-      const { rerender, unmount } = render(<HoldTimer {...props} hold={holdAt(Date.now(), 5)} />);
-      for (let ms = 0; ms < 6_000 && !done(); ms += 50) {
-        expect(sheets()).toHaveLength(0);
-        step(50);
-      }
-      expect(done()).toBe(true);
-      expect(sheets(), look).toHaveLength(look === 'knurl' ? 1 : 0);
-      if (look === 'knurl') expect(sheets()[0]!.style.top).toBe('480px');
-      step(SETTLE_MS);
-      expect(sheets()).toHaveLength(0);
-      // Stopped by a tap, it is the finger's own doing.
-      rerender(<HoldTimer {...props} hold={holdAt(Date.now(), 5)} />);
-      step(1_000);
-      rerender(<HoldTimer {...props} hold={holdAt(Date.now() - 1_000, 5, { held: 1 })} />);
-      expect(done()).toBe(true);
-      expect(sheets()).toHaveLength(0);
-      unmount();
-      // It ran out while the app was away; the next one waits again.
-      const away = render(<HoldTimer {...props} hold={holdAt(Date.now() - 60_000, 5)} />);
-      expect(done()).toBe(true);
-      expect(sheets()).toHaveLength(0);
-      away.rerender(<HoldTimer {...props} hold={holdAt(Date.now(), 5)} />);
-      step(6_000);
-      expect(done()).toBe(true);
-      away.rerender(<HoldTimer {...props} hold={holdAt(Date.now(), 5)} />);
-      for (let ms = 0; ms < 6_000 && !done(); ms += 50) step(50);
-      expect(sheets(), 'the next one').toHaveLength(look === 'knurl' ? 1 : 0);
-      step(SETTLE_MS);
-      away.unmount();
-    }
+    const { rerender, unmount } = render(<HoldTimer {...props} hold={null} />);
+    rerender(<HoldTimer {...props} hold={holdAt(Date.now(), 5)} />);
+    step(4_000);
+    expect(stood).toEqual([]);
+    step(2_000);
+    expect(screen.getByTestId('hold-timer')).toHaveAttribute('data-state', 'done');
+    expect(stood, 'Stop still there').toEqual([true]);
+    // Started again and stopped by a tap: that is the finger's own doing.
+    const again = holdAt(Date.now(), 5);
+    rerender(<HoldTimer {...props} hold={again} />);
+    step(1_000);
+    rerender(<HoldTimer {...props} hold={{ ...again, held: 1 }} />);
+    step(6_000);
+    unmount();
+    // It ran out while the app was away.
+    render(<HoldTimer {...props} hold={holdAt(Date.now() - 60_000, 5)} />);
+    step(1_000);
+    expect(stood).toEqual([true]);
   });
 });

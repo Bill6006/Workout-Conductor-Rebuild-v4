@@ -5,8 +5,7 @@ import { applyLook } from '../../core/look/look';
 import type { RestState } from '../../core/state/session';
 import { RestTimer } from '../RestTimer/RestTimer';
 import { ScreenHeader } from '../Screen/Screen';
-import { Dock, Settle } from './Dock';
-import { SETTLE_MS } from './settle';
+import { Dock } from './Dock';
 import { useStrip } from './useDock';
 
 /** Each part stands as tall as this says. */
@@ -142,73 +141,6 @@ describe('what Knurl keeps at the bottom of a page', () => {
     expect(shown.querySelector('[data-tap]')).toBeNull();
     expect(page.getAttribute('style') ?? '').toBe('');
     expect(settling()).toBe(false);
-  });
-});
-
-/**
- * The clock puts things at the bottom by itself, maybe under a finger on its way to what was there:
- * Log where Skip was as a rest runs out, or a logged set's Undo that the rest had lain over. That
- * press is nobody's.
- */
-describe('a press just after the clock has changed what is docked', () => {
-  /** Where the dock on the page stands. */
-  let stands = new DOMRect(0, 472, 412, 295);
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => stands);
-  });
-  afterEach(() => {
-    vi.runAllTimers();
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-  });
-  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
-  const rest = (over: boolean, form: string, ends = '12:02:30') => (
-    <>
-      <Settle ends={ends} over={over} form={form} />
-      <i data-docked="true" />
-    </>
-  );
-  const sheets = () =>
-    [...document.querySelectorAll<HTMLElement>('[data-settling]')].map((sheet) =>
-      [sheet.style.position, sheet.style.top, sheet.style.height, sheet.ariaHidden].join(' '),
-    );
-
-  it('waits where the rest stood and on what is docked now, until the finger has seen it', () => {
-    const view = render(rest(false, 'large'));
-    expect(sheets(), 'a page just opened').toEqual([]);
-    // Scrolled up, the numbers are not at the bottom: the page behind the rest is what comes up.
-    stands = new DOMRect(0, 711, 412, 56);
-    view.rerender(rest(true, 'line'));
-    expect(sheets()).toEqual(['fixed 472px 295px true', 'fixed 711px 56px true']);
-    // Over what is docked (12 at most), and under an open sheet (40).
-    const { zIndex } = document.querySelector<HTMLElement>('[data-settling]')!.style;
-    expect(Number(zIndex)).toBeGreaterThan(12);
-    expect(Number(zIndex)).toBeLessThan(40);
-    wait(SETTLE_MS - 1);
-    expect(sheets()).toHaveLength(2);
-    wait(1);
-    expect(sheets()).toEqual([]);
-    expect(SETTLE_MS).toBeGreaterThanOrEqual(400);
-    expect(SETTLE_MS).toBeLessThanOrEqual(450);
-  });
-
-  it('counts where the clock changed nothing under the finger, or a finger did it', () => {
-    const view = render(rest(false, 'in-dock'));
-    view.rerender(rest(true, 'in-dock'));
-    expect(sheets(), 'over, in the same line').toEqual([]);
-    view.rerender(rest(true, 'line'));
-    expect(sheets(), 'scrolled on, already over').toEqual([]);
-    view.rerender(rest(false, 'large', '12:05:00'));
-    view.rerender(rest(true, 'in-dock', '12:04:45'));
-    expect(sheets(), '15 s taken off by a tap').toEqual([]);
-  });
-
-  it('has nothing to lie over where nothing is drawn', () => {
-    stands = new DOMRect(0, 0, 0, 0);
-    const view = render(rest(false, 'large'));
-    view.rerender(rest(true, 'line'));
-    expect(sheets()).toEqual([]);
   });
 });
 

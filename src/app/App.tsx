@@ -4,7 +4,7 @@ import { CalibrationOverlay } from '../components/CalibrationOverlay/Calibration
 import { Card } from '../components/Card/Card';
 import { UNFINISHED_NUDGE_MINUTES } from '../core/alerts/cues';
 import { lastActivityAt, useWorkoutAlerts } from '../core/alerts/useWorkoutAlerts';
-import { useSecondTapGuard } from '../core/look/secondTap';
+import { useStrayPressGuard } from '../core/look/strayPress';
 import { useWakeLock } from '../core/screen/useWakeLock';
 import { useMomentReached, useNow } from '../core/time/clock';
 import { localDayKey } from '../core/time/localDate';
@@ -38,7 +38,7 @@ export function App() {
   const state = useAppState();
   useSetupLink();
   useWorkoutAlerts();
-  useSecondTapGuard();
+  useStrayPressGuard();
   // The screen stays on while a workout runs, on any tab (Maintenance 29, the owner's item 8);
   // paused, or left half an hour with nothing logged (left open, as the alerts call it), it may
   // sleep, and the next set logged keeps it on again.

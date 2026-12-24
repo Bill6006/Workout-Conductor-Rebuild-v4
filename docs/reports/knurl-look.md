@@ -57,25 +57,34 @@ One thing at a time stands at the bottom of a workout (`src/components/Dock/bott
   the tools. A set corrected during a rest has the bottom, with the same line in it.
 - **Nothing but the rest's one line** while notes or plates are open, on a phone on its side, while the
   keyboard is up, and once the page is scrolled past the exercise, so the clock is always on the
-  screen. The line's place over the tools keeps its height while the line stands at the bottom, and the
-  large rest gives way only where the page goes on, so nothing jumps as a finger scrolls. A reserve
-  check is too tall to dock and stays in the page.
+  screen. A reserve check is too tall to dock and stays in the page.
+- **The rest, still large, at the end of the page,** running or over: were it to give way there, the
+  page would drop. Continue, or a little way back up, brings the numbers.
+
+The page behind never moves by itself as a rest runs out, nor jumps as a finger scrolls. The line has a
+place over the tools only where the numbers stand at the bottom, and from then on the place keeps its
+height; where they stand higher up, the line is at the bottom by itself (`src/components/Dock/usePast.ts`).
 
 Start and Done dock the same way. The page leaves room for whatever is docked and for the strip on
 top, so what takes the focus is never behind either, and what a tap opens further down (notes, plates,
 another exercise, a save that failed) comes into view. Messages and the offer of a new version stand
 over the dock.
 
-**A double tap presses one thing,** all over the app (`src/core/look/secondTap.ts`). A tap often moves
-the page under the finger that made it: Skip gives way to Log, a card goes and the numbers come up, a
-sheet closes over Pause. Once what was tapped is no longer where it was tapped, a press there counts for
-nothing until the finger has left the spot alone for 450 ms, as long as the log button has always waited
-by itself. What stays takes every tap: an arrow tapped ten times counts ten. A swipe that starts there
-scrolls, as anywhere, and the keyboard never waits. What the clock changes by itself, as a rest or a hold
-runs out, waits as long (`src/components/Dock/settle.ts`). Classic is as it was.
+**A press lands on what the finger saw, or counts for nothing,** all over the app
+(`src/core/look/strayPress.ts`). Two things change a page under a finger:
 
-On a page scrolled no further than Log needs, the line that says a rest is over can be under the tabs:
-on a small phone, and on any while a coach's card stands on top. Log comes first there.
+- **A tap.** Skip gives way to Log, a card goes and the numbers come up, a sheet closes over Pause: a
+  double tap would press both. Once what was tapped is no longer where it was tapped, a second tap there
+  presses nothing for 450 ms, as long as the log button has always waited by itself. What stays takes
+  every tap: an arrow tapped ten times counts ten. +15 s, which moves as the rest starts again, has its
+  second tap where it is by then.
+- **The clock.** A rest runs out and the numbers come up; a hold runs out and Log moves up to where its
+  Stop was. For 450 ms a press counts only on what could be pressed in that place just before.
+
+A swipe scrolls as ever, and the keyboard never waits. Classic is as it was.
+
+On a page scrolled no further than Log needs, the rest's line, running or over, can be under the tabs: on
+a small phone, and on any while a coach's card stands on top. Log, or Save, comes first there.
 
 ## Evidence
 
@@ -122,7 +131,29 @@ workout alone does not reach:
 5. the page jumped as the large rest gave way at its end.
 
 So the rule for a double tap now looks at what was tapped, anywhere in the app, in place of a wait for the
-whole page; and the rest's line keeps its place. Each fix has its own test.
+whole page; and the rest's line keeps its place.
+
+A fourth pass found those fixed and Classic the same, and what was left lies with the clock:
+
+1. a rest that ran out while the page was scrolled uncovered the page itself: a finger on its way to +15 s
+   could land on a logged set's Undo;
+2. the wait after a hold came up to a second late: a late Stop started a new hold, and a wanted Log was lost;
+3. 15 s taken off by a tap, which ended the rest, stopped the whole dock for a moment;
+4. the page dropped as the large rest ran out at its end;
+5. the large rest gave way up to a second after Whole workout was opened under it;
+6. in a browser's tab, a phone that was turned lost its place on the page.
+
+A fifth found those fixed but for the first two, where the wait was laid on the places a press might go
+wrong, and missed some:
+
+1. a press on the lower part of a hold's Stop, just after the hold ran out, logged the set;
+2. numbers in sight above the large rest took no press for a moment as it ran out, though they had not moved;
+3. +15 s tapped twice on a rest that was over added it once;
+4. the page dropped by the line's height as a finger scrolled up from its end;
+5. Skip, tapped again and again right after Log, never answered.
+
+So the rule now asks of each press whether what it lands on was there, in place of guessing where one may
+land; and the line stands by itself where the numbers are higher up. Each fix has its own test.
 
 ## Measured
 
@@ -158,7 +189,7 @@ Synthetic lifters only.
   contrast.
 - GitHub, on the build that shipped: 4510 unit tests in 701 files, the 177 local-day tests in two time
   zones, 825 screen tests again in Knurl, and 513 browser tests (25 more are skipped by design).
-- **Reverts:** `tools/reverts/mutate-knurl-look.py`, 125 entries, every one caught.
+- **Reverts:** `tools/reverts/mutate-knurl-look.py`, 184 entries, every one caught.
 
 ## Review on the phone
 

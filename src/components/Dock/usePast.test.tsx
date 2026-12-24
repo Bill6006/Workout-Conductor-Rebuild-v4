@@ -22,21 +22,25 @@ describe('an exercise scrolled past', () => {
   const STILL = { editing: null, viewing: null, panels: null, tall: true };
 
   function Page({ on = true, rest = null, now = 0, front = true }: PageProps) {
-    const { past, room, stays } = usePast(on, { ...STILL, session: rest, now });
+    const { past, apart, room, stays } = usePast(on, { ...STILL, session: rest, now });
     const line = rest === 'over' && !stays;
+    const alone = past || apart;
     return (
-      // A pair's parts are its own, so what holds the numbers has no box there.
-      <div data-front={front}>
-        <div data-docked={!past}>
-          {line ? (
-            <div data-rest-line style={past ? { height: room } : undefined}>
-              {past ? null : <i data-form="in-dock" />}
-            </div>
-          ) : null}
+      <>
+        {/* A pair's parts are its own, so what holds the numbers has no box there. */}
+        <div data-front={front}>
+          <div data-docked={!alone}>
+            {line ? (
+              <div data-rest-line style={alone ? { height: room } : undefined}>
+                {alone ? null : <i data-form="in-dock" />}
+              </div>
+            ) : null}
+          </div>
         </div>
-        <p data-testid="shown">{past ? 'past' : stays ? 'stays' : 'here'}</p>
-        {rest && (past || !line) ? <i data-form={line || past ? 'line' : 'large'} /> : null}
-      </div>
+        <p data-testid="shown">{past ? 'past' : apart ? 'apart' : stays ? 'stays' : 'here'}</p>
+        {rest && (alone || !line) ? <i data-form={line || past ? 'line' : 'large'} /> : null}
+        <nav aria-label="Primary" />
+      </>
     );
   }
   const shown = () => screen.getByTestId('shown').textContent;
@@ -57,7 +61,12 @@ describe('an exercise scrolled past', () => {
       this: Element,
     ) {
       if (this.matches('[data-docked]')) return box(at.edge - 440, 440);
-      if (this.matches('[data-rest-line]')) return box(at.line!, 57);
+      if (this.matches('[data-rest-line]'))
+        return box(
+          at.line!,
+          this.children.length > 0 ? 57 : Number.parseFloat(place().style.height),
+        );
+      if (this.matches('nav')) return box(767, 72);
       if (this.matches('[data-form="large"]')) return box(472, 295);
       return box(0, 0);
     });
@@ -108,7 +117,9 @@ describe('an exercise scrolled past', () => {
   });
 
   it('keeps the rest’s line in the numbers as long as it is in sight there, to the pixel', () => {
+    at.line = 654;
     render(<Page rest="over" />);
+    expect(shown(), 'at the bottom').toBe('here');
     scroll(240, 127);
     expect(shown(), 'just under the bar').toBe('here');
     scroll(238, 125);
@@ -122,6 +133,42 @@ describe('an exercise scrolled past', () => {
     expect(place().style.height).toBe('');
   });
 
+  it('puts no place for it among numbers higher up, until they are at the bottom', () => {
+    // 440 of numbers that end at 600, over the 295 the large rest had.
+    const view = render(<Page rest="large" />);
+    scroll(600);
+    expect(shown()).toBe('here');
+    Object.assign(at, { edge: 657, line: 540 });
+    view.rerender(<Page rest="over" />);
+    expect(shown(), 'the rest runs out').toBe('apart');
+    expect(place().style.height, 'what is under them stays').toBe('0px');
+    scroll(-20, -100);
+    expect(shown(), 'on past them').toBe('apart');
+    scroll(709, 600);
+    expect(shown(), 'back, a hair above it').toBe('apart');
+    // It stands where the line stood, and the line where its tools were: nothing else moves.
+    scroll(711, 602);
+    expect(shown(), 'down to the line').toBe('here');
+    scroll(300, 190);
+    expect(shown(), 'and with them from there').toBe('here');
+    view.rerender(<Page rest={null} />);
+    Object.assign(at, { edge: 657, line: 540 });
+    view.rerender(<Page rest="over" now={1} />);
+    expect(shown(), 'another rest').toBe('apart');
+  });
+
+  it('puts none there for a moment, as a finger takes the large rest from the end of the page', () => {
+    at.below = 100;
+    const view = render(<Page rest="large" />);
+    scroll(400);
+    view.rerender(<Page rest="over" />);
+    expect(shown()).toBe('stays');
+    at.below = 900;
+    scroll(460, 340);
+    expect(shown(), 'before it is drawn').toBe('apart');
+    expect(place().style.height).toBe('0px');
+  });
+
   it('leaves the large rest as it is at the end of the page, over too, or the page would drop', () => {
     at.below = 200;
     const view = render(<Page rest="large" />);
@@ -132,8 +179,8 @@ describe('an exercise scrolled past', () => {
     scroll(560);
     expect(shown(), 'a little way back').toBe('stays');
     at.below = 320;
-    scroll(680);
-    expect(shown(), 'with room to give it up').toBe('here');
+    scroll(680, 560);
+    expect(shown(), 'with room to give it up').toBe('apart');
     view.rerender(<Page rest="over" front={false} />);
     at.below = 100;
     view.rerender(<Page rest="large" front={false} />);
@@ -150,40 +197,34 @@ describe('an exercise scrolled past', () => {
     expect(shown(), 'a page that does not scroll').toBe('here');
   });
 
-  it('sees at once that a list opened makes the page longer', () => {
+  it('gives it up to a finger that scrolls, not by itself', () => {
     at.below = 100;
-    render(<Page rest="large" />);
+    const view = render(<Page rest="large" />);
     scroll(60);
     expect(shown()).toBe('stays');
+    // A list opened under it makes the page longer, and closed again as long as before.
     at.below = 900;
-    act(() => {
-      screen.getByTestId('shown').dispatchEvent(new Event('toggle'));
-    });
-    expect(shown()).toBe('past');
-  });
-
-  it('sees a rest run out where nobody scrolls, and a second later at the latest', () => {
-    const view = render(<Page rest="large" />);
-    scroll(200);
-    expect(shown(), 'large, the end of the numbers in sight').toBe('here');
-    at.line = -53;
-    view.rerender(<Page rest="over" />);
-    expect(shown(), 'over: its line would be out of sight in the numbers').toBe('past');
-    expect(place().style.height).toBe('57px');
-    at.line = 400;
-    at.edge = 513;
-    view.rerender(<Page rest="over" now={1} />);
+    view.rerender(<Page rest="large" now={1} />);
+    expect(shown(), 'a second later').toBe('stays');
+    scroll(50);
+    expect(shown(), 'on down the list').toBe('past');
+    view.rerender(<Page rest={null} />);
+    at.edge = 767;
+    view.rerender(<Page rest="large" now={2} />);
+    expect(shown(), 'the next rest').toBe('here');
+    at.edge = 60;
+    view.rerender(<Page rest="large" now={3} />);
     expect(shown(), 'the page grew over it').toBe('here');
   });
 
-  it('has the line’s place ready for a rest that runs out at the bottom by itself', () => {
+  it('moves nothing as a rest runs out in a line by itself', () => {
     const view = render(<Page rest="large" />);
     scroll(100);
     expect(shown()).toBe('past');
     at.line = -13;
     view.rerender(<Page rest="over" />);
-    expect(shown()).toBe('past');
-    expect(place().style.height).toBe('56px');
+    expect(shown()).toBe('apart');
+    expect(place().style.height).toBe('0px');
   });
 
   it('is never past where nothing is drawn, nor where it is not asked', () => {

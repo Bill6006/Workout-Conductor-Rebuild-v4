@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { followLook, type Look } from '../core/look/look';
+import { lookBefore } from '../core/look/strayPress';
 import type { AppStore } from '../core/state/appStore';
 import { doneKeys } from '../core/state/session';
 import { createDefaultLocations } from '../core/validation/location';
@@ -11,6 +12,10 @@ import { Providers, TEST_NOW, createTestStore } from '../test/testStore';
 import { App } from './App';
 
 vi.mock('../features/library/useCustomMedia', () => ({ useCustomMedia: () => null }));
+vi.mock('../core/look/strayPress', async (original) => {
+  const own = await original<typeof import('../core/look/strayPress')>();
+  return { ...own, lookBefore: vi.fn(own.lookBefore) };
+});
 vi.mock('../core/time/clock', async (original) => ({
   ...(await original<typeof import('../core/time/clock')>()),
   useNow: () => Date.parse('2026-09-02T12:01:00.000Z'),
@@ -92,7 +97,7 @@ async function logUntil(there: (entryId: string, setIndex: number) => boolean): 
 }
 
 describe('A double tap', () => {
-  /** src/core/look/secondTap.test.tsx has the rule itself. */
+  /** src/core/look/strayPress.test.tsx has the rule itself. */
   it('on Start logs no set in Knurl, and does what it always did in Classic', async () => {
     const shown = (id: string) => screen.queryByTestId(id);
     // Log comes up where Start was.
@@ -363,12 +368,12 @@ describe('a workout under way in Knurl', () => {
       { timeout: 3000 },
     );
   };
-  /** jsdom draws nothing: this is where all of it stands, for what lies over it (`settle`). */
-  const drawn = () =>
-    vi
-      .spyOn(Element.prototype, 'getBoundingClientRect')
-      .mockImplementation(() => new DOMRect(0, 472, 412, 295));
-  const settling = () => document.querySelector('[data-settling]') !== null;
+  /** What stood at the bottom each time the screen was looked at before the clock changed it. */
+  const stood: ReturnType<typeof bottom>[] = [];
+  beforeEach(() => {
+    stood.length = 0;
+    vi.mocked(lookBefore).mockImplementation(() => void stood.push(bottom()));
+  });
 
   it('has the numbers at the bottom, then the rest, then both once it is over', async () => {
     await begin();
@@ -394,7 +399,7 @@ describe('a workout under way in Knurl', () => {
     expect(said()).toBe(false);
   });
 
-  /** `guardSecondTap` knows a button from another by the button, whatever it says. */
+  /** `guardStrayPress` knows a button from another by the button, whatever it says. */
   it('has another button for each thing a press does in one place', async () => {
     await begin();
     const button = () => screen.getByTestId('log-set');
@@ -424,30 +429,27 @@ describe('a workout under way in Knurl', () => {
     expect(button(), 'another set').not.toBe(first);
   });
 
-  it('takes no press for a moment where a rest runs out and the numbers come up', async () => {
+  /** Log comes up where Skip was, maybe under a finger: what was there before is known (`strayPress`). */
+  it('has the screen looked at as a rest runs out, before anything of it has changed', async () => {
     await begin();
-    drawn();
     await log();
-    expect(settling(), 'a rest a tap started').toBe(false);
     await over();
-    expect(settling(), 'ended by a tap').toBe(false);
     await press(screen.getByTestId('skip-rest'));
-    expect(settling(), 'put away by one').toBe(false);
+    expect(stood, 'started, ended and put away by a tap').toEqual([]);
+    // The rest's own clock may see the end first: here it stands still, and the page's sees it.
+    const every = window.setInterval.bind(window);
+    const some = vi
+      .spyOn(window, 'setInterval')
+      .mockImplementation(((run: () => void, ms: number) =>
+        ms === 500 ? 0 : every(run, ms)) as typeof window.setInterval);
     await log();
     await runOut();
+    some.mockRestore();
     expect(bottom()).toEqual(['numbers', 'in-dock']);
-    expect(settling(), 'over: Log where Skip was').toBe(true);
-    await waitFor(() => expect(settling()).toBe(false));
-    // Corrected in a rest, the set has the bottom through its end: only the line's words change.
-    await press(screen.getByTestId('skip-rest'));
-    await log();
-    await press(screen.getAllByRole('button', { name: /^Edit / }).at(-1)!);
-    await runOut();
-    expect(bottom()).toEqual(['numbers', 'in-dock']);
-    expect(settling(), 'the same Save under the finger').toBe(false);
+    expect(stood).toEqual([['rest', 'large']]);
   });
 
-  it('takes none as a hold runs out, with Start again where Stop was', async () => {
+  it('has another button for each thing a hold does, and is looked at as it runs out', async () => {
     await open('workout', 'knurl');
     await act(async () => {
       const first = allEntries(store.getSnapshot().session!.workout.blocks)[0]!;
@@ -459,44 +461,16 @@ describe('a workout under way in Knurl', () => {
         allEntries(store.getSnapshot().session!.workout.blocks).find((one) => one.id === entryId)
           ?.exerciseId === 'plank',
     );
-    drawn();
+    stood.length = 0;
     const start = screen.getByTestId('hold-start');
     await press(start);
-    expect(settling(), 'started by a tap').toBe(false);
     await press(screen.getByTestId('hold-stop'));
-    expect(settling(), 'stopped by one').toBe(false);
     expect(screen.getByTestId('hold-start'), 'Start again, not Start').not.toBe(start);
+    expect(stood, 'started and stopped by a tap').toEqual([]);
     await press(screen.getByTestId('hold-start'));
     vi.setSystemTime(Date.parse(TEST_NOW) + 600_000);
     await screen.findByTestId('hold-held', {}, { timeout: 3000 });
-    expect(settling(), 'run out').toBe(true);
-  });
-
-  it('takes one at once as the keyboard goes, which changes no set', async () => {
-    let high = true;
-    const told = new Set<() => void>();
-    vi.stubGlobal('matchMedia', () => ({
-      get matches() {
-        return high;
-      },
-      addEventListener: (_: string, tell: () => void) => told.add(tell),
-      removeEventListener: (_: string, tell: () => void) => told.delete(tell),
-    }));
-    const turn = (now: boolean) =>
-      act(async () => {
-        high = now;
-        for (const tell of told) tell();
-      });
-    await begin();
-    drawn();
-    await log();
-    await runOut();
-    await waitFor(() => expect(settling()).toBe(false));
-    await turn(false);
-    expect(bottom()).toEqual(['rest', 'line']);
-    await turn(true);
-    expect(bottom()).toEqual(['numbers', 'in-dock']);
-    expect(settling()).toBe(false);
+    expect(stood, 'run out').toHaveLength(1);
   });
 
   /** Under the exercise there is little left there: were the rest to shrink, the page would drop. */
@@ -518,8 +492,8 @@ describe('a workout under way in Knurl', () => {
     await act(async () => void window.dispatchEvent(new Event('scroll')));
     await runOut();
     expect(bottom()).toEqual(['rest', 'large']);
-    expect(settling(), 'the same button under the finger').toBe(false);
-    expect(screen.getByTestId('skip-rest')).toHaveTextContent('Continue');
+    // Its own clock sees the end up to half a second after the page's.
+    await waitFor(() => expect(screen.getByTestId('skip-rest')).toHaveTextContent('Continue'));
     await press(screen.getByTestId('skip-rest'));
     expect(bottom()).toEqual(['numbers', 'no rest']);
   });
@@ -535,9 +509,14 @@ describe('a workout under way in Knurl', () => {
     expect(ends()).toEqual(['list', 'rest']);
     // Its numbers gone under the strip, the rest is one line: running, over, or as a set is corrected.
     let edge = -40;
-    const box = vi
-      .spyOn(Element.prototype, 'getBoundingClientRect')
-      .mockImplementation(() => ({ top: edge - 110, bottom: edge, height: 440 }) as DOMRect);
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.matches('nav')) return new DOMRect(0, 767, 412, 72);
+      if (!this.matches('[data-rest-line]')) return new DOMRect(0, edge - 440, 412, 440);
+      const own = Number.parseFloat((this as HTMLElement).style.height);
+      return new DOMRect(0, edge - 110, 412, this.childElementCount > 0 ? 57 : own);
+    });
     const long = vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(9999);
     const high = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(57);
     const scroll = () => act(async () => void window.dispatchEvent(new Event('scroll')));
@@ -546,18 +525,23 @@ describe('a workout under way in Knurl', () => {
     await over();
     expect(bottom()).toEqual(['rest', 'line']);
     expect(ends()).toEqual(['list', 'rest']);
-    // Its place in the numbers waits for it, as high as it was, so that nothing moves.
+    // It has no room in the numbers yet, or what is under them would move.
     const place = () => document.querySelector('[data-rest-line]');
     expect(place()).toBeEmptyDOMElement();
-    expect(place()).toHaveStyle({ height: '57px' });
+    expect(place()).toHaveStyle({ height: '0px' });
     edge = 700;
+    await scroll();
+    expect(bottom(), 'over the bottom').toEqual(['rest', 'line']);
+    edge = 767;
     await scroll();
     expect(bottom()).toEqual(['numbers', 'in-dock']);
     expect(place()).toContainElement(screen.getByTestId('rest-timer'));
-    // Out of sight where nobody scrolls: seen as the page changes.
+    // Out of sight where nobody scrolls: seen as the page changes. Its room waits for it.
     edge = -40;
     await press(screen.getAllByRole('button', { name: /^Edit / }).at(-1)!);
     expect(bottom()).toEqual(['rest', 'line']);
+    expect(place()).toBeEmptyDOMElement();
+    expect(place()).toHaveStyle({ height: '57px' });
     for (const mock of [box, long, high]) mock.mockRestore();
   });
 

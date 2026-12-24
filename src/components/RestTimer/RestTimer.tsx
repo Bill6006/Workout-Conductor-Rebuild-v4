@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { ByTheClock } from '../../core/look/ByTheClock';
 import { useLook } from '../../core/look/useLook';
 import type { RestState } from '../../core/state/session';
 import { useTicker } from '../../core/time/useTicker';
@@ -76,7 +77,7 @@ export function RestTimer({ rest, paused, onAdjust, onSkip, form = 'large' }: Re
       type="button"
       className={styles.adjust}
       onClick={() => onAdjust(15)}
-      // Tapped twice it adds twice, though the rest is drawn anew in between (`guardSecondTap`).
+      // Tapped twice it adds twice, though the rest is drawn anew in between (`guardStrayPress`).
       data-tap={knurl ? 'rest-longer' : undefined}
     >
       +15 s
@@ -105,6 +106,7 @@ export function RestTimer({ rest, paused, onAdjust, onSkip, form = 'large' }: Re
       data-form={knurl ? form : undefined}
       data-docked={docked || undefined}
     >
+      <ByTheClock over={done} ends={rest.endsAt} />
       <div
         className={styles.ring}
         style={{ ['--fraction' as string]: fraction }}

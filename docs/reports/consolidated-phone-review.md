@@ -408,8 +408,9 @@ drag to it on the slider.
 3. **Log set**: the rest runs, large. Tap the set you just logged: its numbers come up to be corrected,
    and the rest runs on in one line under them. **Cancel**, then let the rest run out: the next set is
    at the bottom again, with **Go** and **Continue** under the button, and **How to**, **Notes**,
-   **Plates** and **Options** under that. Tap **Continue** twice, quickly: the rest goes away, and no
-   set is logged.
+   **Plates** and **Options** under that. (Scrolled to the end of the page, the rest stays large with its
+   **Go** instead, so that nothing on the page moves.) Tap **Continue** twice, quickly: the rest goes
+   away, and no set is logged.
 4. **Settings**, **Look**: try each accent color. In lime, the rest timer and Stop are yellow, so they
    never look like the button that logs.
 5. Tap **Classic**: the app is as it was before this update, on every tab, and the workout is still

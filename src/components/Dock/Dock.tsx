@@ -1,6 +1,5 @@
 import { useRef, type ReactNode } from 'react';
 import { useDock } from './useDock';
-import { useSettle, type RunningRest } from './useSettle';
 
 interface DockProps {
   className?: string | undefined;
@@ -18,10 +17,4 @@ export function Dock({ className, docked = true, children }: DockProps) {
       {children}
     </div>
   );
-}
-
-/** For a page whose clock changes what is docked (`useSettle`). */
-export function Settle(rest: RunningRest) {
-  useSettle(rest);
-  return null;
 }
