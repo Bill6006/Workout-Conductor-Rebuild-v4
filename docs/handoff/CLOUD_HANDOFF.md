@@ -57,7 +57,7 @@ first:
   second look on the same app, five accent colors, and Settings, Look, to change them or go back to
   Classic. Classic is a promise: its rules are never edited, only Knurl's block at the end of each
   stylesheet. Every screen's tests run in both looks (`scripts/test-knurl.mjs`). Deploy Pages run
-  51551412395; the live marker reads `769bf53`. Live suite from the owner's machine: under way as this was written.
+  51551412395; the live marker reads `769bf53`. Live suite from the owner's machine: 520 passed + 36 skipped by design, each test given 90 s. One of them, a restored cloud token's notice, first looked too late on two of the three sizes: the notice goes with the first sync, in either look, and in Knurl the page takes a little longer to load over the network. The test now holds that sync until it has read the notice, and passes on all three.
 - **Live: `f87cc7b`, the plate drawing** (`docs/reports/plate-drawing.md`): the plates and the
   bar drawn as the owner's reference draws them. Deploy Pages run 45111300899; the live marker
   reads `f87cc7b`. Live suite from the owner's machine: 431 passed + 14 skipped by design; 5 failed and the PWA projects (10) were held back by them. Two failures timed out loading the live page. The third, a coach test on all three widths, ran in the last hour of a Sunday: it seeds its sessions 7 to 28 days back in 24-hour days, and across the 1 November clock change the oldest fell on a Monday, in the same week as the next, leaving three weeks of training where the card needs four (the app read the dates rightly; a test-clock fault, outside this change). After midnight both specs passed, 27 of 27, and the PWA projects 5 passed + 5 skipped by design.

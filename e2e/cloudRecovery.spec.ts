@@ -128,6 +128,16 @@ test.describe('getting a device history back', () => {
     const pushed = await deviceWithHistory(page, turso);
 
     await lose(page, { workout: true, token: true });
+    // The sync as the app opens takes the notice away, sooner than a page over the network has
+    // loaded: the cloud answers once the notice has been read.
+    let answer = () => {};
+    const read = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route(/turso\.io/, async (route) => {
+      await read;
+      await route.fallback();
+    });
     await page.reload();
     await page.goto('./#/settings/cloud');
     await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible();
@@ -135,6 +145,7 @@ test.describe('getting a device history back', () => {
       'database copy of the token was missing',
     );
     await capture(page, testInfo, 'settings-cloud-token-restored', 'cloud-notice');
+    answer();
     await expectWorkouts(page, 1);
 
     const after = turso.rows().find((row) => row.store === 'workouts' && row.id === WORKOUT.id);

@@ -207,7 +207,7 @@ Synthetic lifters only.
 - GitHub, on the build that shipped (`769bf53`, Deploy Pages run 51551412395): 4544 unit tests in 702
   files, the 177 local-day tests in two time zones, 855 screen tests again in Knurl, and 525 browser
   tests (31 more are skipped by design). The whole browser suite in Classic, on the owner's computer:
-  490 passed + 29 skipped by design. Live suite from the owner's machine: under way as this was written.
+  490 passed + 29 skipped by design. Live suite from the owner's machine: 520 passed + 36 skipped by design, each test given 90 s. One of them, a restored cloud token's notice, first looked too late on two of the three sizes: the notice goes with the first sync, in either look, and in Knurl the page takes a little longer to load over the network. The test now holds that sync until it has read the notice, and passes on all three.
 - **Reverts:** `tools/reverts/mutate-knurl-look.py`, 189 entries, every one caught.
 
 ## Review on the phone
