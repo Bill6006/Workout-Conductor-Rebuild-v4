@@ -83,8 +83,8 @@ over the dock.
   out and Log moves up to where its Stop was. For 450 ms a press counts only on what could be pressed in
   that place just before, and +15 s, seen there, has it where it is now.
 
-A swipe scrolls as ever, and the keyboard never waits. Classic is as it was,
-  its double taps too: asked whether it should get this rule, the owner chose to leave it (2026-12-24).
+A swipe scrolls as ever, and the keyboard never waits. Classic is as it was, its
+double taps too: asked whether it should get this rule, the owner chose to leave it (2026-12-24).
 
 On a page scrolled no further than Log needs, the rest's line, running or over, can be under the tabs: on
 a small phone, and on any while a coach's card stands on top. Log, or Save, comes first there.
