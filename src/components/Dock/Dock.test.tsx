@@ -339,6 +339,8 @@ describe('a message, and what is docked', () => {
 
   it('keeps clear of it as the page changes, though nobody scrolls', async () => {
     const view = render(screenWith());
+    await act(async () => {});
+    expect(over()).toBe('330px');
     numbers = { top: 351, bottom: 681 };
     view.rerender(screenWith({ changed: true }));
     await act(async () => {});
@@ -355,6 +357,42 @@ describe('a message, and what is docked', () => {
     expect(over(), 'over the bar').toBe('584px');
     scrolled({ top: 60, bottom: 764 });
     expect(over(), 'no room over that either').toBe('640px');
+  });
+
+  it('keeps clear of what takes its place at the bottom, just as tall', async () => {
+    const either = (numbersThere: boolean) => (
+      <>
+        {dock('start', numbersThere)}
+        {dock('start', !numbersThere)}
+        <Message shown />
+        {tabs}
+      </>
+    );
+    const view = render(either(true));
+    await act(async () => {});
+    numbers = { top: 670, bottom: 764 };
+    view.rerender(either(false));
+    await act(async () => {});
+    expect(over()).toBe('94px');
+  });
+
+  it('covers as little as it can with too little room on either side', () => {
+    numbers = { top: 85, bottom: 680 };
+    render(screenWith());
+    expect(over(), 'a little more over it').toBe('640px');
+    scrolled({ top: 84, bottom: 680 });
+    expect(over(), 'as much under it').toBe('0px');
+    scrolled({ top: -100, bottom: 650 });
+    expect(over(), 'most of it scrolled away').toBe('0px');
+  });
+
+  it('keeps clear of a rest whose line is a clock again', async () => {
+    render(screenWith());
+    await act(async () => {});
+    numbers = { top: 513, bottom: 764 };
+    page.style.setProperty('--k-docked', '251px');
+    await act(async () => {});
+    expect(over()).toBe('251px');
   });
 
   it('is placed as the screen turns, and no more once it is gone', () => {

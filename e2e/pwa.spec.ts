@@ -229,6 +229,13 @@ test.describe('PWA shell', () => {
     await page.getByTestId('log-set').click();
     await expect(page.locator('[data-docked="true"][data-testid="rest-timer"]')).toBeVisible();
     await clearOf('the rest');
+    // One line on a phone's side, and a clock again as it is turned back.
+    const upright = page.viewportSize()!;
+    await page.setViewportSize({ width: upright.height, height: upright.width });
+    await expect(page.locator('[data-testid="rest-timer"][data-form="line"]')).toBeVisible();
+    await page.setViewportSize(upright);
+    await expect(page.locator('[data-testid="rest-timer"][data-form="large"]')).toBeVisible();
+    await clearOf('the rest, the phone turned and back');
     await page.getByTestId('skip-rest').click();
     await expect(docked.getByTestId('log-set')).toBeVisible();
     await clearOf('the next set');

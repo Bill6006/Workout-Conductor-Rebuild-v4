@@ -39,14 +39,17 @@ export function useDock(dock: RefObject<HTMLElement | null>, docked: boolean): v
   }, [docked]);
 }
 
-/** How far over the tabs a message stands, to cover nothing that is docked: 0 with room under that. */
+/**
+ * How far over the tabs a message stands, to cover nothing that is docked: 0 with room under that. Over
+ * it, a tall one (large text) may stand over the bar on top as well. With too little room on either
+ * side it takes the one with more, and it never leaves the screen.
+ */
 function overDock(message: HTMLElement): number {
   const dock = document.querySelector('[data-docked="true"]')?.getBoundingClientRect();
   const tabs = document.querySelector('nav[aria-label="Primary"]')?.getBoundingClientRect();
   if (!dock || !tabs) return 0;
   const needs = message.offsetHeight + 24;
-  if (tabs.top - dock.bottom >= needs) return 0;
-  // A tall one, in large text, may stand over the bar on top; it never leaves the screen.
+  if (tabs.top - dock.bottom >= Math.min(needs, dock.top)) return 0;
   return Math.max(0, Math.min(tabs.top - dock.top, tabs.top - needs));
 }
 
@@ -68,6 +71,8 @@ export function useOverDock(message: RefObject<HTMLElement | null>, shown: boole
       subtree: true,
       attributeFilter: ['data-docked'],
     });
+    // What is docked says its new height there (`leaveRoom`): a rest's line that is a clock again.
+    watch.observe(document.documentElement, { attributeFilter: ['style'] });
     window.addEventListener('scroll', place, { passive: true });
     window.addEventListener('resize', place);
     return () => {
