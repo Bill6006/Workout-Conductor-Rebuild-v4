@@ -93,29 +93,25 @@ async function logUntil(there: (entryId: string, setIndex: number) => boolean): 
 
 describe('A double tap', () => {
   /** src/core/look/secondTap.test.tsx has the rule itself. */
-  it('presses one thing all over the app in Knurl, and is left alone in Classic', async () => {
+  it('on Start logs no set in Knurl, and does what it always did in Classic', async () => {
     const shown = (id: string) => screen.queryByTestId(id);
     // Log comes up where Start was.
-    Object.defineProperty(document, 'elementsFromPoint', {
-      configurable: true,
-      value: () => [shown('start-workout') ?? shown('log-set') ?? document.body],
-    });
+    const there = () => shown('start-workout') ?? shown('log-set') ?? document.body;
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: there });
     try {
       for (const look of ['classic', 'knurl'] as const) {
         cleanup();
         await open('today', look);
-        const start = await screen.findByTestId('start-workout');
-        await act(async () => {
-          fireEvent.click(start, { detail: 1 });
-          await new Promise((drawn) => setTimeout(drawn, 100));
-        });
-        expect(start, look).not.toBeInTheDocument();
-        expect(document.querySelectorAll('[data-second-tap]'), look).toHaveLength(
-          look === 'knurl' ? 1 : 0,
-        );
+        await screen.findByTestId('start-workout');
+        const tap = () => act(async () => void fireEvent.click(there(), { detail: 1 }));
+        await tap();
+        expect(there()).toBe(shown('log-set'));
+        await tap();
+        const logged = store.getSnapshot().session!.completed.sets.length;
+        expect(logged, look).toBe(look === 'knurl' ? 0 : 1);
       }
     } finally {
-      Reflect.deleteProperty(document, 'elementsFromPoint');
+      Reflect.deleteProperty(document, 'elementFromPoint');
     }
   });
 });

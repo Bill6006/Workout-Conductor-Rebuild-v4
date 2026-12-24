@@ -81,12 +81,15 @@ const inSight = (part: Locator) =>
     return seen / rows;
   });
 
-/** What is under the finger has just changed: for a moment that takes no press. */
-const settled = (page: Page) =>
-  expect(page.locator('[data-settling], [data-second-tap]')).toHaveCount(0);
+/** What the clock has just changed at the bottom takes no press for a moment. */
+const settled = (page: Page) => expect(page.locator('[data-settling]')).toHaveCount(0);
+
+/** A finger that comes down again sooner may be the second half of a double tap. */
+const aMoment = (page: Page) => page.waitForTimeout(600);
 
 /** A finger taps one place twice: whatever is there takes each. */
 async function twice(page: Page, part: Locator, gap: number): Promise<void> {
+  await aMoment(page);
   await settled(page);
   await part.evaluate((element) => {
     if (!element.closest('[data-docked="true"], [role="dialog"]'))
@@ -234,7 +237,6 @@ test.describe('the Knurl look', () => {
     await expect(length).toHaveValue('default');
     const fitted = async () => {
       await expect(page.getByTestId('calibration-overlay')).toBeHidden({ timeout: 8_000 });
-      await settled(page);
     };
     /** Each length's stop, where it is now: the line over the bar may be longer than before. */
     const stops = async () => {
@@ -283,7 +285,7 @@ test.describe('the Knurl look', () => {
     // By place, as a finger does it: a click by name may scroll to the control first.
     const scrolled = () => page.evaluate(() => Math.round(window.scrollY));
     const tap = async (control: Locator) => {
-      await settled(page);
+      await aMoment(page);
       const box = (await control.boundingBox())!;
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
     };

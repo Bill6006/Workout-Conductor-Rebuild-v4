@@ -79,6 +79,8 @@ export function LengthSlider({ choice, defaultMinutes, children, onPick }: Lengt
         className={styles.surface}
         aria-hidden="true"
         data-testid="length-slider"
+        // Tapped at one stop it can be dragged on from there at once (`guardSecondTap`).
+        data-tap="length"
         style={{ '--at': `${stopAt(at)}%` } as CSSProperties}
         onPointerDown={down}
         onPointerMove={move}

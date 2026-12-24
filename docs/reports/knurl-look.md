@@ -68,11 +68,11 @@ over the dock.
 
 **A double tap presses one thing,** all over the app (`src/core/look/secondTap.ts`). A tap often moves
 the page under the finger that made it: Skip gives way to Log, a card goes and the numbers come up, a
-sheet closes over Pause. Once what was tapped is no longer under the finger, that spot takes no press
-until the finger has left it alone for 450 ms, as long as the log button has always waited by itself.
-What stays where it was takes every tap: an arrow tapped ten times counts ten. What the clock changes by
-itself, as a rest or a hold runs out, waits as long (`src/components/Dock/settle.ts`). The keyboard never
-waits, and Classic is as it was.
+sheet closes over Pause. Once what was tapped is no longer where it was tapped, a press there counts for
+nothing until the finger has left the spot alone for 450 ms, as long as the log button has always waited
+by itself. What stays takes every tap: an arrow tapped ten times counts ten. A swipe that starts there
+scrolls, as anywhere, and the keyboard never waits. What the clock changes by itself, as a rest or a hold
+runs out, waits as long (`src/components/Dock/settle.ts`). Classic is as it was.
 
 On a page scrolled no further than Log needs, the line that says a rest is over can be under the tabs:
 on a small phone, and on any while a coach's card stands on top. Log comes first there.
@@ -121,8 +121,8 @@ workout alone does not reach:
    arrow tapped fast;
 5. the page jumped as the large rest gave way at its end.
 
-So the rule for a double tap now looks at what is under the finger, anywhere in the app, in place of a
-wait for the whole page; and the rest's line keeps its place. Each fix has its own test.
+So the rule for a double tap now looks at what was tapped, anywhere in the app, in place of a wait for the
+whole page; and the rest's line keeps its place. Each fix has its own test.
 
 ## Measured
 

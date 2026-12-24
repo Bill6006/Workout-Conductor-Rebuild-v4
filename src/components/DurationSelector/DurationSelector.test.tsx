@@ -56,6 +56,8 @@ describe("Knurl's slider", () => {
       '59Default',
     ]);
     expect(stopOn(surface)).toBe('30min');
+    // One thing to a finger that taps a stop and drags on from there (secondTap.test.tsx).
+    expect(surface).toHaveAttribute('data-tap', 'length');
   });
 
   it('changes the length once, as the finger lifts', () => {
