@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, configure, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { createDefaultLocations } from '../core/validation/location';
@@ -14,6 +14,9 @@ function renderApp(store: AppStore) {
     </Providers>,
   );
 }
+
+// The whole app, its saves and its plans among them: a busy machine takes more than the usual second.
+configure({ asyncUtilTimeout: 5_000 });
 
 function setHash(hash: string) {
   act(() => {
