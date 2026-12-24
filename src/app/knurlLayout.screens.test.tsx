@@ -411,6 +411,7 @@ describe('a workout under way in Knurl', () => {
     await over();
     expect(settling(), 'the last of the rest taken off').toBe(true);
     await press(screen.getByRole('button', { name: 'Cancel' }));
+    await press(screen.getByRole('button', { name: 'Continue' }));
     await quiet();
     await press(screen.getByTestId('notes-tab'));
     expect(settling(), 'the numbers let go of the bottom').toBe(true);
