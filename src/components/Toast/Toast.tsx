@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useOverDock } from '../Dock/useDock';
 import { ToastContext, type ToastTone } from './toastContext';
 import styles from './Toast.module.css';
 
@@ -22,11 +23,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const api = useMemo(() => ({ show }), [show]);
+  const region = useRef<HTMLDivElement>(null);
+  useOverDock(region, toasts.length > 0);
 
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div className={styles.region} role="status" aria-live="polite">
+      <div ref={region} className={styles.region} role="status" aria-live="polite">
         {toasts.map((toast) => (
           <div key={toast.id} className={`${styles.toast} ${styles[toast.tone]}`}>
             {toast.message}

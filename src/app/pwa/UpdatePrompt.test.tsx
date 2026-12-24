@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyLook } from '../../core/look/look';
 import { createDefaultLocations } from '../../core/validation/location';
 import { createDefaultProfile } from '../../core/validation/profile';
 import { Providers, TEST_NOW, createTestStore } from '../../test/testStore';
@@ -124,6 +125,27 @@ describe('UpdatePrompt', () => {
     await user.click(screen.getByRole('button', { name: 'Reload' }));
     // Nothing waiting: the page loads again, onto whatever runs the service worker now.
     expect(page.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('stands clear of what Knurl keeps at the bottom', async () => {
+    state.needRefresh = true;
+    applyLook({ look: 'knurl' });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const [top, bottom] = this.tagName === 'NAV' ? [764, 839] : [434, 764];
+      return { top, bottom } as DOMRect;
+    });
+    const { store } = await seeded();
+    render(
+      <Providers store={store}>
+        <div data-docked="true" />
+        <UpdatePrompt />
+        <nav aria-label="Primary" />
+      </Providers>,
+    );
+    const offer = screen.getByTestId('update-prompt');
+    expect(offer.style.getPropertyValue('--k-over-dock')).toBe('330px');
   });
 
   it('hands over to the release waiting, and loads the page again once it has taken over', async () => {

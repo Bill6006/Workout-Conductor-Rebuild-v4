@@ -381,14 +381,10 @@
   scroll-margin-bottom: var(--k-docked, 0px);
 }
 
-/* A message, or the word of an update, stands over what is docked and never on it. Over an open
+/* A message, or the word of an update, stands clear of what is docked (`useOverDock`). Over an open
    sheet there is nothing docked to clear. */
-:root[data-look='knurl'] {
-  --k-over-dock: var(--k-docked, 0px);
-}
-
 :root[data-look='knurl']:has([role='dialog']) {
-  --k-over-dock: 0px;
+  --k-over-sheet: 0px;
 }
 
 :where(:root[data-look='knurl']) :is(h1, h2, h3) {

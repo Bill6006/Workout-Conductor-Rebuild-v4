@@ -1,12 +1,14 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useRef, type CSSProperties } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyLook } from '../../core/look/look';
 import type { RestState } from '../../core/state/session';
 import { RestTimer } from '../RestTimer/RestTimer';
 import { ScreenHeader } from '../Screen/Screen';
+import { ToastProvider } from '../Toast/Toast';
+import { useToast } from '../Toast/useToast';
 import { Dock } from './Dock';
-import { useStrip } from './useDock';
+import { useOverDock, useStrip } from './useDock';
 
 /** Each part stands as tall as this says. */
 const TALL: Record<string, number> = {
@@ -15,6 +17,7 @@ const TALL: Record<string, number> = {
   taller: 640,
   strip: 126,
   header: 72,
+  message: 100,
 };
 const REST = 66;
 /** What watches their size; jsdom has nothing of the kind. */
@@ -283,5 +286,109 @@ describe('the bar on top of a page', () => {
     expect(room('--k-strip')).toBe('72px');
     view.unmount();
     expect(room('--k-strip')).toBe('');
+  });
+});
+
+/** On a tall screen the numbers may end higher up than the bottom, and go with the page from there. */
+describe('a message, and what is docked', () => {
+  let numbers = { top: 0, bottom: 0 };
+  function Message({ shown }: { shown: boolean }) {
+    const message = useRef<HTMLDivElement>(null);
+    useOverDock(message, shown);
+    return <div ref={message} className="message" data-testid="message" />;
+  }
+  const tabs = <nav aria-label="Primary" />;
+  const screenWith = ({ docked = true, shown = true, changed = false } = {}) => (
+    <>
+      {changed ? <p>what the set changed</p> : null}
+      {dock('logger', docked)}
+      <Message shown={shown} />
+      {tabs}
+    </>
+  );
+  const over = (message = screen.getByTestId('message')) =>
+    message.style.getPropertyValue('--k-over-dock');
+  const scrolled = (to: typeof numbers) => {
+    numbers = to;
+    fireEvent.scroll(window);
+  };
+
+  beforeEach(() => {
+    numbers = { top: 434, bottom: 764 };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const box = this.tagName === 'NAV' ? { top: 764, bottom: 839 } : numbers;
+      return { ...box, height: box.bottom - box.top } as DOMRect;
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('stands over it, wherever that is, or in the room under it', () => {
+    render(screenWith());
+    expect(over()).toBe('330px');
+    scrolled({ top: 351, bottom: 681 });
+    expect(over(), 'no room for it under that').toBe('413px');
+    scrolled({ top: 300, bottom: 640 });
+    expect(over(), 'just room').toBe('0px');
+    scrolled({ top: 301, bottom: 641 });
+    expect(over(), 'just none').toBe('463px');
+  });
+
+  it('keeps clear of it as the page changes, though nobody scrolls', async () => {
+    const view = render(screenWith());
+    numbers = { top: 351, bottom: 681 };
+    view.rerender(screenWith({ changed: true }));
+    await act(async () => {});
+    expect(over()).toBe('413px');
+    view.rerender(screenWith({ changed: true, docked: false }));
+    await act(async () => {});
+    expect(over()).toBe('0px');
+  });
+
+  it('is on the screen in full, under the bar on top', () => {
+    page.style.setProperty('--k-strip', '97px');
+    numbers = { top: 60, bottom: 764 };
+    render(screenWith());
+    expect(over()).toBe('543px');
+  });
+
+  it('is placed as the screen turns, and no more once it is gone', () => {
+    const view = render(screenWith());
+    numbers = { top: 351, bottom: 681 };
+    fireEvent(window, new Event('resize'));
+    expect(over()).toBe('413px');
+    view.rerender(screenWith({ shown: false }));
+    numbers = { top: 434, bottom: 764 };
+    fireEvent(window, new Event('resize'));
+    expect(over()).toBe('413px');
+  });
+
+  it('is left alone in Classic, which docks nothing', () => {
+    applyLook({ look: 'classic' });
+    render(screenWith());
+    expect(screen.getByTestId('message')).not.toHaveAttribute('style');
+  });
+
+  it('is what the app says after a tap', () => {
+    function Say() {
+      const toast = useToast();
+      return (
+        <button type="button" onClick={() => toast.show('Added 30 s to this rest.')}>
+          say
+        </button>
+      );
+    }
+    render(
+      <ToastProvider>
+        <Say />
+        {dock('logger')}
+        {tabs}
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'say' }));
+    expect(over(screen.getByText('Added 30 s to this rest.').parentElement!)).toBe('330px');
   });
 });

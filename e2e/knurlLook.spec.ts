@@ -879,6 +879,15 @@ test.describe('the bottom of a workout in Knurl', () => {
     }
   });
 
+  /** Numbers well short of what was asked, and none left in reserve: the coach speaks in the rest. */
+  const fallShort = async (page: Page) => {
+    const less = page.getByRole('button', { name: 'Decrease reps' });
+    for (let taps = 0; taps < 4; taps += 1) await less.click();
+    await page.getByTestId('logger-rir').click();
+    await page.getByRole('spinbutton', { name: 'RIR' }).fill('0');
+    await page.keyboard.press('Enter');
+  };
+
   /** The owner's review of 2026-12-24: what the coach said came in over the top, or was missed. */
   test('what the coach says to a set is seen, and nothing else moves the page', async ({
     page,
@@ -905,12 +914,7 @@ test.describe('the bottom of a workout in Knurl', () => {
       await aMoment(page);
       expect(Math.abs((await place()) - before)).toBeLessThan(2);
     }
-    // Well short of it.
-    const less = page.getByRole('button', { name: 'Decrease reps' });
-    for (let taps = 0; taps < 4; taps += 1) await less.click();
-    await page.getByTestId('logger-rir').click();
-    await page.getByRole('spinbutton', { name: 'RIR' }).fill('0');
-    await page.keyboard.press('Enter');
+    await fallShort(page);
     await down();
     await log.click();
     const words = page.getByTestId('coach-headline');
@@ -925,6 +929,25 @@ test.describe('the bottom of a workout in Knurl', () => {
     await aMoment(page);
     await page.getByTestId('skip-rest').click();
     await expect.poll(() => inSight(log)).toBeGreaterThan(0.95);
+  });
+
+  test('what the app says of an answer covers no part of the rest', async ({ page }) => {
+    await begin(page);
+    const log = page.getByTestId('log-set');
+    await log.click();
+    await settled(page);
+    await page.getByTestId('skip-rest').click();
+    await settled(page);
+    await fallShort(page);
+    await log.click();
+    await page.getByTestId('coach-action').click();
+    const message = page.getByText(/^Added \d+ s to this rest\.$/);
+    await expect(message).toBeVisible();
+    const word = (await message.boundingBox())!;
+    const clock = (await page.locator('[data-docked="true"]').boundingBox())!;
+    expect(word.y + word.height).toBeLessThanOrEqual(clock.y);
+    const bar = (await page.getByTestId('workout-stats').boundingBox())!;
+    expect(word.y).toBeGreaterThan(bar.y + bar.height);
   });
 
   test('what a tap opens comes into view, and so does what takes the focus', async ({ page }) => {

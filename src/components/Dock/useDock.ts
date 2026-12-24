@@ -1,4 +1,6 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, type RefObject } from 'react';
+import { useLook } from '../../core/look/useLook';
+import { underBar } from './usePast';
 
 function say(name: string, height: number): void {
   const room = `${height}px`;
@@ -36,6 +38,44 @@ export function useDock(dock: RefObject<HTMLElement | null>, docked: boolean): v
     leaveRoom();
     return leaveRoom;
   }, [docked]);
+}
+
+/** How far over the tabs a message stands, to cover nothing that is docked: 0 with room under that. */
+function overDock(message: HTMLElement): number {
+  const dock = document.querySelector('[data-docked="true"]')?.getBoundingClientRect();
+  const tabs = document.querySelector('nav[aria-label="Primary"]')?.getBoundingClientRect();
+  if (!dock || !tabs) return 0;
+  const needs = message.offsetHeight + 24;
+  if (tabs.top - dock.bottom >= needs) return 0;
+  return Math.max(0, Math.min(tabs.top - dock.top, tabs.top - underBar() - needs));
+}
+
+/**
+ * Keeps a message off what is docked in Knurl, wherever that stands (`--k-over-dock`, on the message
+ * itself): on a tall screen the numbers may end higher up than the bottom, and then they go with the
+ * page as it scrolls, or as something comes or goes over them.
+ */
+export function useOverDock(message: RefObject<HTMLElement | null>, shown: boolean): void {
+  const on = useLook() === 'knurl' && shown;
+  useLayoutEffect(() => {
+    const element = message.current;
+    if (!on || !element) return undefined;
+    const place = () => element.style.setProperty('--k-over-dock', `${overDock(element)}px`);
+    place();
+    const watch = new MutationObserver(place);
+    watch.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ['data-docked'],
+    });
+    window.addEventListener('scroll', place, { passive: true });
+    window.addEventListener('resize', place);
+    return () => {
+      watch.disconnect();
+      window.removeEventListener('scroll', place);
+      window.removeEventListener('resize', place);
+    };
+  }, [message, on]);
 }
 
 /**

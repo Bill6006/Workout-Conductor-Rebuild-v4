@@ -189,37 +189,54 @@ test.describe('PWA shell', () => {
   });
 
   // docs/reports/knurl-look.md: what is docked is in use, so a message stands over it, never on it.
-  test('offers a new version, and says a message, over what Knurl docks at the bottom', async ({
-    page,
-  }) => {
+  test('offers a new version clear of what Knurl docks at the bottom', async ({ page }) => {
     await ensureProfile(page);
     test.skip(!(await inKnurl(page)), 'Classic docks nothing');
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
     const offer = page.getByTestId('update-prompt');
     const docked = page.locator('[data-docked="true"]');
-    const offered = async (over: string) => {
-      // As when another page of the app let the new version in.
-      await page.evaluate(() => {
-        navigator.serviceWorker.dispatchEvent(new Event('controllerchange'));
-      });
-      await expect(offer).toContainText('New version available');
-      const top = (await docked.boundingBox())!.y;
-      const box = (await offer.boundingBox())!;
-      expect(box.y + box.height, `the offer, over ${over}`).toBeLessThan(top);
-      const messages = await page
-        .locator('[role="status"][aria-live="polite"]')
-        .last()
-        .evaluate((region) => region.getBoundingClientRect().bottom);
-      expect(messages, `a message, over ${over}`).toBeLessThan(top);
-      await offer.getByRole('button', { name: 'Later' }).click();
-      await expect(offer).toHaveCount(0);
-    };
+    // Over it, or in the room under it; and in sight, under the bar on top and over the tabs.
+    const clearOf = (what: string) =>
+      expect
+        .poll(
+          () =>
+            page.evaluate(() => {
+              const box = (part: string) => document.querySelector(part)!.getBoundingClientRect();
+              const word = box('[data-testid="update-prompt"]');
+              const dock = box('[data-docked="true"]');
+              const strip = document.documentElement.style.getPropertyValue('--k-strip');
+              return {
+                clear: word.bottom <= dock.top || word.top >= dock.bottom,
+                inSight:
+                  word.top >= (Number.parseFloat(strip) || 0) &&
+                  word.bottom <= box('nav[aria-label="Primary"]').top,
+              };
+            }),
+          `the offer, and ${what}`,
+        )
+        .toEqual({ clear: true, inSight: true });
     await expect(docked).toHaveCount(1);
-    await offered('Start');
+    // As when another page of the app let the new version in.
+    await page.evaluate(() => {
+      navigator.serviceWorker.dispatchEvent(new Event('controllerchange'));
+    });
+    await expect(offer).toContainText('New version available');
+    await clearOf('Start');
     await page.getByTestId('start-workout').click();
     await expect(page.getByTestId('workout-stats')).toBeVisible();
     await expect(docked.getByTestId('log-set')).toBeVisible();
-    await offered('Log');
+    // On a tall screen the numbers end higher up than the bottom, and go with the page.
+    await clearOf('Log');
+    await page.evaluate(() => window.scrollTo(0, 40));
+    await clearOf('Log, scrolled');
+    await page.getByTestId('log-set').click();
+    await expect(page.locator('[data-docked="true"][data-testid="rest-timer"]')).toBeVisible();
+    await clearOf('the rest');
+    await page.getByTestId('skip-rest').click();
+    await expect(docked.getByTestId('log-set')).toBeVisible();
+    await clearOf('the next set');
+    await offer.getByRole('button', { name: 'Later' }).click();
+    await expect(offer).toHaveCount(0);
   });
 
   test('the manifest advertises an installable standalone app', async ({ page }) => {

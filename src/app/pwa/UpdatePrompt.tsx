@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
+import { useOverDock } from '../../components/Dock/useDock';
 import { useAppSelector } from '../../core/state/useAppStore';
 import { page } from './pageReload';
 import styles from './UpdatePrompt.module.css';
@@ -148,12 +149,20 @@ export function UpdatePrompt() {
     return () => window.clearTimeout(timer);
   }, [offlineReady, setOfflineReady]);
 
+  const offer = useRef<HTMLDivElement>(null);
+  useOverDock(offer, needRefresh || offlineReady);
   if (!needRefresh && !offlineReady) {
     return null;
   }
 
   return (
-    <div className={styles.toast} role="status" aria-live="polite" data-testid="update-prompt">
+    <div
+      ref={offer}
+      className={styles.toast}
+      role="status"
+      aria-live="polite"
+      data-testid="update-prompt"
+    >
       {needRefresh ? (
         <>
           <div className={styles.text}>

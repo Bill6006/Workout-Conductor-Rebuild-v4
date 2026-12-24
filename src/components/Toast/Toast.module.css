@@ -50,7 +50,9 @@
 /* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
 :global(:where(:root[data-look='knurl'])) {
   .region {
-    bottom: calc(var(--nav-height) + var(--safe-bottom) + var(--k-over-dock) + 12px);
+    bottom: calc(
+      var(--nav-height) + var(--safe-bottom) + var(--k-over-sheet, var(--k-over-dock, 0px)) + 12px
+    );
   }
 
   /* A tag of light steel. */
