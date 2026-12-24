@@ -364,6 +364,12 @@
     calc(var(--nav-height) + var(--safe-bottom) + 12px);
 }
 
+/* What stands docked is in view down to the tabs themselves: a button in it that takes the focus, near
+   its edge, moves nothing. */
+:root[data-look='knurl'] [data-docked='true'] * {
+  scroll-margin-bottom: -12px;
+}
+
 /* So does what is docked over the tabs (`useDock`), for what is behind it. Its own parts, and a
    sheet's, are in view where they are: with room asked for them, a tap on a number to type it would
    move the page. */

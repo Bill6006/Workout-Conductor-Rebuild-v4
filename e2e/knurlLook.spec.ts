@@ -888,18 +888,22 @@ test.describe('the bottom of a workout in Knurl', () => {
     const log = page.getByTestId('log-set');
     const down = () => page.evaluate(() => window.scrollTo(0, 60));
     const at = () => page.evaluate(() => window.scrollY);
-    // As asked, set after set: the page stays where the lifter has it, through the rest and after.
+    // As asked, set after set: what is on the screen keeps its place, through the rest and after,
+    // though the plan is changed over it.
     await down();
+    const place = async () => (await page.getByTestId('exercise-card').first().boundingBox())!.y;
+    const before = await place();
     for (let sets = 0; sets < 2; sets += 1) {
       await log.click();
       await expect(page.getByTestId('rest-timer')).toBeVisible();
+      if (sets === 1) await expect(page.getByTestId('recalibration-summary')).toBeAttached();
       await settled(page);
       await aMoment(page);
-      expect(Math.abs((await at()) - 60)).toBeLessThan(3);
+      expect(Math.abs((await place()) - before)).toBeLessThan(2);
       await page.getByTestId('skip-rest').click();
       await settled(page);
       await aMoment(page);
-      expect(Math.abs((await at()) - 60)).toBeLessThan(3);
+      expect(Math.abs((await place()) - before)).toBeLessThan(2);
     }
     // Well short of it.
     const less = page.getByRole('button', { name: 'Decrease reps' });
