@@ -353,7 +353,22 @@ describe('a workout under way in Knurl', () => {
       rest ? rest.dataset.form : 'no rest',
     ];
   };
+  /** The rest ends as its −15 s ends it, by a tap. */
   const over = () => act(async () => store.adjustRest(-600));
+  /** It runs out by the clock. */
+  const runOut = async () => {
+    vi.setSystemTime(Date.parse(store.getSnapshot().session!.rest!.endsAt) + 1000);
+    await waitFor(
+      () => expect(document.querySelector('.live [aria-live="polite"]')).toHaveTextContent('over'),
+      { timeout: 3000 },
+    );
+  };
+  /** jsdom draws nothing: this is where all of it stands, for what lies over it (`settle`). */
+  const drawn = () =>
+    vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockImplementation(() => new DOMRect(0, 472, 412, 295));
+  const settling = () => document.querySelector('[data-settling]') !== null;
 
   it('has the numbers at the bottom, then the rest, then both once it is over', async () => {
     await begin();
@@ -411,20 +426,23 @@ describe('a workout under way in Knurl', () => {
 
   it('takes no press for a moment where a rest runs out and the numbers come up', async () => {
     await begin();
-    const settling = () => 'settling' in document.documentElement.dataset;
-    const quiet = () => waitFor(() => expect(settling()).toBe(false));
-    await quiet();
+    drawn();
     await log();
     expect(settling(), 'a rest a tap started').toBe(false);
     await over();
-    expect(settling(), 'over: Log where Skip was').toBe(true);
-    await quiet();
+    expect(settling(), 'ended by a tap').toBe(false);
     await press(screen.getByTestId('skip-rest'));
-    expect(settling(), 'put away by a tap').toBe(false);
+    expect(settling(), 'put away by one').toBe(false);
+    await log();
+    await runOut();
+    expect(bottom()).toEqual(['numbers', 'in-dock']);
+    expect(settling(), 'over: Log where Skip was').toBe(true);
+    await waitFor(() => expect(settling()).toBe(false));
     // Corrected in a rest, the set has the bottom through its end: only the line's words change.
+    await press(screen.getByTestId('skip-rest'));
     await log();
     await press(screen.getAllByRole('button', { name: /^Edit / }).at(-1)!);
-    await over();
+    await runOut();
     expect(bottom()).toEqual(['numbers', 'in-dock']);
     expect(settling(), 'the same Save under the finger').toBe(false);
   });
@@ -441,8 +459,7 @@ describe('a workout under way in Knurl', () => {
         allEntries(store.getSnapshot().session!.workout.blocks).find((one) => one.id === entryId)
           ?.exerciseId === 'plank',
     );
-    const settling = () => 'settling' in document.documentElement.dataset;
-    await waitFor(() => expect(settling()).toBe(false));
+    drawn();
     const start = screen.getByTestId('hold-start');
     await press(start);
     expect(settling(), 'started by a tap').toBe(false);
@@ -451,8 +468,8 @@ describe('a workout under way in Knurl', () => {
     expect(screen.getByTestId('hold-start'), 'Start again, not Start').not.toBe(start);
     await press(screen.getByTestId('hold-start'));
     vi.setSystemTime(Date.parse(TEST_NOW) + 600_000);
-    await waitFor(() => expect(settling()).toBe(true), { timeout: 3000 });
-    expect(screen.getByTestId('hold-held')).toBeInTheDocument();
+    await screen.findByTestId('hold-held', {}, { timeout: 3000 });
+    expect(settling(), 'run out').toBe(true);
   });
 
   it('takes one at once as the keyboard goes, which changes no set', async () => {
@@ -471,14 +488,40 @@ describe('a workout under way in Knurl', () => {
         for (const tell of told) tell();
       });
     await begin();
+    drawn();
     await log();
-    await over();
-    await waitFor(() => expect('settling' in document.documentElement.dataset).toBe(false));
+    await runOut();
+    await waitFor(() => expect(settling()).toBe(false));
     await turn(false);
     expect(bottom()).toEqual(['rest', 'line']);
     await turn(true);
     expect(bottom()).toEqual(['numbers', 'in-dock']);
-    expect('settling' in document.documentElement.dataset).toBe(false);
+    expect(settling()).toBe(false);
+  });
+
+  /** Under the exercise there is little left there: were the rest to shrink, the page would drop. */
+  it('leaves the rest as it is where it runs out at the end of the page', async () => {
+    await begin();
+    await log();
+    vi.stubGlobal('scrollY', 900);
+    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(
+      window.innerHeight + 900,
+    );
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(295);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return this.matches('[data-form="large"]')
+        ? new DOMRect(0, 472, 412, 295)
+        : new DOMRect(0, 20, 412, 400);
+    });
+    await act(async () => void window.dispatchEvent(new Event('scroll')));
+    await runOut();
+    expect(bottom()).toEqual(['rest', 'large']);
+    expect(settling(), 'the same button under the finger').toBe(false);
+    expect(screen.getByTestId('skip-rest')).toHaveTextContent('Continue');
+    await press(screen.getByTestId('skip-rest'));
+    expect(bottom()).toEqual(['numbers', 'no rest']);
   });
 
   it('keeps the rest on the screen wherever the page is scrolled to', async () => {

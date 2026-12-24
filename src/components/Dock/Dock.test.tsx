@@ -37,7 +37,7 @@ class Watch {
 const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!;
 const page = document.documentElement;
 const room = (name = '--k-docked') => page.style.getPropertyValue(name);
-const settling = () => 'settling' in page.dataset;
+const settling = () => document.querySelector('[data-settling]') !== null;
 
 const rest: RestState = {
   entryId: 'e1',
@@ -61,7 +61,6 @@ beforeEach(() => {
   applyLook({ look: 'knurl' });
   vi.stubGlobal('ResizeObserver', Watch);
   page.removeAttribute('style');
-  delete page.dataset.settling;
   Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
     configurable: true,
     get(this: HTMLElement) {
@@ -148,51 +147,68 @@ describe('what Knurl keeps at the bottom of a page', () => {
 
 /**
  * The clock puts things at the bottom by itself, maybe under a finger on its way to what was there:
- * Log where Skip was as a rest runs out. That press is nobody's.
+ * Log where Skip was as a rest runs out, or a logged set's Undo that the rest had lain over. That
+ * press is nobody's.
  */
 describe('a press just after the clock has changed what is docked', () => {
+  /** Where the dock on the page stands. */
+  let stands = new DOMRect(0, 472, 412, 295);
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => stands);
   });
   afterEach(() => {
     vi.runAllTimers();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
   const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
-  const at = (ranOut: string, stands: string) => <Settle ranOut={ranOut} stands={stands} />;
+  const rest = (over: boolean, form: string, ends = '12:02:30') => (
+    <>
+      <Settle ends={ends} over={over} form={form} />
+      <i data-docked="true" />
+    </>
+  );
+  const sheets = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-settling]')].map((sheet) =>
+      [sheet.style.position, sheet.style.top, sheet.style.height, sheet.ariaHidden].join(' '),
+    );
 
-  it('waits, from before the change is drawn until the finger has seen it', () => {
-    const view = render(at('', 'rest'));
-    expect(settling(), 'a page just opened').toBe(false);
-    view.rerender(at('rest', 'numbers'));
-    expect(settling()).toBe(true);
+  it('waits where the rest stood and on what is docked now, until the finger has seen it', () => {
+    const view = render(rest(false, 'large'));
+    expect(sheets(), 'a page just opened').toEqual([]);
+    // Scrolled up, the numbers are not at the bottom: the page behind the rest is what comes up.
+    stands = new DOMRect(0, 711, 412, 56);
+    view.rerender(rest(true, 'line'));
+    expect(sheets()).toEqual(['fixed 472px 295px true', 'fixed 711px 56px true']);
+    // Over what is docked (12 at most), and under an open sheet (40).
+    const { zIndex } = document.querySelector<HTMLElement>('[data-settling]')!.style;
+    expect(Number(zIndex)).toBeGreaterThan(12);
+    expect(Number(zIndex)).toBeLessThan(40);
     wait(SETTLE_MS - 1);
-    expect(settling()).toBe(true);
+    expect(sheets()).toHaveLength(2);
     wait(1);
-    expect(settling()).toBe(false);
+    expect(sheets()).toEqual([]);
     expect(SETTLE_MS).toBeGreaterThanOrEqual(400);
     expect(SETTLE_MS).toBeLessThanOrEqual(450);
   });
 
   it('counts where the clock changed nothing under the finger, or a finger did it', () => {
-    const view = render(at('', 'numbers'));
-    view.rerender(at('rest', 'numbers'));
-    expect(settling(), 'over, in the same line').toBe(false);
-    view.rerender(at('rest', 'another set'));
-    expect(settling(), 'a tap on another set').toBe(false);
-    view.rerender(at('', 'rest'));
-    expect(settling(), 'more rest, or none').toBe(false);
+    const view = render(rest(false, 'in-dock'));
+    view.rerender(rest(true, 'in-dock'));
+    expect(sheets(), 'over, in the same line').toEqual([]);
+    view.rerender(rest(true, 'line'));
+    expect(sheets(), 'scrolled on, already over').toEqual([]);
+    view.rerender(rest(false, 'large', '12:05:00'));
+    view.rerender(rest(true, 'in-dock', '12:04:45'));
+    expect(sheets(), '15 s taken off by a tap').toEqual([]);
   });
 
-  it('counts from the last change', () => {
-    const view = render(at('', 'rest'));
-    view.rerender(at('rest', 'numbers'));
-    wait(SETTLE_MS - 50);
-    view.rerender(at('rest hold', 'numbers held'));
-    wait(SETTLE_MS - 50);
-    expect(settling()).toBe(true);
-    wait(50);
-    expect(settling()).toBe(false);
+  it('has nothing to lie over where nothing is drawn', () => {
+    stands = new DOMRect(0, 0, 0, 0);
+    const view = render(rest(false, 'large'));
+    view.rerender(rest(true, 'line'));
+    expect(sheets()).toEqual([]);
   });
 });
 
@@ -284,6 +300,27 @@ describe('the bar on top of a page', () => {
       window.dispatchEvent(new Event('resize'));
     });
     expect(room('--k-strip')).toBe('0px');
+  });
+
+  /** Turned, a phone's browser would follow the bar to the page's top before it says so. */
+  it('leaves the page where it was as the phone is turned, and to itself as a keyboard comes', () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal('scrollTo', scrollTo);
+    vi.stubGlobal('innerWidth', 412);
+    const view = render(<Strip position="sticky" />);
+    vi.stubGlobal('scrollY', 393);
+    window.dispatchEvent(new Event('scroll'));
+    window.dispatchEvent(new Event('resize'));
+    expect(scrollTo, 'as wide as before').not.toHaveBeenCalled();
+    vi.stubGlobal('innerWidth', 839);
+    vi.stubGlobal('scrollY', 0);
+    window.dispatchEvent(new Event('scroll'));
+    window.dispatchEvent(new Event('resize'));
+    expect(scrollTo.mock.calls).toEqual([[0, 393]]);
+    view.unmount();
+    vi.stubGlobal('innerWidth', 412);
+    window.dispatchEvent(new Event('resize'));
+    expect(scrollTo, 'gone').toHaveBeenCalledTimes(1);
   });
 
   it('is every page’s title', () => {

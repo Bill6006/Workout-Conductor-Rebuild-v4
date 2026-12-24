@@ -1,6 +1,9 @@
+import { useLayoutEffect, useRef } from 'react';
+import { useLook } from '../../core/look/useLook';
 import { heldSeconds, type HoldState } from '../../core/state/session';
 import { useWakeLock } from '../../core/screen/useWakeLock';
 import { useTicker } from '../../core/time/useTicker';
+import { settle } from '../Dock/settle';
 import styles from './HoldTimer.module.css';
 
 interface HoldTimerProps {
@@ -40,6 +43,16 @@ export function HoldTimer({
   const now = useTicker(250, counting && !paused, hold ? Date.parse(hold.endsAt) : null);
   const finished = hold ? heldSeconds(hold, now) : null;
   const running = hold !== null && finished === null;
+  // It ends by itself with Start again where Stop was, maybe under a finger: that waits in Knurl.
+  const knurl = useLook() === 'knurl';
+  const again = useRef<HTMLButtonElement>(null);
+  const ranOut = finished !== null && hold?.held === null;
+  const had = useRef(ranOut);
+  useLayoutEffect(() => {
+    if (knurl && ranOut && !had.current && again.current)
+      settle([again.current.getBoundingClientRect()]);
+    had.current = ranOut;
+  }, [knurl, ranOut]);
   // Never more than the hold's length: the first frame after a start can be a tick behind.
   const remaining = !hold
     ? seconds
@@ -96,6 +109,7 @@ export function HoldTimer({
         </span>
       ) : null}
       <button
+        ref={again}
         type="button"
         className={styles.start}
         onClick={onStart}

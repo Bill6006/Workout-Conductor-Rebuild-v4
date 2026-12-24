@@ -1,19 +1,33 @@
 import { useLayoutEffect, useRef } from 'react';
 import { settle } from './settle';
 
+export interface RunningRest {
+  /** When it ends; null: there is none. */
+  ends: string | null;
+  over: boolean;
+  /** How it stands (`bottomOf`): where that stays the same, so does what is under the finger. */
+  form: string | null;
+}
+
+const docked = () =>
+  [...document.querySelectorAll('[data-docked="true"]')].map((dock) =>
+    dock.getBoundingClientRect(),
+  );
+
 /**
- * What the clock puts at the bottom by itself may come up under a finger already on its way: the
- * numbers as a rest runs out, Start again as a hold does. What stands there takes no press for a
- * moment then (`settle`). `ranOut` names what has run out, and `stands` what a press would land on:
- * one without the other is no change under the finger. What a tap puts there is the second tap's
- * matter (src/core/look/secondTap.ts).
+ * A rest that runs out gives its place to the numbers, or to the page behind it, maybe under a
+ * finger already on its way to Skip. Where it stood, and what is docked now, take no press for a
+ * moment then (`settle`). A tap that ends a rest is the finger's own doing: what comes under it is
+ * the second tap's matter (src/core/look/secondTap.ts).
  */
-export function useSettle(ranOut: string, stands: string): void {
-  const was = useRef({ ranOut, stands });
-  // Before the change is drawn.
+export function useSettle(rest: RunningRest): void {
+  const was = useRef<{ rest: RunningRest; places: DOMRect[] }>({ rest, places: [] });
+  // Before the change is drawn. The clock draws the page each second, so what stood is known.
   useLayoutEffect(() => {
     const before = was.current;
-    was.current = { ranOut, stands };
-    if (ranOut !== '' && ranOut !== before.ranOut && stands !== before.stands) settle();
-  }, [ranOut, stands]);
+    const places = docked();
+    was.current = { rest, places };
+    const ranOut = rest.over && !before.rest.over && rest.ends === before.rest.ends;
+    if (ranOut && rest.form !== before.rest.form) settle([...before.places, ...places]);
+  });
 }

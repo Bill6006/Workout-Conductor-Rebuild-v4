@@ -12,14 +12,21 @@ describe('an exercise scrolled past', () => {
   const HIGH: Record<string, number> = { large: 295, line: 56, 'in-dock': 57 };
   const box = (top: number, height: number) => ({ top, height, bottom: top + height }) as DOMRect;
   type Rest = 'large' | 'over' | null;
+  interface PageProps {
+    on?: boolean;
+    rest?: Rest;
+    now?: number;
+    /** The set to log, not another exercise looked at. */
+    front?: boolean;
+  }
   const STILL = { editing: null, viewing: null, panels: null, tall: true };
 
-  function Page({ on = true, rest = null, now = 0 }: { on?: boolean; rest?: Rest; now?: number }) {
-    const { past, room } = usePast(on, { ...STILL, session: rest, now });
-    const line = rest === 'over';
+  function Page({ on = true, rest = null, now = 0, front = true }: PageProps) {
+    const { past, room, stays } = usePast(on, { ...STILL, session: rest, now });
+    const line = rest === 'over' && !stays;
     return (
       // A pair's parts are its own, so what holds the numbers has no box there.
-      <div data-front="true">
+      <div data-front={front}>
         <div data-docked={!past}>
           {line ? (
             <div data-rest-line style={past ? { height: room } : undefined}>
@@ -27,7 +34,7 @@ describe('an exercise scrolled past', () => {
             </div>
           ) : null}
         </div>
-        <p data-testid="shown">{past ? 'past' : 'here'}</p>
+        <p data-testid="shown">{past ? 'past' : stays ? 'stays' : 'here'}</p>
         {rest && (past || !line) ? <i data-form={line || past ? 'line' : 'large'} /> : null}
       </div>
     );
@@ -44,12 +51,14 @@ describe('an exercise scrolled past', () => {
 
   beforeEach(() => {
     Object.assign(at, { edge: 767, line: null, below: 900 });
+    vi.stubGlobal('scrollY', 600);
     document.documentElement.style.setProperty('--k-strip', '126px');
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: Element,
     ) {
       if (this.matches('[data-docked]')) return box(at.edge - 440, 440);
       if (this.matches('[data-rest-line]')) return box(at.line!, 57);
+      if (this.matches('[data-form="large"]')) return box(472, 295);
       return box(0, 0);
     });
     Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
@@ -65,6 +74,7 @@ describe('an exercise scrolled past', () => {
   });
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     Object.defineProperty(HTMLElement.prototype, 'offsetHeight', own);
     Reflect.deleteProperty(document.documentElement, 'scrollHeight');
     document.documentElement.removeAttribute('style');
@@ -87,7 +97,7 @@ describe('an exercise scrolled past', () => {
     render(<Page rest="large" />);
     at.below = 200;
     scroll(120);
-    expect(shown(), 'the page’s end would jump').toBe('here');
+    expect(shown(), 'the page’s end would jump').toBe('stays');
     at.below = 300;
     scroll(110);
     expect(shown()).toBe('past');
@@ -112,11 +122,50 @@ describe('an exercise scrolled past', () => {
     expect(place().style.height).toBe('');
   });
 
-  it('sees a rest run out where nobody scrolls, and a second later at the latest', () => {
-    at.below = 100;
+  it('leaves the large rest as it is at the end of the page, over too, or the page would drop', () => {
+    at.below = 200;
     const view = render(<Page rest="large" />);
+    scroll(460);
+    expect(shown(), 'the numbers just above it').toBe('stays');
+    view.rerender(<Page rest="over" />);
+    expect(shown(), 'over').toBe('stays');
+    scroll(560);
+    expect(shown(), 'a little way back').toBe('stays');
+    at.below = 320;
+    scroll(680);
+    expect(shown(), 'with room to give it up').toBe('here');
+    view.rerender(<Page rest="over" front={false} />);
+    at.below = 100;
+    view.rerender(<Page rest="large" front={false} />);
+    expect(shown(), 'another exercise looked at').toBe('stays');
+  });
+
+  it('gives it up where the numbers are next, or nothing can drop', () => {
+    at.below = 200;
+    render(<Page rest="large" />);
+    scroll(500);
+    expect(shown(), 'the numbers show from behind it').toBe('here');
+    vi.stubGlobal('scrollY', 0);
+    scroll(460);
+    expect(shown(), 'a page that does not scroll').toBe('here');
+  });
+
+  it('sees at once that a list opened makes the page longer', () => {
+    at.below = 100;
+    render(<Page rest="large" />);
     scroll(60);
-    expect(shown(), 'large, at the page’s end').toBe('here');
+    expect(shown()).toBe('stays');
+    at.below = 900;
+    act(() => {
+      screen.getByTestId('shown').dispatchEvent(new Event('toggle'));
+    });
+    expect(shown()).toBe('past');
+  });
+
+  it('sees a rest run out where nobody scrolls, and a second later at the latest', () => {
+    const view = render(<Page rest="large" />);
+    scroll(200);
+    expect(shown(), 'large, the end of the numbers in sight').toBe('here');
     at.line = -53;
     view.rerender(<Page rest="over" />);
     expect(shown(), 'over: its line would be out of sight in the numbers').toBe('past');

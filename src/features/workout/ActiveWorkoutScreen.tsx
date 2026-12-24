@@ -282,7 +282,7 @@ export function ActiveWorkoutScreen() {
       return panel === null ? others : [...others, { entryId, panel }];
     });
   }, []);
-  const { past, room } = usePast(knurl, {
+  const { past, room, stays } = usePast(knurl, {
     session,
     now,
     editing,
@@ -383,14 +383,10 @@ export function ActiveWorkoutScreen() {
     panelHere: panels.some((open) => open.entryId === front?.entryId),
     panelAnywhere: panels.length > 0,
     past,
+    stays,
     rest: resting ? (restOver ? 'over' : 'running') : null,
   };
   const bottom = bottomOf(standing);
-  // What has run out by itself, and what a press at the bottom would land on (`useSettle`).
-  const held = session.hold ? heldSeconds(session.hold, now) : null;
-  const holdOver = held !== null && session.hold?.held === null;
-  const ranOut = [restOver && 'rest', holdOver && 'hold'].filter(Boolean).join(' ');
-  const stands = [bottom.rest, held === null].join(' ');
 
   // Skip today has nothing to do once every set is logged; the button says so instead of failing.
   const skipReasonFor = (entry: WorkoutEntry) =>
@@ -1360,7 +1356,7 @@ export function ActiveWorkoutScreen() {
   // last thing in the page, so its clock is there wherever the page is scrolled to.
   const page = knurl ? (
     <>
-      <Settle ranOut={ranOut} stands={stands} />
+      <Settle ends={resting?.endsAt ?? null} over={restOver} form={bottom.rest} />
       <LiveStrip>
         <div className={styles.unseen}>
           <h1>{title}</h1>

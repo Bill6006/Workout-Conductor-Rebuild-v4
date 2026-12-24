@@ -8,6 +8,7 @@ const UPRIGHT: BottomState = {
   panelHere: false,
   panelAnywhere: false,
   past: false,
+  stays: false,
   rest: null,
 };
 const notesOpen = { panelHere: true, panelAnywhere: true };
@@ -26,6 +27,21 @@ describe('what stands at the bottom of the screen in a workout', () => {
       'the numbers once it is over, with its line in them',
       { rest: 'over' },
       { docked: true, rest: 'in-dock', place: true },
+    ],
+    [
+      '... but the large rest where the page would drop',
+      { rest: 'over', stays: true },
+      { docked: false, rest: 'large' },
+    ],
+    [
+      '... and there with another exercise looked at',
+      { numbers: null, rest: 'over', stays: true },
+      { docked: false, rest: 'large' },
+    ],
+    [
+      '... though not over the notes being typed',
+      { ...notesOpen, rest: 'over', stays: true },
+      { docked: false, rest: 'line' },
     ],
     ['the numbers being corrected', { numbers: 'correct' }, { docked: true, rest: null }],
     [

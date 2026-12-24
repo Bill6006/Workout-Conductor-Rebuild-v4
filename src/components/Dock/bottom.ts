@@ -7,7 +7,8 @@
  * corrected, notes or plates are open (their text is typed there), the page has been scrolled past
  * the exercise, or the screen is short (a phone on its side, or the keyboard up). Where the numbers
  * are docked its line has a place in their dock, over the tools; elsewhere it stands at the bottom by
- * itself, and the numbers are in the page.
+ * itself, and the numbers are in the page. At the end of the page, with the exercise above it, a rest
+ * that is over stays large: were it to shrink there, the page would drop under the reader.
  */
 export interface BottomState {
   /** Whether the screen is tall enough to keep the numbers at its bottom and still show the page. */
@@ -22,6 +23,8 @@ export interface BottomState {
   panelAnywhere: boolean;
   /** The page has been scrolled past the exercise in front, and its numbers with it (`usePast`). */
   past: boolean;
+  /** The rest is large, and the page would drop if it shrank here (`usePast`). */
+  stays: boolean;
   rest: 'running' | 'over' | null;
 }
 
@@ -36,6 +39,9 @@ export interface Bottom {
 
 export function bottomOf(state: BottomState): Bottom {
   const correcting = state.numbers === 'correct';
+  const clear = state.tall && !correcting && !state.panelAnywhere && !state.past;
+  if (clear && (state.rest === 'running' || (state.rest === 'over' && state.stays)))
+    return { docked: false, rest: 'large', place: false };
   const dock =
     state.tall &&
     state.numbers !== null &&
@@ -44,8 +50,5 @@ export function bottomOf(state: BottomState): Bottom {
     (state.rest !== 'running' || correcting);
   const docked = dock && !state.past;
   if (state.rest === null) return { docked, rest: null, place: false };
-  if (dock) return { docked, rest: docked ? 'in-dock' : 'line', place: true };
-  const large =
-    state.tall && state.rest === 'running' && !correcting && !state.panelAnywhere && !state.past;
-  return { docked, rest: large ? 'large' : 'line', place: false };
+  return { docked, rest: docked ? 'in-dock' : 'line', place: dock };
 }

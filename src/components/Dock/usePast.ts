@@ -7,9 +7,12 @@ export interface Past {
   past: boolean;
   /** The height its place in the numbers' dock keeps while the rest's line stands elsewhere. */
   room: number;
+  /** The large rest is at the end of the page, under what is read: its going would drop the page. */
+  stays: boolean;
 }
 
-const HERE: Past = { past: false, room: 0 };
+const HERE: Past = { past: false, room: 0, stays: false };
+const STAYS: Past = { ...HERE, stays: true };
 
 /** How far down the bar on top reaches (`useStrip`); what is above that is out of sight. */
 const underBar = () =>
@@ -21,7 +24,11 @@ const below = () => document.documentElement.scrollHeight - window.innerHeight -
 function look(was: Past): Past {
   const dock = document.querySelector('[data-front="true"] > [data-docked]');
   const edge = dock?.getBoundingClientRect();
-  if (!dock || !edge?.height) return HERE;
+  // The large rest shrinks only where the page goes on for longer than it gives up: at the end of
+  // it the text would jump under the finger.
+  const large = document.querySelector<HTMLElement>('[data-form="large"]');
+  const atEnd = large !== null && below() < large.offsetHeight && window.scrollY > 0;
+  if (!dock || !edge?.height) return atEnd ? STAYS : HERE;
   // The rest's line has a place in the numbers' dock: it stands there as long as that is in sight.
   // The place keeps its height, so nothing moves as the line goes and comes.
   const line = dock.querySelector('[data-rest-line]')?.getBoundingClientRect();
@@ -29,14 +36,12 @@ function look(was: Past): Past {
     if (line.top >= underBar()) return HERE;
     if (was.room > 0) return was;
     const rest = document.querySelector<HTMLElement>('[data-form="in-dock"], [data-form="line"]');
-    return { past: true, room: rest?.offsetHeight ?? 0 };
+    return { ...HERE, past: true, room: rest?.offsetHeight ?? 0 };
   }
   if (was.past) return edge.bottom < BACK ? was : HERE;
-  if (edge.bottom >= underBar()) return was;
-  // The large rest shrinks only where the page goes on for longer than it gives up: at the end of
-  // it the text would jump under the finger.
-  const large = document.querySelector<HTMLElement>('[data-form="large"]');
-  return large && below() < large.offsetHeight ? was : { past: true, room: 0 };
+  // Numbers that show from behind it come to the bottom all the same: they are what is next.
+  if (atEnd) return was.stays || edge.bottom <= large.getBoundingClientRect().top ? STAYS : HERE;
+  return edge.bottom < underBar() ? { ...HERE, past: true } : HERE;
 }
 
 /** What moves the numbers, or brings the rest's line to them, where nobody scrolls. */
@@ -63,7 +68,12 @@ export function usePast(on: boolean, page: OnThePage): Past {
     const see = () => setPast(look);
     see();
     window.addEventListener('scroll', see, { passive: true });
-    return () => window.removeEventListener('scroll', see);
+    // A list that is opened makes the page longer; it says so to whoever listens on the way down.
+    document.addEventListener('toggle', see, true);
+    return () => {
+      window.removeEventListener('scroll', see);
+      document.removeEventListener('toggle', see, true);
+    };
   }, [on, session, now, editing, viewing, panels, tall]);
   return on ? past : HERE;
 }

@@ -48,13 +48,27 @@ export function useStrip(strip: RefObject<HTMLElement | null>, on = true): void 
     const element = strip.current;
     const measure = () =>
       say('--k-strip', getComputedStyle(element).position === 'sticky' ? element.offsetHeight : 0);
+    // As a phone is turned, its browser holds on to what is at the top edge: to this bar, which lets
+    // go on a short screen, and would take the page to its top. The page keeps its place instead.
+    let { innerWidth: width, scrollY: at } = window;
+    const scrolled = () => {
+      if (window.innerWidth === width) at = window.scrollY;
+    };
+    const resized = () => {
+      measure();
+      if (window.innerWidth === width) return;
+      width = window.innerWidth;
+      window.scrollTo(0, at);
+    };
     measure();
     const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     watch?.observe(element);
-    window.addEventListener('resize', measure);
+    window.addEventListener('resize', resized);
+    window.addEventListener('scroll', scrolled, { passive: true });
     return () => {
       watch?.disconnect();
-      window.removeEventListener('resize', measure);
+      window.removeEventListener('resize', resized);
+      window.removeEventListener('scroll', scrolled);
       document.documentElement.style.removeProperty('--k-strip');
     };
   }, [strip, on]);

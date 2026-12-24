@@ -43,6 +43,7 @@ BOTTOM = "src/components/Dock/bottom.ts"
 SETTLE = "src/components/Dock/settle.ts"
 TALL = "src/components/Dock/useTall.ts"
 USESETTLE = "src/components/Dock/useSettle.ts"
+HOLD = "src/components/HoldTimer/HoldTimer.tsx"
 DOCK = "src/components/Dock/Dock.tsx"
 PAST = "src/components/Dock/usePast.ts"
 TAP = "src/core/look/secondTap.ts"
@@ -65,6 +66,7 @@ T_REST = "src/components/RestTimer/RestTimer.test.tsx"
 T_HEADER = "src/components/Screen/Screen.test.tsx"
 T_ICON = "src/components/RowIcon/RowIcon.test.tsx"
 T_DOCK = "src/components/Dock/Dock.test.tsx"
+T_HOLD = "src/components/HoldTimer/HoldTimer.test.tsx"
 T_BOTTOM = "src/components/Dock/bottom.test.ts"
 T_TALL = "src/components/Dock/useTall.test.tsx"
 T_TAP = "src/core/look/secondTap.test.tsx"
@@ -211,9 +213,12 @@ MUTATIONS = [
     ("E5 ... but for a set being corrected", BOTTOM,
      "    (state.rest !== 'running' || correcting);", "    state.rest !== 'running';", [T_BOTTOM], None),
     ("E6 the rest is large while it runs, and only then", BOTTOM,
-     "state.tall && state.rest === 'running' && !correcting", "state.tall && !correcting", [T_BOTTOM], None),
+     "(state.rest === 'running' || (state.rest === 'over' && state.stays))", "state.rest !== null",
+     [T_BOTTOM], None),
+    ("E6b ... or where the page would drop without it", BOTTOM,
+     " || (state.rest === 'over' && state.stays)", "", [T_BOTTOM], None),
     ("E7 ... one line on a short screen", BOTTOM,
-     "    state.tall && state.rest === 'running'", "    state.rest === 'running'", [T_BOTTOM], None),
+     "const clear = state.tall && !correcting", "const clear = !correcting", [T_BOTTOM], None),
     ("E8 ... one line while a set is corrected in the page", BOTTOM,
      " && !correcting && !state.panelAnywhere", " && !state.panelAnywhere", [T_BOTTOM], None),
     ("E9 ... one line while notes are open", BOTTOM,
@@ -224,26 +229,39 @@ MUTATIONS = [
      "'(min-height: 720px)'", "'(min-height: 420px)'", [T_TALL], None),
 
     # The press just after the clock has changed what is docked.
-    ("G1 the dock takes no press for a moment", SETTLE, "  page.dataset.settling = '';\n", "", [T_DOCK], None),
-    ("G2 ... and only for a moment", SETTLE, "    delete page.dataset.settling;\n", "", [T_DOCK], None),
-    ("G3 ... from the last change", SETTLE, "  window.clearTimeout(ends);\n", "", [T_DOCK], None),
+    ("G1 what the clock has changed takes no press for a moment", SETTLE,
+     "    document.body.append(sheet);\n", "", [T_DOCK], None),
+    ("G2 ... and only for a moment", SETTLE,
+     "    window.setTimeout(() => sheet.remove(), SETTLE_MS);\n", "", [T_DOCK], None),
+    ("G3 ... where anything is drawn", SETTLE, "    if (!height) continue;\n", "", [T_DOCK], None),
+    ("G3b ... over what is docked", SETTLE, "z-index:30;", "z-index:5;", [T_DOCK], None),
     ("G4 ... as long as a double tap takes", SETTLE,
      "SETTLE_MS = 450;", "SETTLE_MS = 90;", [T_DOCK], None),
-    ("G5 ... as something runs out", USESETTLE, "before.stands) settle();", "before.stands) return;",
+    ("G5 ... as a rest runs out", USESETTLE, "if (ranOut && rest.form", "if (!ranOut && rest.form",
      [T_DOCK], None),
-    ("G5b ... and changes what is under the finger", USESETTLE, " && stands !== before.stands", "",
+    ("G5b ... and gives its place to something else", USESETTLE,
+     "if (ranOut && rest.form !== before.rest.form)", "if (ranOut)", [T_DOCK], None),
+    ("G5c ... by the clock, not by a tap", USESETTLE, " && rest.ends === before.rest.ends", "",
+     [T_DOCK, T_LAYOUT], None),
+    ("G5d ... once", USESETTLE, "rest.over && !before.rest.over &&", "rest.over &&", [T_DOCK], None),
+    ("G5e ... where it stood", USESETTLE, "settle([...before.places, ...places])", "settle(places)",
      [T_DOCK], None),
-    ("G5c ... by itself", USESETTLE, " && ranOut !== before.ranOut", "", [T_DOCK], None),
-    ("G5d ... and not as it starts again", USESETTLE, "ranOut !== '' && ", "", [T_DOCK], None),
-    ("G6 a workout says what has run out", ACTIVE,
-     "      <Settle ranOut={ranOut} stands={stands} />\n", "", [T_LAYOUT], None),
-    ("G6b ... a rest", ACTIVE, "[restOver && 'rest', holdOver", "[holdOver", [T_LAYOUT], None),
-    ("G6c ... or a hold", ACTIVE, "[restOver && 'rest', holdOver && 'hold']", "[restOver && 'rest']",
+    ("G5f ... and where the numbers are now", USESETTLE, "settle([...before.places, ...places])",
+     "settle(before.places)", [T_DOCK], None),
+    ("G6 a workout says when its rest is over", ACTIVE, "over={restOver} form", "over={false} form",
      [T_LAYOUT], None),
-    ("G6d ... with the numbers where the rest was", ACTIVE,
-     "[bottom.rest, held === null].join", "[held === null].join", [T_LAYOUT], None),
-    ("G6e ... or Start again where Stop was", ACTIVE,
-     "[bottom.rest, held === null].join", "[bottom.rest].join", [T_LAYOUT], None),
+    ("G6b ... which rest", ACTIVE, "<Settle ends={resting?.endsAt ?? null}", "<Settle ends={null}",
+     [T_LAYOUT], None),
+    ("G6c ... and how it stands", ACTIVE, "over={restOver} form={bottom.rest}",
+     "over={restOver} form={null}", [T_LAYOUT], None),
+    ("G7 Start again takes none for a moment where Stop was", HOLD, "if (knurl && ranOut",
+     "if (!knurl && ranOut", [T_HOLD, T_LAYOUT], None),
+    ("G7b ... as the hold runs out, not as it is stopped", HOLD,
+     "const ranOut = finished !== null && hold?.held === null;", "const ranOut = finished !== null;",
+     [T_HOLD, T_LAYOUT], None),
+    ("G7c ... nor as a page opens with one run out", HOLD, "const had = useRef(ranOut);",
+     "const had = useRef(false);", [T_HOLD], None),
+    ("G7d ... and as the next one does", HOLD, "    had.current = ranOut;\n", "", [T_HOLD], None),
 
     # A double tap presses one thing.
     ("N1 the second half of a double tap presses nothing, all over the app", APP,
@@ -297,13 +315,15 @@ MUTATIONS = [
      "      {bottom.rest === null || bottom.rest === 'in-dock' ? null : restIn(bottom.rest)}\n      {wholeWorkout}\n",
      [T_LAYOUT], None),
     ("Q2 ... one line once its exercise is scrolled past", ACTIVE,
-     "    past,\n    rest: resting", "    past: false,\n    rest: resting", [T_LAYOUT], None),
+     "    past,\n    stays,\n", "    past: false,\n    stays,\n", [T_LAYOUT], None),
+    ("Q2b ... and as it was, over, where the page would drop", ACTIVE,
+     "    past,\n    stays,\n", "    past,\n    stays: false,\n", [T_LAYOUT], None),
     ("Q3 ... running", BOTTOM, " && !state.panelAnywhere && !state.past;\n", " && !state.panelAnywhere;\n",
      [T_BOTTOM], None),
     ("Q4 ... or over", BOTTOM, "  const docked = dock && !state.past;", "  const docked = dock;",
      [T_BOTTOM], None),
     ("Q4b ... with a place kept for it in the numbers", BOTTOM,
-     "rest: docked ? 'in-dock' : 'line', place: true }", "rest: docked ? 'in-dock' : 'line', place: docked }",
+     "rest: docked ? 'in-dock' : 'line', place: dock }", "rest: docked ? 'in-dock' : 'line', place: docked }",
      [T_BOTTOM], None),
     ("Q4c ... on the screen", ACTIVE, "{bottom.place && here ? (", "{bottom.docked && here ? (", [T_LAYOUT], None),
     ("Q4d ... as high as it was", ACTIVE, " style={bottom.docked ? undefined : { height: room }}", "",
@@ -311,10 +331,18 @@ MUTATIONS = [
     ("Q5 an exercise is back well into the screen, not where it left", PAST,
      "edge.bottom < BACK ? was : HERE", "edge.bottom < underBar() ? was : HERE", [T_PAST], None),
     ("Q6 ... and past only once nothing of it shows", PAST,
-     "  if (edge.bottom >= underBar()) return was;", "  if (edge.bottom >= underBar() + 70) return was;",
+     "edge.bottom < underBar() ? { ...HERE, past: true }",
+     "edge.bottom < underBar() + 70 ? { ...HERE, past: true }", [T_PAST], None),
+    ("Q6b ... where giving way moves nothing on the page", PAST, "  if (atEnd) return", "  if (!large) return",
      [T_PAST], None),
-    ("Q6b ... where giving way moves nothing on the page", PAST,
-     "large && below() < large.offsetHeight ? was : ", "", [T_PAST], None),
+    ("Q6c ... nor where the numbers show from behind the rest", PAST,
+     "was.stays || edge.bottom <= large.getBoundingClientRect().top ? STAYS : HERE", "STAYS", [T_PAST], None),
+    ("Q6d ... still so a little way back", PAST, "return was.stays || edge", "return edge", [T_PAST], None),
+    ("Q6e ... on a page that scrolls", PAST, " && window.scrollY > 0;", ";", [T_PAST], None),
+    ("Q6f ... with another exercise looked at too", PAST, "return atEnd ? STAYS : HERE;", "return HERE;",
+     [T_PAST], None),
+    ("Q6g ... seen at once as a list opens", PAST,
+     "    document.addEventListener('toggle', see, true);\n", "", [T_PAST], None),
     ("Q7 ... followed as the page scrolls", PAST,
      "    window.addEventListener('scroll', see, { passive: true });\n", "", [T_PAST], None),
     ("Q7b ... and as what is on it changes", PAST, "    see();\n", "", [T_PAST], None),
@@ -418,7 +446,15 @@ MUTATIONS = [
     ("V11 ... and no longer once it is gone", USEDOCK,
      "      document.documentElement.style.removeProperty('--k-strip');\n", "", [T_DOCK], None),
     ("V12 ... measured again as the screen turns", USEDOCK,
-     "    window.addEventListener('resize', measure);\n", "", [T_DOCK], None),
+     "    window.addEventListener('resize', resized);\n", "", [T_DOCK], None),
+    ("V13 a phone that is turned leaves the page where it was", USEDOCK,
+     "      window.scrollTo(0, at);\n", "", [T_DOCK], None),
+    ("V13b ... and a keyboard leaves it to itself", USEDOCK,
+     "      if (window.innerWidth === width) return;\n", "", [T_DOCK], None),
+    ("V13c ... where it was before the browser moved it", USEDOCK,
+     "if (window.innerWidth === width) at = window.scrollY;", "at = window.scrollY;", [T_DOCK], None),
+    ("V13d ... as far as it had been scrolled", USEDOCK,
+     "    window.addEventListener('scroll', scrolled, { passive: true });\n", "", [T_DOCK], None),
 ]
 
 

@@ -81,8 +81,9 @@ const inSight = (part: Locator) =>
     return seen / rows;
   });
 
-/** What the clock has just changed at the bottom takes no press for a moment. */
-const settled = (page: Page) => expect(page.locator('[data-settling]')).toHaveCount(0);
+/** What the clock has just changed takes no press for a moment, nor does a page planning again. */
+const settled = (page: Page) =>
+  expect(page.locator('[data-settling], [data-testid="calibration-overlay"]')).toHaveCount(0);
 
 /** A finger that comes down again sooner may be the second half of a double tap. */
 const aMoment = (page: Page) => page.waitForTimeout(600);
@@ -388,6 +389,7 @@ test.describe('the bottom of a workout in Knurl', () => {
     const made = await count();
     await logger.getByTestId('log-set').click();
     await settled(page);
+    await page.evaluate(() => window.scrollTo(0, 0));
     while ((await rest.getAttribute('data-done')) === 'false') await less.click();
     // The line has no −15 s left to hold the focus: Continue does.
     await expect(page.getByTestId('skip-rest')).toBeFocused();
@@ -542,6 +544,95 @@ test.describe('the bottom of a workout in Knurl', () => {
     expect(await inSight(rest)).toBeGreaterThan(0.9);
   });
 
+  test('what the clock changes by itself takes no press for a moment, and drops no page', async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await page.clock.resume();
+    await begin(page);
+    const rest = page.getByTestId('rest-timer');
+    const skip = page.getByTestId('skip-rest');
+    const longer = rest.getByRole('button', { name: '+15 s' });
+    const middle = async (part: Locator) => {
+      const { x, y, width, height } = (await part.boundingBox())!;
+      return { x: x + width / 2, y: y + height / 2 };
+    };
+    /** The next set is logged, and its rest has a second or two left. */
+    const nearlyOver = async () => {
+      await aMoment(page);
+      await page.getByTestId('log-set').first().click();
+      await expect(rest).toHaveAttribute('data-form', 'large');
+      await settled(page);
+      const [, minutes, seconds] = /(\d+):(\d\d)/.exec((await rest.getAttribute('aria-label'))!)!;
+      await page.clock.fastForward((Number(minutes) * 60 + Number(seconds) - 4) * 1000);
+    };
+    /** What a press there meets: before the rest gives the bottom up, as it does, and after. */
+    const meets = (at: { x: number; y: number }) =>
+      page.evaluate(async ({ x, y }) => {
+        const frame = () => new Promise((drawn) => requestAnimationFrame(drawn));
+        const there = () => {
+          const top = document.elementFromPoint(x, y);
+          if (top?.hasAttribute('data-settling')) return 'nothing';
+          return top?.closest('button')?.textContent ?? 'the page';
+        };
+        const met = [there()];
+        while (document.querySelector('[data-form="large"]')) await frame();
+        met.push(there());
+        while (document.querySelector('[data-settling]')) await frame();
+        return [...met, there()];
+      }, at);
+
+    await nearlyOver();
+    const [before, first, then] = await meets(await middle(longer));
+    expect([before, first], 'the numbers come up').toEqual(['+15 s', 'nothing']);
+    expect(then, 'and take a press again').not.toBe('nothing');
+    await expect(rest).toHaveAttribute('data-form', 'in-dock');
+    await skip.click();
+
+    // The page scrolled up a little, the numbers have their own place on it: it is what comes up.
+    const list = page.getByText('Whole workout', { exact: true });
+    await list.click();
+    await nearlyOver();
+    const finger = await middle(longer);
+    const early = page.getByRole('button', { name: 'End workout early' });
+    await page.evaluate((by) => window.scrollBy(0, by), (await middle(early)).y - finger.y);
+    await expect(rest).toHaveAttribute('data-form', 'large');
+    const [over, under, after] = await meets(finger);
+    expect([over, under], 'the page comes up').toEqual(['+15 s', 'nothing']);
+    expect(after, 'and takes one again').not.toBe('nothing');
+    await list.click();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await skip.click();
+
+    // At the end of the page there is nothing under it to come up: the page would drop instead.
+    await nearlyOver();
+    await page.evaluate(() => window.scrollTo(0, 99_999));
+    const from = await middle(list);
+    await expect(rest).toHaveAttribute('data-done', 'true');
+    await page.waitForTimeout(1500);
+    await expect(rest).toHaveAttribute('data-form', 'large');
+    expect(await middle(list), 'the page stays').toEqual(from);
+    await expect(skip).toHaveText('Continue');
+    await skip.click();
+    await expect(rest).toHaveCount(0);
+  });
+
+  test('a phone that is turned keeps its place on the page', async ({ page }) => {
+    await begin(page);
+    const { width, height } = page.viewportSize()!;
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await page.waitForTimeout(300);
+    for (const size of [
+      { width: height, height: width },
+      { width, height },
+    ]) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(500);
+      const at = await page.evaluate(() => window.scrollY);
+      expect(Math.abs(at - 300), `${size.width}x${size.height}`).toBeLessThan(60);
+    }
+  });
+
   test('nothing in use is under something else, on any of three phones', async ({ page }) => {
     test.setTimeout(60_000);
     await page.clock.install();
@@ -566,6 +657,9 @@ test.describe('the bottom of a workout in Knurl', () => {
           }
         };
         await page.setViewportSize(phone);
+        // Another width leaves the page where it was, once it has heard of it.
+        await page.waitForTimeout(200);
+        await page.evaluate(() => window.scrollTo(0, 0));
         await tops(page);
         await seen(atOnce);
         await page.evaluate(() => window.scrollTo(0, 100));
@@ -608,6 +702,7 @@ test.describe('the bottom of a workout in Knurl', () => {
     await page.getByTestId('notes-tab').click();
 
     // The rest is over: the numbers again, with its line over the tools.
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.clock.fastForward(10 * 60_000);
     await expect(rest).toHaveAttribute('data-form', 'in-dock');
     await onEachPhone(
