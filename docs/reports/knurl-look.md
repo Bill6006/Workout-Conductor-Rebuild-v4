@@ -1,7 +1,7 @@
 # The Knurl look, its accent colors, and the way back to Classic (2026-12-23)
 
-Built on the owner's word of 2026-12-23, outside the rounds, as its own chunk. YELLOW: waiting for
-the owner's phone review, like every round since 2026-10-11.
+Built on the owner's word of 2026-12-23, outside the rounds, as its own chunk. Live since 2026-12-24 (`769bf53`).
+YELLOW: waiting for the owner's phone review, like every round since 2026-10-11.
 
 ## The ask
 
@@ -204,8 +204,10 @@ Synthetic lifters only.
   wheels and the length changing nothing, the docks on three phones, a finger's double taps, the rest in
   sight wherever the page is scrolled, a superset's too, what a tap opens, text twice as large, the
   contrast.
-- GitHub, on the build that shipped: 4510 unit tests in 701 files, the 177 local-day tests in two time
-  zones, 825 screen tests again in Knurl, and 513 browser tests (25 more are skipped by design).
+- GitHub, on the build that shipped (`769bf53`, Deploy Pages run 51551412395): 4544 unit tests in 702
+  files, the 177 local-day tests in two time zones, 855 screen tests again in Knurl, and 525 browser
+  tests (31 more are skipped by design). The whole browser suite in Classic, on the owner's computer:
+  490 passed + 29 skipped by design. Live suite from the owner's machine: under way as this was written.
 - **Reverts:** `tools/reverts/mutate-knurl-look.py`, 189 entries, every one caught.
 
 ## Review on the phone

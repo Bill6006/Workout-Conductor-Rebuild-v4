@@ -5,23 +5,6 @@ first; it holds the rules. This file holds the state and the steps._
 
 ## 1. The exact stopping point
 
-### In progress on 2026-12-24: the Knurl look, on the branch `feat/knurl-look`, not live
-
-On the owner's word of 2026-12-23: a second look on the same app, five accent colors, and Settings,
-Look, to change them or go back to Classic. It is built, tested and has been through five reviews; the
-sixth was under way as this was written. `docs/reports/knurl-look.md` has the design, the rules, what
-is known and accepted, and the checks; `src/engine`, `src/catalog` and `src/data` are untouched.
-
-If this note is still here, what is left:
-
-1. The branch's last commit green in CI, and every entry of `tools/reverts/mutate-knurl-look.py` caught.
-2. The browser suite in Classic too: `E2E_LOOK=classic npx playwright test`.
-3. `git push origin feat/knurl-look:main` (a fast-forward), the Deploy Pages run, the live marker and the
-   live suite.
-4. In one docs commit (`[skip ci]`): the report's totals, `PROJECT_STATUS.md`, the build named in
-   `docs/reports/consolidated-phone-review.md` (blocks 1P and 2H are Knurl's), and this note turned into
-   a "Live" line below. The gate stays YELLOW.
-
 ### Later on 2026-10-31, from the owner's machine (supersedes the states below)
 
 On the owner's word ("Begin Maintenance 34 and then continue through the remaining approved
@@ -70,6 +53,11 @@ first:
   455 passed + 19 skipped by design; one long screenshot walk ran past its 30 s while the
   computer was busy and passed 3 of 3 given 90 s, and the 10 PWA tests that wait on it ran after it
   (5 passed, 5 skipped by design, counted here).
+- **Live: `769bf53`, the Knurl look** (`docs/reports/knurl-look.md`), on the owner's word of 2026-12-23: a
+  second look on the same app, five accent colors, and Settings, Look, to change them or go back to
+  Classic. Classic is a promise: its rules are never edited, only Knurl's block at the end of each
+  stylesheet. Every screen's tests run in both looks (`scripts/test-knurl.mjs`). Deploy Pages run
+  51551412395; the live marker reads `769bf53`. Live suite from the owner's machine: under way as this was written.
 - **Live: `f87cc7b`, the plate drawing** (`docs/reports/plate-drawing.md`): the plates and the
   bar drawn as the owner's reference draws them. Deploy Pages run 45111300899; the live marker
   reads `f87cc7b`. Live suite from the owner's machine: 431 passed + 14 skipped by design; 5 failed and the PWA projects (10) were held back by them. Two failures timed out loading the live page. The third, a coach test on all three widths, ran in the last hour of a Sunday: it seeds its sessions 7 to 28 days back in 24-hour days, and across the 1 November clock change the oldest fell on a Monday, in the same week as the next, leaving three weeks of training where the card needs four (the app read the dates rightly; a test-clock fault, outside this change). After midnight both specs passed, 27 of 27, and the PWA projects 5 passed + 5 skipped by design.
