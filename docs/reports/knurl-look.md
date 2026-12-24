@@ -164,9 +164,13 @@ A sixth found those fixed, Classic the same in 29 states and 133 presses at rand
 2. +15 s pressed in the second after "Go", as the rest gave way, was lost;
 3. a run of taps on −15 s that went on after the rest was over could log a set (found while it ran).
 
-All three are fixed. Left as they are, since at worst a press is lost once and the next counts: for the
-450 ms after a rest has run out, what the finger's own tap or swipe has just brought up takes no press,
-nor does what was less than half in sight. Each fix has its own test.
+All three are fixed, each fix in this section has its own test, and a last check of them on two phones
+found nothing new. Left as they are, since at worst a press is lost once and the next counts, or a sheet
+opens:
+
+- for the 450 ms after a rest has run out, what the finger's own tap or swipe has just brought up takes no
+  press, nor does what was less than half in sight;
+- from then on, a press on the place where the large rest had its +15 s is for what stands there by now.
 
 ## Measured
 
@@ -186,7 +190,7 @@ Synthetic lifters only.
   Knurl adds is written down in the test.
 - **Scrolling** costs about the same per frame: Today 0.6 ms in Classic and 1.0 in Knurl, a workout 2.8
   and 3.0, of the 16.7 a frame has.
-- **Size:** the code is 1428 KB (1404 before; 425 zipped, 416 before), the styles 199 KB (82 before; 33
+- **Size:** the code is 1431 KB (1404 before; 426 zipped, 416 before), the styles 198 KB (82 before; 33
   zipped, 15 before), with one typeface of 232 KB and three small pictures of metal, 28 KB together. The
   whole app, exercise pictures included, went from 7.6 to 8.0 MB.
 

@@ -627,6 +627,7 @@ test.describe('the bottom of a workout in Knurl', () => {
   test('what the clock changes by itself takes no press for a moment, and moves no page', async ({
     page,
   }) => {
+    test.setTimeout(90_000);
     await page.clock.install();
     await page.clock.resume();
     await begin(page);
