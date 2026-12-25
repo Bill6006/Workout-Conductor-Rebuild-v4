@@ -65,6 +65,8 @@ export function syntheticRecord(
     prs: [],
     // What its time fit cut: the plans after it spare those muscles (Maintenance 34).
     ...(workout.fitCut ? { fitCut: [...workout.fitCut] } : {}),
+    // What the Physique Goal changed of it: the days after are chosen as if it had not.
+    ...(workout.physiqueShift ? { physiqueShift: { ...workout.physiqueShift } } : {}),
     entries: allEntries(workout.blocks).map((entry) => ({
       exerciseId: entry.exerciseId,
       // The week's extra exposure of a lift to push counts as one in the days after it (item 44).

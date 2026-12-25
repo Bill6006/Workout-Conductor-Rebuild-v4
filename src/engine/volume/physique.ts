@@ -97,6 +97,12 @@ export function customShare(count: number): number {
   return count <= CUSTOM_FULL ? MAIN : MODEST;
 }
 
+/** The profile as the lifter's goals alone have it, with no physique on top. */
+export const withoutPhysique = (profile: UserProfile): UserProfile => ({
+  ...profile,
+  physique: undefined,
+});
+
 /** The physique the profile holds: Balanced where it holds none. */
 export function physiqueGoalOf(profile: Pick<UserProfile, 'physique'>): PhysiqueGoal {
   return profile.physique?.goal ?? 'balanced';

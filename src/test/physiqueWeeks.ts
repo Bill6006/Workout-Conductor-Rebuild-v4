@@ -11,10 +11,12 @@ import {
 } from '../core/validation/profile';
 import type { WorkoutRecord } from '../core/validation/workoutRecord';
 import { splitOrder } from '../engine/planning/splitOrder';
-import { plannedRecord, todaysNeedOf, weekModel } from '../engine/planning/weekModel';
+import { owedToday, plannedRecord, weekModel } from '../engine/planning/weekModel';
 import { liftedAsPlanned } from '../engine/planning/weeklyPlan';
 import { recoveryWindows, tooSoonToday } from '../engine/recovery/recovery';
-import { INDIRECT_SET_WEIGHT } from '../engine/volume/weeklyVolume';
+import { physiqueMuscles } from '../engine/volume/physique';
+import { INDIRECT_SET_WEIGHT, weeklyTargets } from '../engine/volume/weeklyVolume';
+import { keepsWork } from '../engine/workoutGenerator/physiqueSpare';
 import { allEntries, type DurationChoice, type GeneratedWorkout } from '../engine/workout/types';
 import { generateWorkout, type GenerationConstraints } from '../engine/workoutGenerator/generate';
 
@@ -96,13 +98,7 @@ export function needToday(
   history: readonly WorkoutRecord[],
   now: string,
 ): Partial<Record<MuscleId, number>> {
-  const week = weekModel({ profile, location: GYM, history, now });
-  const owed: Partial<Record<MuscleId, number>> = {};
-  for (const muscle of MUSCLE_IDS) {
-    const need = todaysNeedOf(week.muscles[muscle]);
-    if (need >= 1) owed[muscle] = Math.round(need * 2) / 2;
-  }
-  return owed;
+  return owedToday(weekModel({ profile, location: GYM, history, now })) ?? {};
 }
 
 /**
@@ -236,14 +232,9 @@ export function plannedWeeks(
       if (!profile.schedule.availableDays.includes(WEEKDAYS[day]!)) continue;
       const now = new Date(2026, 8, FIRST_MONDAY + week * 7 + day, 0, minuteOf()).toISOString();
       const order = splitOrder({ profile, location: place, history, now });
-      const model = weekModel({ profile, location: place, history, now, order });
-      const owed: Partial<Record<MuscleId, number>> = {};
-      for (const muscle of MUSCLE_IDS) {
-        const need = todaysNeedOf(model.muscles[muscle]);
-        if (need >= 1) owed[muscle] = Math.round(need * 2) / 2;
-      }
+      const owed = owedToday(weekModel({ profile, location: place, history, now, order }));
       const constraints = {
-        ...(Object.keys(owed).length > 0 ? { carry: owed } : {}),
+        ...(owed ? { carry: owed } : {}),
         ...(order ? { splitOrder: order } : {}),
       };
       const workout = generateWorkout({
@@ -285,6 +276,68 @@ export function weeklySets(days: readonly PlannedDay[], muscle: MuscleId): numbe
 export function averageSets(days: readonly PlannedDay[], muscle: MuscleId): number {
   const weeks = weeklySets(days, muscle);
   return weeks.reduce((sum, sets) => sum + sets, 0) / weeks.length;
+}
+
+/** Two runs' averages a week apart by less than this read the same: a set in four weeks. */
+const ABOUT = 0.25 + 1e-9;
+
+/**
+ * What a physique cost the same weeks (docs/research/physique-delivery.md), as lines to read; empty
+ * where it kept every promise: the sessions as the goals have them, no muscle down where it ends
+ * under its own week (one the goals name, under the higher target they set it), nothing from the legs
+ * and the core, and the lifts of more than one joint, the minutes and the recovery as they were.
+ */
+export function costsOf(
+  profile: UserProfile,
+  plain: readonly PlannedDay[],
+  shaped: readonly PlannedDay[],
+): string[] {
+  const costs: string[] = [];
+  const order = (days: readonly PlannedDay[]) => templatesOf(days).map((week) => week.join(' '));
+  if (order(plain).join(' | ') !== order(shaped).join(' | ')) {
+    costs.push(`the sessions: ${order(plain).join(' | ')} > ${order(shaped).join(' | ')}`);
+  }
+  const targets = weeklyTargets(profile);
+  for (const muscle of MUSCLE_IDS) {
+    const was = averageSets(plain, muscle);
+    const is = averageSets(shaped, muscle);
+    if (is >= was - ABOUT) continue;
+    if (!keepsWork(muscle) && is >= targets[muscle]) continue;
+    costs.push(`${muscle}: ${was.toFixed(2)} > ${is.toFixed(2)} sets, of ${targets[muscle]}`);
+  }
+  const compounds = (days: readonly PlannedDay[]) =>
+    days
+      .flatMap((day) => allEntries(day.workout.blocks))
+      .filter((entry) => getExercise(entry.exerciseId)?.compound)
+      .reduce((sum, entry) => sum + entry.sets.filter((set) => set.kind === 'working').length, 0);
+  if (compounds(shaped) < compounds(plain)) {
+    costs.push(`compound sets: ${compounds(plain)} > ${compounds(shaped)}`);
+  }
+  const minutes = (days: readonly PlannedDay[]) =>
+    days.reduce((sum, day) => sum + day.workout.duration.estimatedMinutes, 0) / days.length;
+  if (minutes(shaped) > minutes(plain) + 1.5) {
+    costs.push(`minutes: ${minutes(plain).toFixed(1)} > ${minutes(shaped).toFixed(1)}`);
+  }
+  const soon = (days: readonly PlannedDay[]) => days.filter((day) => day.tooSoon.length > 0).length;
+  if (soon(shaped) > soon(plain)) costs.push(`too soon: ${soon(plain)} > ${soon(shaped)} days`);
+  return costs;
+}
+
+/**
+ * What a physique brought, in sets a week each, the muscles it names that were short of its target
+ * without it; one with its week already, as the arms often have, gives and takes nothing.
+ */
+export function gainOf(
+  profile: UserProfile,
+  plain: readonly PlannedDay[],
+  shaped: readonly PlannedDay[],
+): number {
+  const targets = weeklyTargets(profile);
+  const short = physiqueMuscles(profile).filter(
+    (muscle) => averageSets(plain, muscle) < targets[muscle],
+  );
+  const more = (muscle: MuscleId) => averageSets(shaped, muscle) - averageSets(plain, muscle);
+  return short.reduce((sum, muscle) => sum + more(muscle), 0) / Math.max(1, short.length);
 }
 
 /** Each week's sessions by template, in order. */

@@ -19,6 +19,8 @@ import {
   type LegDay,
   type SessionLegs,
 } from '../volume/legWeek';
+import { withoutPhysique } from '../volume/physique';
+import { asTheGoalsHadIt } from '../volume/physiqueShift';
 import { goalWeights, INDIRECT_SET_WEIGHT, weeklyTargets } from '../volume/weeklyVolume';
 import {
   generateWorkout,
@@ -329,7 +331,13 @@ const keptRecord = (day: PlannedWorkout, order: SplitOrder | null): WorkoutRecor
  * week it builds (with nothing too soon, none can be).
  */
 export function splitOrder(input: SplitOrderInput): SplitOrder | null {
-  const { profile, location, history, now } = input;
+  const { location, now } = input;
+  // The week ordered is the one the lifter's goals give, as the session each day brings is
+  // (`sessionFor`): read on the physique's own sets, a week was ordered another way than the goals
+  // had it, and the legs lost sets for it. The physique's changes work nothing too soon that the
+  // plan did not (`givePlaces`).
+  const profile = withoutPhysique(input.profile);
+  const history = input.history.map(asTheGoalsHadIt);
   // With more days ticked than sessions a week, the days trained are the lifter's pick, not the
   // first ones ticked the plan reads: an order read there gave Wednesday the upper day Monday had,
   // and the week trained no lower day (the review of Maintenance 38).

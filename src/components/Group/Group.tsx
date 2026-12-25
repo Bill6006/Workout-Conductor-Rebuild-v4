@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { RowIcon, type RowIconName } from '../RowIcon/RowIcon';
+import { RowOpenContext } from './rowOpen';
 import styles from './Group.module.css';
 
 /**
@@ -124,7 +125,7 @@ export function DisclosureRow({
           aria-labelledby={headerId}
           hidden={!open}
         >
-          {children}
+          <RowOpenContext.Provider value={open}>{children}</RowOpenContext.Provider>
         </div>
       ) : null}
     </div>

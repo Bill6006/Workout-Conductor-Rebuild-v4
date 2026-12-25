@@ -2,6 +2,12 @@
 
 _Research for the Physique Goal, 2026-12-06. EB = evidence-based, PJ = product judgement._
 
+**Changed on 2026-12-24:** how the plan delivers what this page asks for is now in `physique-delivery.md`.
+The lifter's goals alone choose each day's session, its lifts and what is trimmed for time; a muscle gives
+sets only while it keeps its own weekly target; and a whole isolation lift can give its place. Which
+muscles, how much more and the evidence for both stand as written here. Under "The places changed", 1 to 3
+and 6 describe the rules before that, and so do the tables under "Measured".
+
 The owner's brief, 2026-12-06: "Add a Physique Goal layer that influences muscle priorities for
 visual proportion ... Use the best available current resistance-training evidence for hypertrophy,
 muscle prioritization, and volume allocation. Where research does not establish an exact ideal
@@ -35,10 +41,9 @@ account a later paper gives of it. No retracted trial is used.
   anatomy; no trial shows a wider waist from oblique training.
 - **Nothing else changes (PJ, on the owner's brief).** Recovery, readiness, pain, safety and
   progression read no physique. The layer is one set of weights at the place every engine already
-  reads a muscle's priority, with two limits on how far it reaches: a muscle's share counts toward
-  the day's session only where that session's sets would take the muscle no further past the
-  physique's week than the physique adds to it, and a set moves only from a lift every muscle of
-  which keeps what the day owes it.
+  reads a muscle's priority, with two limits on how far it reaches: the goals alone choose the day's
+  session, and a set moves only from muscles that keep their own weekly target
+  (`physique-delivery.md`).
 
 ## 1. Which muscles make a V-taper
 
@@ -219,7 +224,7 @@ far, the smallest change was made there, and it is said below.
 | Engine                                                                                | How it reads the physique                                                                                  | Changed?           |
 | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------ |
 | A muscle's rank for the day                                                           | Its share counts while it is short of the physique's week and last trained three calendar days ago or more | **Yes:** see 1     |
-| The day's session                                                                     | Scores the split's sessions on the muscles' ranks                                                          | **Yes:** see 2     |
+| The day's session                                                                     | Read it until 2026-12-24; the goals alone choose it now                                                    | **Yes:** see 2     |
 | The time fit                                                                          | Trims the lowest-valued lift first, a lift's value read from its muscles' ranks                            | No                 |
 | The week's need                                                                       | What today owes each muscle: its weekly target less what is done and planned                               | No                 |
 | The catch-up and the second workout                                                   | Built from muscles short of their weekly target, the largest share short first                             | No                 |
@@ -240,7 +245,8 @@ far, the smallest change was made there, and it is said below.
    goals alone rank it. Left to rank every day, Bigger lower body brought the lower session
    back 48 hours on, the legs still inside their recovery windows, and trained 30 sets of quads a
    week against the 13 it asks (the review).
-2. **The day's session** (`chooseTemplate`). A session moves several sets at once (a lower day
+2. **The day's session** (`chooseTemplate`). _Replaced on 2026-12-24: the goals alone choose it._ A
+   session moves several sets at once (a lower day
    gives the quads ten); the physique asks for one to three more a week. So a named muscle's share
    counts in a session's score only where the session's sets would take it no further past the
    physique's week than the physique adds to that week, and only once something was trained in the
@@ -274,7 +280,8 @@ far, the smallest change was made there, and it is said below.
    stands: it takes back the plan, never the save. Undo after any other change puts the need back
    with the plan, as before. A plan begun, a copy loaded, a deload week and a day off the plan keep
    what they have.
-6. **A set moved in a full session** (`physiqueMove.ts`). The need goes only into the minutes a
+6. **A set moved in a full session** (`physiqueMove.ts`). _Since 2026-12-24 only from muscles that keep
+   their own weekly target, and a whole lift's place can go too (`physique-delivery.md`)._ The need goes only into the minutes a
    session has spare, so in a session that fills its length a muscle the lifter chose to build took
    nothing more. For a muscle the physique emphasises, still owed a set by the week and free to take
    one by the need's own rule (outside its recovery window, on a day open to it):
@@ -309,6 +316,8 @@ far, the smallest change was made there, and it is said below.
      the plan. With no physique chosen nothing moves.
 
 ## Measured
+
+_Before 2026-12-24. What the plan gives now is in `physique-delivery.md`._
 
 Weeks planned as the store plans them (the split's order read, the week's need carried), each
 session trained as planned; the last six weeks of nine read, from Monday the 6th of July 2026, so

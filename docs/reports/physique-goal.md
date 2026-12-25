@@ -368,22 +368,6 @@ short:
 
 ## Review on the phone
 
-In a Chrome Incognito tab at the live URL, tap **Use defaults and skip setup**: the tab has its own
-empty storage and no cloud token, so nothing here reaches your own plan or history. The default
-goals are Build muscle with Bigger arms.
-
-1. **Settings**, **Physique goal** (right after Goals). Pick **V-taper / athletic**. The lines under
-   it: side delts 13 sets a week (10 without it), lats 13 (10), upper chest 12 (10), biceps 14 (13),
-   triceps 14 (13); what it changes and what it never overrides; **The research**, folded.
-2. **Today**: the first session is **Push + arms** whatever the day, and its lateral raise goes from
-   3 sets to 4 or 5. **Why this workout** calls the side delts a physique priority, "0 of 13 weekly
-   sets"; from Monday to Wednesday it also says which lift gave a set ("A set moved from Cable
-   Triceps Pushdown to Incline Dumbbell Press: ..."). **Plan** lists the same sessions as before: the
-   physique changes which session comes only once a week has been trained.
-3. **Settings**, **Physique goal**, **Custom emphasis**: tap six muscles. The line says "6 picked, the
-   most it takes. Take one off to add another.", and a seventh does not go in. Take one off, and
-   another does. The row in Settings names three and counts the rest ("Custom: chest, lats, quads
-   and 3 more").
-4. Back to **Balanced muscular**: Today is the first plan again, the lateral raise at 3 sets.
-
-Close the Incognito tab: everything in it goes.
+The card and the plan changed on 2026-12-25 (`docs/reports/physique-delivery.md`): the goals choose every
+session, the card shows the plan's own sets beside the targets, and no muscle gives below its own target. The
+steps to run are on that page, and in `docs/reports/consolidated-phone-review.md` (1N, 2I and 3H).

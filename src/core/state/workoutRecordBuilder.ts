@@ -197,6 +197,8 @@ export function buildWorkoutRecord(session: WorkoutSession, options: RecordOptio
       : {}),
     // What the plan's time fit cut: the next plans spare those muscles (Maintenance 34).
     ...(workout.fitCut && workout.fitCut.length > 0 ? { fitCut: [...workout.fitCut] } : {}),
+    // What the Physique Goal changed of the plan: the sessions after it are chosen as if it had not.
+    ...(workout.physiqueShift ? { physiqueShift: { ...workout.physiqueShift } } : {}),
     prs: [],
   };
   // The split's order it was trained in, where it trained the day the order gave it: the order holds

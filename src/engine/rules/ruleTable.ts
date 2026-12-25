@@ -519,6 +519,38 @@ export const RULES = {
     'In a session that fills its length, at most two sets move to lifts for emphasised muscles the week is short of, each from an isolation lift every muscle of which keeps what today owes it with the set gone: the first sets for a muscle short of its week are worth more than one more for a covered muscle (41343037). Two keeps the session the plan built.',
   ),
 
+  // A whole lift's place given to the Physique Goal (docs/research/physique-delivery.md).
+  physiquePlaces: rule(
+    2,
+    'lifts a session',
+    'direction research, size judgement',
+    'At most two isolation lifts a session give their place to a muscle the physique names that is short of its week: a set is worth more there than to a muscle past its own weekly target (41343037), which it keeps. Two of seven leaves the session the one the split has.',
+  ),
+  physiquePlaceShare: rule(
+    0.5,
+    'of the sets given up',
+    'judgement',
+    'A place is given only where the muscle it is for gains at least half as many sets as the lift gave up, of those the week still asks for: three sets of the triceps for one of the upper chest is no use of them, even where the week can spare them.',
+  ),
+  physiquePlaceSets: rule(
+    2,
+    'sets',
+    'judgement',
+    'The least the week still owes a muscle for a lift of its own to come in: the fewest sets the plan gives any lift.',
+  ),
+  physiqueLiftSets: rule(
+    5,
+    'sets',
+    'judgement',
+    'The most sets a lift is taken to by the ones given to it: the most the plan gives any lift.',
+  ),
+  physiquePlaceTries: rule(
+    12,
+    'plans',
+    'judgement',
+    'How many places are built and read for each one given, the most growth by the curve first: a limit on the work of planning a day.',
+  ),
+
   // The leg week (docs/research/week-reading-and-leg-weeks.md): the most sets the split's sessions,
   // each at its own, bring the quads, hamstrings or glutes in any seven days, where the split has more
   // than one session without them to give instead (`legWeekMost`).

@@ -30,7 +30,6 @@ import {
   computeMusclePriorities,
   computeWeeklyVolume,
   goalWeights,
-  unsharedPriorities,
   weeklyTargets,
 } from './weeklyVolume';
 
@@ -587,12 +586,6 @@ describe('the week’s ranking', () => {
       computeExposure(history, NOW),
     ).find((priority) => priority.muscle === muscle)!;
   const taper = base({ physique: physique('v-taper') });
-  const unshared = (profile: UserProfile, history: ReturnType<typeof raised>, muscle: MuscleId) =>
-    unsharedPriorities(
-      profile,
-      computeWeeklyVolume(history, NOW),
-      computeExposure(history, NOW),
-    ).find((priority) => priority.muscle === muscle)!;
 
   it('ranks a physique muscle up while its week is short and it has had its days', () => {
     // Six of the thirteen sets, three days ago: the share, and the deficit read on the thirteen.
@@ -628,28 +621,6 @@ describe('the week’s ranking', () => {
     expect(read(taper, raised(6, 3), 'side-delts').weight).toBeGreaterThan(
       read(base(), raised(6, 3), 'side-delts').weight,
     );
-  });
-
-  it('reads a muscle without its share for a session the physique does not bring forward', () => {
-    // Ranked as the goals rank it, its week still read against the physique's thirteen sets.
-    const short = raised(6, 3);
-    expect(unshared(taper, short, 'side-delts').weight).toBe(1.54);
-    expect(read(taper, short, 'side-delts').weight).toBe(1.84);
-    expect(read(base(), short, 'side-delts').weight).toBe(1.4);
-    // Inside its days, or with its week in, as the goals alone read it, as the shared reading is.
-    for (const history of [raised(6, 1), raised(13, 3)]) {
-      expect(unshared(taper, history, 'side-delts').weight).toBe(
-        read(base(), history, 'side-delts').weight,
-      );
-    }
-    // A muscle the physique does not name, and every muscle with no physique: one reading.
-    expect(unshared(taper, short, 'quads')).toEqual(read(taper, short, 'quads'));
-    const none = (profile: UserProfile) =>
-      unsharedPriorities(profile, computeWeeklyVolume(short, NOW), computeExposure(short, NOW));
-    expect(none(base())).toEqual(
-      computeMusclePriorities(base(), computeWeeklyVolume(short, NOW), computeExposure(short, NOW)),
-    );
-    expect(unshared(taper, short, 'side-delts').weeklyTarget).toBe(13);
   });
 
   it('keeps the week’s target and the reason on a muscle it does not rank up today', () => {

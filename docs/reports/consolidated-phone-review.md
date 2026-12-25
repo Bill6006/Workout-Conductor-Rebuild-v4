@@ -371,14 +371,17 @@ it, every other day off.
 
 ### 1N. The Physique Goal
 
-1. **Settings**, **Physique goal** (right after Goals): pick **V-taper / athletic**. Under it: side
-   delts and lats 13 sets a week (10 without it), upper chest 12 (10), biceps and triceps 14 (13);
-   what it changes, and that it never overrides how you recover or progress.
-2. **Today**: the first session is **Push + arms** whatever the day, and its lateral raise goes from 3
-   sets to 4 or 5. **Why this workout** calls the side delts a physique priority.
+1. **Settings**, **Physique goal** (right after Goals): pick **V-taper / athletic**. A table comes under
+   it, **Sets a week**, with **Without it**, **Your plan** and **Target** for its five muscles. The plan's
+   numbers come in within seconds, and depend a little on the weekday. The side delts have two or three
+   sets more in **Your plan** than **Without it**; the lats and the upper chest the same or up to two more.
+   The triceps have about four fewer than without it and the biceps the same or up to two fewer, both still
+   14 or more, their target.
+2. **Today** and **Plan**: the first workout and the week's sessions are the ones **Balanced muscular**
+   gives. The goals choose them, and a first day has nothing spare to move.
 3. **Settings**, **Physique goal**, **Custom emphasis**: tap six muscles. "6 picked, the most it
-   takes", and a seventh does not go in. Take one off, and another does.
-4. Back to **Balanced muscular**: Today is the first plan again, the lateral raise at 3 sets.
+   takes. Take one off to add another.", and a seventh does not go in. The table follows your picks.
+4. Back to **Balanced muscular**: "No muscle is asked for more: the week goes where your goals put it."
 
 ### 1O. The sore-joint swap
 
@@ -532,6 +535,13 @@ Look only. Change no setting, place, weight or schedule, and never touch the tok
    stands out as it comes. Say if anything is now too small, or still easy to miss.
 3. **Settings**, **Look**: keep the look and the accent you like. It stays on this phone.
 
+### 2I. The Physique Goal on your own log
+
+1. **Settings**, **Physique goal**, with the choice you have: the table reads your own log and goals.
+   **Your plan** is what the next three weeks give each muscle, beside what they would give **Without it**.
+   Where a row is short of its **Target**, the lines under the table say why. Only look: changing nothing
+   here changes nothing.
+
 ## Part 3: as it comes up in your training
 
 ### 3A. On a day your schedule ticks
@@ -622,6 +632,15 @@ Before you train (the app chooses the day's workout, and Maintenance 31):
    any change gave back the sets the app had added for what the week was short of, on some lifts from
    2 to 4.
 
+### 3H. A day the Physique Goal has a say in
+
+1. On **Today**, **Why this workout** says what it moved and why it could: "A set moved from Cable Triceps
+   Pushdown to Lateral Raise: your physique goal asks the week for more side delts, and it already has the
+   triceps covered.", or one lift "in place of" another. The lift named has that set. On **Progress**, the
+   muscle called covered has its sets for the last seven days, today's among them.
+2. Shorten or ease such a day, or leave a lift out of it: the physique's sets go home first. No other lift
+   loses more than it would have without a physique, and the rest of the day keeps its order.
+
 ## What closes each gate
 
 | Gate | Closed by |
@@ -629,7 +648,7 @@ Before you train (the app chooses the day's workout, and Maintenance 31):
 | The Knurl look, its accents and the way back to Classic | 1P, 2H |
 | The sets of a lift that comes in part way (the sore-joint swap) | 1O |
 | The planning limits | 2G, 3G |
-| The Physique Goal | 1N |
+| The Physique Goal, and what it delivers | 1N, 2I, 3H |
 | The plate drawing | 1M |
 | The final polish | 1L |
 | The cross-place report's fix | 1K, 3F |

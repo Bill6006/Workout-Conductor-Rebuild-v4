@@ -1602,7 +1602,8 @@ REANCHORED = {
         "    .optional()\n    .catch(undefined),\n  /**\n   * A reserve check (Maintenance 27, item 43)",
         "    .optional(),\n  /**\n   * A reserve check (Maintenance 27, item 43)", None),
     "34y2 ... at the plan's own count under the new settings": (
-        "      Math.min(MAX_WORKING_SETS, sets),", "      working,", None),
+        "      sets,\n      entry.restSeconds,\n      {\n        shift: rir",
+        "      working,\n      entry.restSeconds,\n      {\n        shift: rir", 1),
     "34y3 ... and the new settings' effort": (
         "        shift: rir - prescriptionToday(next, exercise, entry.role).rir,\n", "", None),
     "40i the set logger asks before logging": (

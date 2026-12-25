@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { requireExercise } from '../../catalog/exercises/catalog';
-import { TRAINING_ROLES } from '../../catalog/exercises/exerciseSchema';
+import { registerCustomExercises, requireExercise } from '../../catalog/exercises/catalog';
+import { TRAINING_ROLES, type CatalogExercise } from '../../catalog/exercises/exerciseSchema';
+import type { MuscleId } from '../../catalog/muscles/muscles';
 import type { UserProfile, Weekday } from '../../core/validation/profile';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import {
@@ -27,6 +28,7 @@ import { recoveryWindows, tooSoonToday } from '../recovery/recovery';
 import { muscleCoverage } from '../scoring/analytics';
 import { interpretFatigue } from '../recovery/fatigue';
 import { analyzeStrategy } from '../strategy/strategy';
+import { physiqueEmphasis } from '../volume/physique';
 import { allEntries, type GeneratedWorkout } from '../workout/types';
 import { dropCarried, generateWorkout, physiqueFit, sessionDose } from './generate';
 import { isPhysiqueMoveLine, physiqueMoveLine } from './physiqueMove';
@@ -131,15 +133,18 @@ describe('recovery and readiness over the physique', () => {
       duration: 'default',
       constraints: {
         templateId: 'upper',
-        carry: needToday(threeDays, history, friday),
+        // The side delts the one short of the physique's own, and the triceps owed so much that they
+        // spare one set, and no whole lift's place.
+        carry: { ...needToday(threeDays, history, friday), 'upper-chest': 0, triceps: 6.5 },
         ...constraints,
       },
     });
 
-  it('gives the side delts a set more when they are rested', () => {
+  it('gives the side delts more when they are rested', () => {
     const rested = upperDay(log);
     expect(carriedFor(rested)).toContain('side-delts');
-    expect(workingSetsOf(rested, 'lateral-raise')).toBe(4);
+    // Three of its own, and the ones they were given.
+    expect(workingSetsOf(rested, 'lateral-raise')).toBeGreaterThan(3);
   });
 
   it('gives them none while they are inside their recovery window, though the week still owes them', () => {
@@ -218,7 +223,7 @@ describe('recovery and readiness over the physique', () => {
         'catch-up',
         (muscle) => sessionDose(taper, muscle),
       ).muscles.map((item) => item.muscle);
-    expect(muscles(trained)[0]).toBe('side-delts');
+    expect(muscles(trained)).toContain('side-delts');
     // Tuesday evening's lateral raises: the side delts wait, and the rest of the catch-up stands.
     const sore = muscles([...trained, done(clockAt(22, 18), 'lateral-raise', 3, 1)]);
     expect(sore).not.toContain('side-delts');
@@ -418,7 +423,9 @@ describe('a set moved, when the day later holds it back', () => {
   log = [...log, plannedRecord(monday, first), done(clockAt(21, 17), 'lateral-raise', 2, 2)];
   const wednesday = clockAt(23);
   const day = (profile: UserProfile) => {
-    const carry = needToday(profile, log, wednesday);
+    // Owed so much today, the triceps can spare one set and no more: one set moves, where a whole
+    // lift's place would go to the side delts (`givePlaces`).
+    const carry = { ...needToday(profile, log, wednesday), triceps: 6.5 };
     const plan = generateWorkout({
       profile,
       location: GYM,
@@ -884,16 +891,17 @@ describe('a set moved, coming back to a lift the day eases for good', () => {
     ...taper,
     schedule: { ...taper.schedule, weeklyFrequency: days.length, availableDays: days },
   };
-  const { history } = trainWeeks(fourDays, 2);
-  const now = clockAt(22);
-  const carry = needToday(fourDays, history, now);
+  const { history } = trainWeeks(fourDays, 3);
+  const now = clockAt(28);
+  // An upper day that owes the side delts a set more than their lift has, which the biceps can spare.
+  const carry = { 'side-delts': 4, biceps: 3, triceps: 6 };
   const plan = generateWorkout({
     profile: fourDays,
     location: GYM,
     history,
     now,
     duration: 'default',
-    constraints: { carry },
+    constraints: { carry, templateId: 'upper' },
   });
   const entries = allEntries(plan.blocks);
   const block = plan.blocks.find((candidate) =>
@@ -1006,87 +1014,125 @@ describe('a set moved, coming back to a lift the day eases for good', () => {
 });
 
 describe('a pinned lift that gave a set, left at its floor', () => {
-  // The re-check's second pass: a Foundation lifter on Bigger upper body, Monday to Friday at 75
-  // minutes. "Make it harder" plans the day again, and the pushdown (two sets at the plan's level,
-  // three on the harder day) gives a set to the bench press. Both pinned, "Make it easier" leaves
-  // the pushdown at its floor: it took its set home, and the bench press kept it too.
-  const days: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
-  const base = lifter({ experience: 'beginner', programStyle: 'foundation' });
-  const profile = withPhysiqueGoal(
-    {
-      ...base,
-      schedule: {
-        ...base.schedule,
-        weeklyFrequency: days.length,
-        availableDays: days,
-        typicalDurationMinutes: 75,
-      },
-    },
-    'upper-body',
-  );
-  const { history } = trainWeeks(profile, 2);
-  const now = clockAt(24);
-  const carry = needToday(profile, history, now);
-  const plan = generateWorkout({
-    profile,
-    location: GYM,
-    history,
-    now,
-    duration: 'default',
-    constraints: { carry },
-  });
+  // The re-check's second pass: Bigger upper body on four days. "Make it harder" plans the day again,
+  // and the curl gives a set to the bench press. Both pinned, "Make it easier" leaves the curl at its
+  // floor: it took its set home, and the bench press kept it too.
+  const days: Weekday[] = ['mon', 'tue', 'thu', 'fri'];
+  const base = lifter();
+  const now = clockAt(21);
   type State = { workout: GeneratedWorkout; constraints: SessionConstraints };
-  const step = (from: State, trigger: RecalibrationTrigger): State => {
-    const result = recalibrate({
-      trigger,
-      workout: from.workout,
-      completed: emptyCompleted(),
-      lockedEntryIds: [],
-      currentEntryId: null,
-      duration: 'default',
+  type Carry = NonNullable<SessionConstraints['carry']>;
+  /** A day of the split owing so much, the changes made to it, and the lift that gave a set there. */
+  const dayOf = (goal: 'upper-body' | 'v-taper', templateId: string, carry: Carry) => {
+    const profile = withPhysiqueGoal(
+      {
+        ...base,
+        schedule: { ...base.schedule, weeklyFrequency: days.length, availableDays: days },
+      },
+      goal,
+    );
+    const { history } = trainWeeks(profile, 2);
+    const workout = generateWorkout({
       profile,
       location: GYM,
-      loading: { missingPlates: [] },
       history,
-      constraints: from.constraints,
-      reason: 'review',
-      timestamp: now,
+      now,
+      duration: 'default',
+      constraints: { carry, templateId },
     });
-    if (!result.ok) throw new Error(result.error);
-    return { workout: result.workout, constraints: result.constraints ?? from.constraints };
+    const step = (from: State, trigger: RecalibrationTrigger): State => {
+      const result = recalibrate({
+        trigger,
+        workout: from.workout,
+        completed: emptyCompleted(),
+        lockedEntryIds: [],
+        currentEntryId: null,
+        duration: 'default',
+        profile,
+        location: GYM,
+        loading: { missingPlates: [] },
+        history,
+        constraints: from.constraints,
+        reason: 'review',
+        timestamp: now,
+      });
+      if (!result.ok) throw new Error(result.error);
+      return { workout: result.workout, constraints: result.constraints ?? from.constraints };
+    };
+    const start: State = { workout, constraints: { ...emptyConstraints(), carry } };
+    return { start, step };
   };
-  const harder = step(
-    { workout: plan, constraints: { ...emptyConstraints(), carry } },
-    { type: 'intensity', direction: 'harder' },
-  );
-  const entries = allEntries(harder.workout.blocks);
-  const pushdown = entries.find(
-    (entry) => entry.exerciseId === 'cable-triceps-pushdown' && entry.gave !== undefined,
-  );
-  const bench = entries.find((entry) => entry.id === pushdown?.gave?.to);
   const setsOf = (state: State, id: string | undefined) =>
     allEntries(state.workout.blocks)
       .find((entry) => entry.id === id)
       ?.sets.filter((set) => set.kind === 'working').length;
-  const easier = (start: State) =>
-    [
-      { type: 'pin', entryId: pushdown?.id ?? '', pinned: true },
-      { type: 'pin', entryId: bench?.id ?? '', pinned: true },
-      { type: 'intensity', direction: 'easier' },
-    ].reduce((state, trigger) => step(state, trigger as RecalibrationTrigger), start);
+  /** The lift that gave a set, and the one that has it. */
+  const movedIn = ({ workout }: State) => {
+    const entries = allEntries(workout.blocks);
+    const giver = entries.find((entry) => entry.gave !== undefined);
+    return { giver, taker: entries.find((entry) => entry.id === giver?.gave?.to) };
+  };
+  const pinBoth = (state: State): RecalibrationTrigger[] =>
+    Object.values(movedIn(state)).map((entry) => ({
+      type: 'pin',
+      entryId: entry?.id ?? '',
+      pinned: true,
+    }));
 
-  it('the day: made harder, the pushdown gives the bench press a set', () => {
+  // An upper day that owes the chest, and the arms so much that one of them spares a set.
+  const upper = dayOf('upper-body', 'upper', { chest: 14, biceps: 5, triceps: 7.5 });
+  const harder = upper.step(upper.start, { type: 'intensity', direction: 'harder' });
+  const { giver: curl, taker: bench } = movedIn(harder);
+  const easier = (from: State) =>
+    [...pinBoth(harder), { type: 'intensity', direction: 'easier' } as const].reduce(
+      upper.step,
+      from,
+    );
+
+  it('the day: made harder, the curl gives the bench press a set', () => {
+    expect(curl?.exerciseId).toBe('ez-bar-curl');
     expect(bench?.exerciseId).toBe('barbell-bench-press');
-    expect(setsOf(harder, pushdown?.id)).toBe(2);
+    expect(setsOf(harder, curl?.id)).toBe(2);
   });
 
   it('undoes the move at both ends: the bench press gives the set up too', () => {
     const moved = easier(harder);
     const unmovedDay = easier({ ...harder, workout: withMovesUndone(harder.workout) });
-    expect(setsOf(moved, pushdown?.id)).toBe(setsOf(unmovedDay, pushdown?.id));
+    expect(setsOf(moved, curl?.id)).toBe(setsOf(unmovedDay, curl?.id));
     expect(setsOf(moved, bench?.id)).toBe(setsOf(unmovedDay, bench?.id));
     expect(allEntries(moved.workout.blocks).some((entry) => entry.carriedFrom !== undefined)).toBe(
       false,
+    );
+    // Nor does what the physique changed of the plan name either of them.
+    const shift = moved.workout.physiqueShift?.lifts ?? {};
+    expect(harder.workout.physiqueShift?.lifts).toHaveProperty('ez-bar-curl');
+    expect(shift).not.toHaveProperty('ez-bar-curl');
+    expect(shift).not.toHaveProperty('barbell-bench-press');
+  });
+
+  it('... so the day made easier and back again is the day with no set moved', () => {
+    // The V-taper's push day: the pushdown gives the lateral raise a set. Kept through the easier day,
+    // it came back with the next change as the raise's own.
+    const push = dayOf('v-taper', 'push-arms', {
+      ...{ chest: 10, biceps: 3, triceps: 4, lats: 10 },
+      'side-delts': 6,
+    });
+    const { giver, taker } = movedIn(push.start);
+    expect([giver?.exerciseId, taker?.exerciseId]).toEqual([
+      'cable-triceps-pushdown',
+      'lateral-raise',
+    ]);
+    const back = (from: State) =>
+      [
+        ...pinBoth(push.start),
+        { type: 'intensity', direction: 'easier' } as const,
+        { type: 'intensity', direction: 'harder' } as const,
+      ].reduce(push.step, from);
+    const moved = back(push.start);
+    const unmoved = back({ ...push.start, workout: withMovesUndone(push.start.workout) });
+    const ids = allEntries(unmoved.workout.blocks).map((entry) => entry.id);
+    expect(ids.map((id) => [id, setsOf(moved, id)])).toEqual(
+      ids.map((id) => [id, setsOf(unmoved, id)]),
     );
   });
 });
@@ -1099,23 +1145,19 @@ describe('a lift kept through a day made harder', () => {
   const base = withPhysiqueGoal(lifter(), 'upper-body');
   const profile: UserProfile = {
     ...base,
-    schedule: {
-      ...base.schedule,
-      weeklyFrequency: days.length,
-      availableDays: days,
-      typicalDurationMinutes: 75,
-    },
+    schedule: { ...base.schedule, weeklyFrequency: days.length, availableDays: days },
   };
   const { history } = trainWeeks(profile, 2);
-  const now = clockAt(22);
-  const carry = needToday(profile, history, now);
+  const now = clockAt(21);
+  // An upper day that owes the upper chest, and the arms so much that each spares one set.
+  const carry = { 'upper-chest': 14, biceps: 3, triceps: 6.5 };
   const plan = generateWorkout({
     profile,
     location: GYM,
     history,
     now,
     duration: 'default',
-    constraints: { carry },
+    constraints: { carry, templateId: 'upper' },
   });
   const unmoved = withMovesUndone(plan);
   const curl = allEntries(plan.blocks).find(
@@ -1257,6 +1299,43 @@ describe('a lift the physique never changes', () => {
     expect(mainLift(plan(strength))).toBe('back-squat');
     expect(mainLift(plan(picked))).toBe('back-squat');
     expect(setsFor(plan(picked), 'glutes')).toBe(setsFor(plan(strength), 'glutes'));
+  });
+
+  it('nor for a lift of their own that gives the physique more, and takes nothing', () => {
+    // As good a press as the bench press, with the upper chest worked as well: for any other slot the
+    // V-taper would pick it.
+    const press = {
+      ...requireExercise('barbell-bench-press'),
+      id: 'custom-low-incline-press',
+      name: 'Low Incline Press',
+      aliases: [],
+      secondaryMuscles: ['front-delts', 'upper-chest'] as MuscleId[],
+    };
+    registerCustomExercises([press]);
+    try {
+      const strength: UserProfile = {
+        ...lifter(),
+        goals: { primary: 'strength', secondary: 'none' },
+      };
+      const shaped = withPhysiqueGoal(strength, 'v-taper');
+      const mainLift = (profile: UserProfile) => {
+        const plan = generateWorkout({
+          profile,
+          location: GYM,
+          history: [],
+          now: clockAt(7),
+          duration: 'default',
+          constraints: { templateId: 'upper' },
+        });
+        return allEntries(plan.blocks).find(({ role }) => role === 'primary-strength')?.exerciseId;
+      };
+      const fit = (exercise: CatalogExercise) => physiqueFit(exercise, physiqueEmphasis(shaped));
+      expect(fit(press)).toBeGreaterThan(fit(requireExercise('barbell-bench-press')));
+      expect(mainLift(strength)).toBe('barbell-bench-press');
+      expect(mainLift(shaped)).toBe('barbell-bench-press');
+    } finally {
+      registerCustomExercises([]);
+    }
   });
 });
 

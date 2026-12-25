@@ -7,6 +7,7 @@ import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import type { LearnedResets } from '../learned/resets';
 import { focusSatisfiedBy, type CoachFocus } from './focus';
 import type { LastingSwap } from './lastingSwaps';
+import { withoutPhysique } from '../volume/physique';
 import { INDIRECT_SET_WEIGHT, computeExposure, weeklyTargets } from '../volume/weeklyVolume';
 import {
   allEntries,
@@ -44,6 +45,8 @@ export interface MuscleWeek {
   plannedToday: number;
   /** The goal's weekly sets for the muscle. */
   target: number;
+  /** What the lifter's goals alone ask of it, where the Physique Goal asks for more on top. */
+  ownTarget?: number;
   /** Days since the muscle was last trained directly, as elapsed time; null when never. */
   daysSince: number | null;
   /** The same, leaving today's workouts out: the 48 hours before today (the review of round M). */
@@ -76,7 +79,22 @@ export const shortfallOf = (muscle: MuscleWeek): number =>
 export const todaysNeedOf = (muscle: MuscleWeek): number =>
   Math.max(0, muscle.target - muscle.done - (muscle.planned - muscle.plannedToday));
 
-function emptyWeek(targets: Record<MuscleId, number>): Record<MuscleId, MuscleWeek> {
+/**
+ * What today's plan is given of the week's need (Maintenance 34): the sets it owes each muscle, to
+ * the half set a synergist counts for, a muscle owed less than a set left out; null with none owed.
+ */
+export function owedToday(week: WeekModel): Partial<Record<MuscleId, number>> | null {
+  const owed: Partial<Record<MuscleId, number>> = {};
+  for (const muscle of MUSCLE_IDS) {
+    const need = todaysNeedOf(week.muscles[muscle]);
+    if (need >= 1) owed[muscle] = Math.round(need * 2) / 2;
+  }
+  return Object.keys(owed).length > 0 ? owed : null;
+}
+
+function emptyWeek(profile: UserProfile): Record<MuscleId, MuscleWeek> {
+  const targets = weeklyTargets(profile);
+  const own = weeklyTargets(withoutPhysique(profile));
   return Object.fromEntries(
     MUSCLE_IDS.map((muscle) => [
       muscle,
@@ -87,6 +105,7 @@ function emptyWeek(targets: Record<MuscleId, number>): Record<MuscleId, MuscleWe
         planned: 0,
         plannedToday: 0,
         target: targets[muscle],
+        ...(targets[muscle] > own[muscle] ? { ownTarget: own[muscle] } : {}),
         daysSince: null,
         daysBefore: null,
       },
@@ -129,6 +148,8 @@ export function plannedRecord(date: string, workout: GeneratedWorkout): WorkoutR
     // What its time fit cut, as a saved session keeps it: the plans after it spare those muscles
     // (Maintenance 34).
     ...(workout.fitCut ? { fitCut: [...workout.fitCut] } : {}),
+    // What the Physique Goal changed of it: the days after are chosen as if it had not.
+    ...(workout.physiqueShift ? { physiqueShift: { ...workout.physiqueShift } } : {}),
     entries: allEntries(workout.blocks).map((entry) => ({
       exerciseId: entry.exerciseId,
       sets: entry.sets
@@ -190,7 +211,7 @@ export function weekModel(input: {
   const { profile, location, history, now } = input;
   const week = localWeekKey(now);
   const today = localDayKey(now);
-  const muscles = emptyWeek(weeklyTargets(profile));
+  const muscles = emptyWeek(profile);
   const trained = new Set<string>();
   for (const record of history) {
     if (record.startedAt > now || localWeekKey(record.startedAt) !== week) continue;

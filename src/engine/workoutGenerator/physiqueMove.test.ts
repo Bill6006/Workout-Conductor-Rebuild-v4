@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { requireExercise } from '../../catalog/exercises/catalog';
 import type { TrainingRole } from '../../catalog/exercises/exerciseSchema';
-import type { MuscleId } from '../../catalog/muscles/muscles';
+import { MUSCLE_IDS, type MuscleId } from '../../catalog/muscles/muscles';
 import { RULES } from '../rules/ruleTable';
 import { PHYSIQUE_PRESETS, type PhysiqueEmphasis } from '../volume/physique';
+import type { WeeklyVolume } from '../volume/weeklyVolume';
 import type { BlockKind, SetPrescription, WorkoutBlock, WorkoutEntry } from '../workout/types';
 import { WorkoutEntrySchema } from '../workout/workoutSchema';
 import {
@@ -12,9 +13,10 @@ import {
   physiqueMoveLine,
   physiqueMoveLines,
   settleGiven,
-  withMoveLines,
   type MoveContext,
 } from './physiqueMove';
+import { withPhysiqueLines } from './physiquePlace';
+import { spares } from './physiqueSpare';
 
 /**
  * A set moved for the Physique Goal (docs/research/physique-goal.md), rule by rule, on plans made by
@@ -62,6 +64,11 @@ const allSets = (blocks: readonly WorkoutBlock[]) =>
 
 type Need = Partial<Record<MuscleId, number>>;
 
+const each = <T>(value: T) =>
+  Object.fromEntries(MUSCLE_IDS.map((muscle) => [muscle, value])) as Record<MuscleId, T>;
+/** Every muscle with its week and more behind it: what today owes it alone says what it can spare. */
+const PLENTY: WeeklyVolume = each({ direct: 30, indirect: 0 });
+
 /** The step run on these lifts, each its own block, in a session with room for `limit` sets. */
 function moved(
   lifts: WorkoutEntry[],
@@ -79,6 +86,7 @@ function moved(
     takes: (_block, entry, muscle) =>
       requireExercise(entry.exerciseId).primaryMuscles.includes(muscle),
     untouchable: () => false,
+    spares: spares({ carry, targets: each(10), weeks: [PLENTY], keeps: () => false }),
     isDone: () => false,
     value: () => 0,
     fits: () => allSets(blocks) <= limit,
@@ -211,19 +219,20 @@ describe('the lift that gives a set', () => {
     expect(given(lift('ez-bar-curl', 4, 'finisher'))).toBe(true);
   });
 
-  it('keeps every muscle it works directly at what today owes it', () => {
-    // The biceps are owed two of the curl's three sets: one to spare.
+  it('keeps every muscle it works directly at what today owes it, within half a set', () => {
+    // The biceps are owed two of the curl's three sets: one to spare. Half a set short is what a
+    // muscle the need leaves out may be too.
     expect(given(lift('ez-bar-curl', 3), { ...OWED, biceps: 2 })).toBe(true);
-    // Owed all three, or two and a half: none to spare.
+    expect(given(lift('ez-bar-curl', 3), { ...OWED, biceps: 2.5 })).toBe(true);
+    // Owed all three: none to spare.
     expect(given(lift('ez-bar-curl', 3), { ...OWED, biceps: 3 })).toBe(false);
-    expect(given(lift('ez-bar-curl', 3), { ...OWED, biceps: 2.5 })).toBe(false);
   });
 
   it('keeps every muscle it works secondarily too: half a set of it goes with the set', () => {
     // The review: the curl gave a set the forearms were short of. Three sets of curls are a set and
     // a half for the forearms.
-    expect(given(lift('ez-bar-curl', 3), { ...OWED, forearms: 1 })).toBe(true);
-    expect(given(lift('ez-bar-curl', 3), { ...OWED, forearms: 1.5 })).toBe(false);
+    expect(given(lift('ez-bar-curl', 3), { ...OWED, forearms: 1.5 })).toBe(true);
+    expect(given(lift('ez-bar-curl', 3), { ...OWED, forearms: 2 })).toBe(false);
     // The leg curl works the calves secondarily: short of their week, it gives none.
     const legs = (carry: Need) =>
       moved(
@@ -234,7 +243,31 @@ describe('the lift that gives a set', () => {
         PHYSIQUE_PRESETS['lower-body'],
       )('leg-curl').gave !== undefined;
     expect(legs({ quads: 5 })).toBe(true);
-    expect(legs({ quads: 5, calves: 1.5 })).toBe(false);
+    expect(legs({ quads: 5, calves: 2 })).toBe(false);
+  });
+
+  it('is none that works a muscle under its own weekly target, whatever today owes it', () => {
+    // The owner, 2026-12-24: emphasis on some muscles never leaves another neglected. The curl works
+    // the forearms at half: short of their week, they lose nothing.
+    const week = (sets: Partial<Record<MuscleId, number>>): WeeklyVolume => ({
+      ...PLENTY,
+      ...Object.fromEntries(
+        Object.entries(sets).map(([muscle, direct]) => [muscle, { direct, indirect: 0 }]),
+      ),
+    });
+    const after = (weeks: WeeklyVolume[], keeps: MuscleId[] = []) =>
+      given(lift('ez-bar-curl', 3), OWED, {
+        spares: spares({
+          carry: OWED,
+          targets: each(10),
+          weeks,
+          keeps: (muscle) => keeps.includes(muscle),
+        }),
+      });
+    expect(after([week({ biceps: 8, forearms: 9 })])).toBe(true);
+    expect(after([week({ biceps: 7.5, forearms: 9 })])).toBe(false);
+    expect(after([week({ biceps: 8, forearms: 8.5 })])).toBe(false);
+    expect(after([week({})], ['forearms'])).toBe(false);
   });
 
   it('is never a lift the plan holds, one stopped, one with a drop set, or one in a circuit', () => {
@@ -461,6 +494,8 @@ describe('what the plan says of a set moved', () => {
     expect(isPhysiqueMoveLine(line)).toBe(true);
     expect(isPhysiqueMoveLine('Trimmed one set from EZ-Bar Curl.')).toBe(false);
     expect(isPhysiqueMoveLine('A set moved from EZ-Bar Curl to Lateral Raise.')).toBe(false);
+    // Nor one of another kind that starts the same way.
+    expect(isPhysiqueMoveLine(`${line} The rest stays.`)).toBe(false);
   });
 
   it('is read from the plan as it stands: none for a set no longer held', () => {
@@ -476,13 +511,13 @@ describe('what the plan says of a set moved', () => {
     // The stale line of another move goes, and the plan's other steps stay, the move's last.
     const stale = physiqueMoveLine('Cable Triceps Pushdown', 'Lateral Raise', ['triceps'], 'lats');
     expect(
-      withMoveLines(['Trimmed one set from Leg Curl.', stale], blocks, requireExercise),
+      withPhysiqueLines(['Trimmed one set from Leg Curl.', stale], { blocks }, requireExercise),
     ).toEqual(['Trimmed one set from Leg Curl.', line]);
     // The link broken at either end: no line.
     delete raise.carriedFrom;
     expect(physiqueMoveLines(blocks, requireExercise)).toEqual([]);
     expect(
-      withMoveLines(['Trimmed one set from Leg Curl.', line], blocks, requireExercise),
+      withPhysiqueLines(['Trimmed one set from Leg Curl.', line], { blocks }, requireExercise),
     ).toEqual(['Trimmed one set from Leg Curl.']);
     raise.carriedFrom = ['e-ez-bar-curl'];
     delete curl.gave;

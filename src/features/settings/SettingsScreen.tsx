@@ -15,7 +15,6 @@ import { hasGymAccess, setGymAccess } from '../profile/draft';
 import { ExercisePreferencesEditor } from '../profile/editors/ExercisePreferencesEditor';
 import { GoalsEditor } from '../profile/editors/GoalsEditor';
 import { LimitationsEditor } from '../profile/editors/LimitationsEditor';
-import { PhysiqueEditor } from '../profile/editors/PhysiqueEditor';
 import { PushLiftEditor } from '../profile/editors/PushLiftEditor';
 import { ScheduleEditor } from '../profile/editors/ScheduleEditor';
 import { StyleEditor } from '../profile/editors/StyleEditor';
@@ -34,6 +33,7 @@ import { CoachSwitchesRows } from './CoachSwitchesRows';
 import { EquipmentPresets } from './EquipmentPresets';
 import { LifeMirrorRow } from './LifeMirrorRow';
 import { LookRows } from './LookRows';
+import { PhysiqueSettings } from './PhysiqueSettings';
 import { PlaceWeights } from './PlaceWeights';
 import { SnapshotsCard } from './SnapshotsCard';
 import { StorageCard } from './StorageCard';
@@ -112,7 +112,7 @@ export function SettingsScreen() {
                 summary={physiqueSummary(draft.profile)}
                 linked={section === 'physique'}
               >
-                <PhysiqueEditor draft={draft} onChange={editor.update} />
+                <PhysiqueSettings draft={draft} onChange={editor.update} />
               </DisclosureRow>
               <DisclosureRow
                 name="push"

@@ -2,9 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 import { ensureProfile, expectNoHorizontalOverflow } from './helpers';
 
 /**
- * The Physique goal (docs/research/physique-goal.md): chosen in Settings beside the goals, it says
- * what it asks of the week in sets and what it never overrides, it is saved like every row of Your
- * training, and the week and today's plan follow it.
+ * The Physique goal (docs/research/physique-goal.md, physique-delivery.md): chosen in Settings beside
+ * the goals, it says what it asks of the week in sets, what the lifter's own plan gives of that and
+ * what it never overrides, it is saved like every row of Your training, and the week and today's plan
+ * follow it.
  */
 
 async function settle(page: Page): Promise<void> {
@@ -12,6 +13,13 @@ async function settle(page: Page): Promise<void> {
 }
 
 const goals = (page: Page) => page.getByRole('radiogroup', { name: 'Physique goal' });
+/** The target of a muscle's row, the last cell of it. */
+const target = (page: Page, muscle: string) =>
+  page
+    .getByTestId('physique-targets')
+    .getByRole('row', { name: new RegExp(`^${muscle}`) })
+    .getByRole('cell')
+    .last();
 const saved = (page: Page) =>
   expect(page.getByTestId('settings-save-status')).toHaveText('Saved and verified on this device');
 
@@ -35,10 +43,24 @@ test.describe('the Physique goal', () => {
     await settle(page);
     await expect(page.getByTestId('row-physique')).toContainText('V-taper / athletic');
     const targets = page.getByTestId('physique-targets');
-    await expect(targets.getByRole('listitem')).toHaveCount(5);
-    await expect(targets).toContainText('Lats: 13 sets a week, 10 without it.');
-    await expect(targets).toContainText('Side delts: 13 sets a week, 10 without it.');
-    await expect(targets).toContainText('Upper chest: 12 sets a week, 10 without it.');
+    // A row for each muscle, under the heads: what the week gives without it, what this plan gives,
+    // and the target.
+    await expect(targets.getByRole('row')).toHaveCount(6);
+    await expect(target(page, 'Lats')).toHaveText('13');
+    await expect(target(page, 'Side delts')).toHaveText('13');
+    await expect(target(page, 'Upper chest')).toHaveText('12');
+    // The plan's own sets come in once the weeks ahead are planned, and are said to be the plan's.
+    for (const muscle of ['Lats', 'Side delts', 'Upper chest']) {
+      const cells = targets.getByRole('row', { name: new RegExp(`^${muscle}`) }).getByRole('cell');
+      // The plan's own come first, then those without it.
+      await expect(cells.nth(1)).toHaveText(/^\d+$/, { timeout: 30_000 });
+      await expect(cells.nth(0)).toHaveText(/^\d+$/, { timeout: 30_000 });
+      const [without, plan] = [await cells.nth(0).innerText(), await cells.nth(1).innerText()];
+      expect(Number(plan), muscle).toBeGreaterThanOrEqual(Number(without));
+    }
+    await expect(page.getByTestId('physique-plan-read')).toContainText(
+      'Your plan is the average of the next three weeks if you train every planned session.',
+    );
     // The V-taper asks no more of the abs or the obliques.
     await expect(targets).not.toContainText('Obliques');
     await expect(targets).not.toContainText('Abs');
@@ -105,10 +127,10 @@ test.describe('the Physique goal', () => {
       'false',
     );
     const targets = page.getByTestId('physique-targets');
-    await expect(targets.getByRole('listitem')).toHaveCount(6);
-    await expect(targets).toContainText('Lats: 12 sets a week, 10 without it.');
+    await expect(targets.getByRole('row')).toHaveCount(7);
+    await expect(target(page, 'Lats')).toHaveText('12');
     // The obliques are a priority only because the lifter picked them.
-    await expect(targets).toContainText('Obliques: 6 sets a week, 5 without it.');
+    await expect(target(page, 'Obliques')).toHaveText('6');
     await expect(page.getByTestId('row-physique')).toContainText(
       'Custom: chest, lats, quads and 3 more',
     );

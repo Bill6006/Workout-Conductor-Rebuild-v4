@@ -3,10 +3,21 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
 import { createDefaultLocations } from '../../core/validation/location';
-import { createDefaultProfile } from '../../core/validation/profile';
+import { createDefaultProfile, type UserProfile } from '../../core/validation/profile';
 import { Providers, TEST_NOW, createTestStore } from '../../test/testStore';
 
 vi.mock('../library/useCustomMedia', () => ({ useCustomMedia: () => null }));
+
+/** How often the plan's own sets were asked for (`usePlannedSets`); what they are is worked out. */
+const run = vi.hoisted(() => ({ asked: 0 }));
+vi.mock('../../engine/planning/weeksAhead', async (original) => {
+  const own = await original<typeof import('../../engine/planning/weeksAhead')>();
+  const setsAhead: typeof own.setsAhead = (...args) => {
+    run.asked += 1;
+    return own.setsAhead(...args);
+  };
+  return { ...own, setsAhead };
+});
 
 /**
  * The Physique goal row in Settings (docs/research/physique-goal.md): it sits with the goals, says
@@ -14,13 +25,14 @@ vi.mock('../library/useCustomMedia', () => ({ useCustomMedia: () => null }));
  * again from it. Synthetic data only.
  */
 
-async function settings(hash = '#/settings') {
+async function settings(hash = '#/settings', physique?: UserProfile['physique']) {
   const { store } = createTestStore();
   await store.hydrate();
   await store.completeOnboarding(
     {
       ...createDefaultProfile(TEST_NOW),
       goals: { primary: 'build-muscle', secondary: 'none' },
+      physique,
     },
     createDefaultLocations({ gymAccess: true }, TEST_NOW),
   );
@@ -80,12 +92,35 @@ describe('Settings’ Physique goal row', () => {
     expect(
       session.workout.musclePriorities.find((priority) => priority.muscle === 'lats')!.weeklyTarget,
     ).toBe(13);
-    expect(screen.getByTestId('physique-targets')).toHaveTextContent(
-      'Lats: 13 sets a week, 10 without it.',
+    // The week's sets for each muscle: without the physique, in the lifter's own plan, and its target.
+    const lats = within(screen.getByTestId('physique-targets')).getByRole('row', { name: /^Lats/ });
+    expect(within(lats).getAllByRole('cell')[2]).toHaveTextContent(/^13$/);
+    await waitFor(
+      () => {
+        for (const cell of within(lats).getAllByRole('cell')) {
+          expect(cell).toHaveTextContent(/^\d+(\.\d)?$/);
+        }
+      },
+      { timeout: 15_000 },
     );
     expect(screen.getByTestId('physique-keeps')).toHaveTextContent(
       'It never overrides how you recover or progress.',
     );
+  });
+
+  it('works the plan’s own sets out while it is open, and not once it is closed', async () => {
+    run.asked = 0;
+    await settings('#/settings', { goal: 'custom', emphasis: ['calves'] });
+    const user = userEvent.setup();
+    const row = await screen.findByTestId('row-physique');
+    await user.click(row);
+    await user.click(row);
+    expect(row).toHaveAttribute('aria-expanded', 'false');
+    // Past the moment an open row waits before it starts.
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 1_000))));
+    expect(run.asked).toBe(0);
+    await user.click(row);
+    await waitFor(() => expect(run.asked).toBeGreaterThan(0), { timeout: 4_000 });
   });
 
   it('opens from its own link', async () => {

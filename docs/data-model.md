@@ -154,6 +154,19 @@ That is what lets a backup written by a newer app version pass through an older 
     changed the Physique Goal, so Undo reads the week's need on the profile as it stands. Absent
     after any other change; a value this copy cannot read is dropped alone, never the plan kept for
     Undo. An older copy keeps it and puts the need back with the plan, as after any save.
+- What a physique delivers (2026-12-24, `docs/research/physique-delivery.md`) added two optional fields,
+  each dropped alone when unreadable, and extended no stored enum:
+  - The plan's `places`: the slots whose lift gave its place to a muscle the physique names (`slot`, `from`,
+    `for`, `sets`, and `to` where the day's own lift takes the sets). A rebuild asks for each of them
+    again, and gives back what the changed day cannot spare. Without it the day is laid out as the split
+    has it. An older copy keeps the field and its rebuild gives the slot its own lift back.
+  - The plan's and the workout's `physiqueShift`: beside the plan the goals alone give the day, each lift's
+    working sets (`lifts`: `sets` above 0 where the goals had more, with their `reps` and `rir`) and the
+    `minutes`. The choice of the next sessions reads the workout with it undone (`asTheGoalsHadIt`), and a
+    rebuild the lifts it keeps (`keptByTheGoals`). It is read afresh at each rebuild. It is no training log:
+    volume, records, recovery and progression never read it. A workout without it, or from an older copy, is
+    read as it was trained. One with a number no plan holds (over 20 sets, 100 reps or 240 minutes) is
+    dropped alone.
 - The planning-limits round (2026-12-22) added two optional fields to the record a lift keeps under
   the day's ease (`eased`, and `stopped.record` with it), each dropped alone when unreadable, and
   extended no stored enum: `carried` and `carriedFor`, how many of the record's sets the week's need

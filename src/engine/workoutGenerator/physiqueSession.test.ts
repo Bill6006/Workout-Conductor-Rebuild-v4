@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { requireExercise } from '../../catalog/exercises/catalog';
 import type { MuscleId } from '../../catalog/muscles/muscles';
 import type { UserProfile, Weekday } from '../../core/validation/profile';
+import type { WorkoutRecord } from '../../core/validation/workoutRecord';
+import { splitOrder } from '../planning/splitOrder';
+import { asTheGoalsHadIt } from '../volume/physiqueShift';
 import {
   GYM,
   averageSets,
@@ -15,19 +17,14 @@ import {
   withPhysiqueGoal,
   type PlannedDay,
 } from '../../test/physiqueWeeks';
-import { weeklyTargets } from '../volume/weeklyVolume';
-import { allEntries } from '../workout/types';
 import { generateWorkout } from './generate';
 
 /**
- * The session the Physique Goal may bring forward (docs/research/physique-goal.md, "The day's
- * session"): a muscle's share counts in a session's score only where the session's sets would take
- * it no further past the physique's week than the physique adds to that week, and only once
- * something has been trained in the last seven days. Weeks planned as the store plans them (the
- * split's order, the week's need) and trained as planned, each workout as long as planned; the last
- * six weeks of nine read. Every time is a clock time on this device, nine every morning: a steady week
- * to hold the rules to. What the physiques give a lifter whose times vary is in
- * physiqueRealTimes.test.ts. Synthetic data only.
+ * The day's session under the Physique Goal (docs/research/physique-delivery.md): the lifter's goals
+ * choose it, and the physique has no say. The days trained are read as the goals alone would have had
+ * them (`asTheGoalsHadIt`), so what the physique changes one day moves no session after it. Weeks
+ * planned as the store plans them (the split's order, the week's need) and trained as planned, each
+ * workout as long as planned. Every time is a clock time on this device. Synthetic data only.
  */
 
 const DEFAULT_DAYS: Weekday[] = ['mon', 'tue', 'thu', 'fri'];
@@ -35,118 +32,63 @@ const balanced = onDays(lifter(), DEFAULT_DAYS);
 const taper = withPhysiqueGoal(balanced, 'v-taper');
 const upper = withPhysiqueGoal(balanced, 'upper-body');
 const lower = withPhysiqueGoal(balanced, 'lower-body');
-/** The last six of nine weeks planned from an empty log. */
-const settled = (profile: UserProfile) => {
-  const days = plannedWeeks(profile, 9).days;
-  return days.slice(-6 * profile.schedule.weeklyFrequency);
-};
-const sorted = (days: readonly PlannedDay[]) => templatesOf(days).map((week) => [...week].sort());
+const picked = withPhysiqueGoal(balanced, 'custom', ['rear-delts', 'calves']);
 const LEGS: MuscleId[] = ['quads', 'hamstrings', 'glutes'];
 const legsTooSoon = (days: readonly PlannedDay[]) =>
   days.filter((day) => day.tooSoon.some((muscle) => LEGS.includes(muscle)));
 
-describe('the V-taper on the default four days, at nine every morning', () => {
-  const plain = settled(balanced);
-  const shaped = settled(taper);
-
-  it('turns the week into upper, lower, pull and push', () => {
-    for (const week of sorted(shaped)) {
-      expect(week).toEqual(['lower', 'pull-arms', 'push-arms', 'upper']);
+describe('the goals choose every session, whatever the physique', () => {
+  it('nine weeks from an empty log: each physique’s weeks have Balanced’s sessions, in its order', () => {
+    const plain = templatesOf(plannedWeeks(balanced, 9).days);
+    // Balanced rotates push, pull and lower.
+    expect(new Set(plain.flat())).toEqual(new Set(['push-arms', 'pull-arms', 'lower']));
+    for (const profile of [taper, upper, lower, picked]) {
+      const days = plannedWeeks(profile, 9).days;
+      expect(templatesOf(days), sessionsOf(days)).toEqual(plain);
     }
-    // Balanced rotates push, pull and lower, with no upper day.
-    expect(new Set(templatesOf(plain).flat())).toEqual(
-      new Set(['push-arms', 'pull-arms', 'lower']),
-    );
-  });
+  }, 120_000);
 
-  it('gives the lats and the side delts clearly more, the upper chest a little more', () => {
-    expect(averageSets(plain, 'lats')).toBeCloseTo(10.67, 2);
-    expect(averageSets(shaped, 'lats')).toBe(14);
-    expect(averageSets(plain, 'side-delts')).toBeCloseTo(6.33, 2);
-    expect(averageSets(shaped, 'side-delts')).toBeCloseTo(9.83, 2);
-    expect(averageSets(plain, 'upper-chest')).toBe(7);
-    expect(averageSets(shaped, 'upper-chest')).toBeCloseTo(8.83, 2);
-    // The arms keep what they had, and more.
-    expect(averageSets(shaped, 'biceps')).toBeGreaterThanOrEqual(averageSets(plain, 'biceps'));
-    expect(averageSets(shaped, 'triceps')).toBeGreaterThanOrEqual(averageSets(plain, 'triceps'));
-  });
-
-  it('trains the lower body every week, at its weekly sets', () => {
-    const targets = weeklyTargets(taper);
-    expect(weeklySets(shaped, 'quads')).toEqual([10, 10, 10, 10, 10, 10]);
-    expect(weeklySets(shaped, 'glutes')).toEqual([10, 10, 10, 10, 10, 10]);
-    // Within half a set of the week's target where a session's sets fall short of it.
-    for (const muscle of ['hamstrings', 'calves'] as const) {
-      for (const sets of weeklySets(shaped, muscle)) {
-        expect(sets, muscle).toBeGreaterThanOrEqual(targets[muscle] - 0.5);
-      }
-    }
-  });
-
-  it('keeps the abs at their sets, and gives the obliques nothing more', () => {
-    for (const sets of weeklySets(shaped, 'abs')) {
-      expect(sets).toBeGreaterThanOrEqual(weeklyTargets(taper).abs);
-    }
-    expect(averageSets(shaped, 'obliques')).toBeLessThanOrEqual(averageSets(plain, 'obliques'));
-    const direct = shaped
-      .flatMap((day) => allEntries(day.workout.blocks))
-      .filter((entry) => requireExercise(entry.exerciseId).primaryMuscles.includes('obliques'));
-    expect(direct).toEqual([]);
-  });
-
-  it('does the same for a lifter who picks it after four weeks on Balanced', () => {
+  it('picked after four weeks on Balanced, the weeks go on as they would have', () => {
     const before = plannedWeeks(balanced, 4);
-    const after = plannedWeeks(taper, 6, before.history, 4).days;
-    for (const week of sorted(after)) {
-      expect(week).toEqual(['lower', 'pull-arms', 'push-arms', 'upper']);
+    const plain = plannedWeeks(balanced, 6, before.history, 4).days;
+    const shaped = plannedWeeks(taper, 6, before.history, 4).days;
+    expect(templatesOf(shaped)).toEqual(templatesOf(plain));
+    // And it did change the days: the physique's sets are in them.
+    expect(averageSets(shaped, 'side-delts')).toBeGreaterThan(averageSets(plain, 'side-delts'));
+  }, 60_000);
+
+  it('orders the week ahead from the days as the goals would have had them', () => {
+    // The first Friday with the physique: the goals move next week's push day before its pull day, and
+    // read with the physique's sets in them the same days asked for no such change.
+    const strong: UserProfile = {
+      ...balanced,
+      goals: { primary: 'build-muscle', secondary: 'strength' },
+      schedule: { ...balanced.schedule, typicalDurationMinutes: 60 },
+    };
+    const shaped = withPhysiqueGoal(strong, 'v-taper');
+    const start = plannedWeeks(strong, 3).history;
+    const friday = plannedWeeks(shaped, 1, start, 3).days.at(-1)!;
+    const order = (profile: UserProfile, history: readonly WorkoutRecord[]) =>
+      splitOrder({ profile, location: GYM, history, now: friday.now, resets: null });
+    const goals = order(strong, friday.before.map(asTheGoalsHadIt));
+    expect(goals?.days.some((day) => day.templateId !== day.was)).toBe(true);
+    expect(order(shaped, friday.before)).toEqual(goals);
+    const asTrained = friday.before.map((one) => ({ ...one, physiqueShift: undefined }));
+    expect(order(shaped, asTrained)).not.toEqual(goals);
+  }, 60_000);
+
+  it('keeps with each day what the physique changed of it, and nothing on a profile with none', () => {
+    const shaped = plannedWeeks(taper, 3).days;
+    const changed = shaped.filter((day) => day.workout.physiqueShift !== undefined);
+    expect(changed.length).toBeGreaterThan(0);
+    for (const day of plannedWeeks(balanced, 2).days) {
+      expect(day.workout.physiqueShift).toBeUndefined();
+      expect(day.workout.places).toBeUndefined();
     }
-    expect(averageSets(after, 'lats')).toBe(14);
-    expect(averageSets(after, 'side-delts')).toBeCloseTo(10.17, 2);
-    expect(averageSets(after, 'upper-chest')).toBeCloseTo(8.83, 2);
-  });
+  }, 60_000);
 });
 
-describe('the other physiques on the default four days, at nine every morning', () => {
-  const plain = settled(balanced);
-
-  it('Bigger upper body brings the upper day in too, and trains the back and the chest more', () => {
-    const shaped = settled(upper);
-    for (const week of sorted(shaped)) {
-      expect(week).toEqual(['lower', 'pull-arms', 'push-arms', 'upper']);
-    }
-    for (const muscle of ['chest', 'upper-back', 'rear-delts', 'side-delts', 'lats'] as const) {
-      expect(averageSets(shaped, muscle), muscle).toBeGreaterThanOrEqual(
-        averageSets(plain, muscle) + 1.5,
-      );
-    }
-    expect(averageSets(shaped, 'upper-chest')).toBeGreaterThan(averageSets(plain, 'upper-chest'));
-  });
-
-  it('Bigger lower body trains the legs more and keeps Balanced’s sessions', () => {
-    const shaped = settled(lower);
-    for (const muscle of LEGS) {
-      expect(averageSets(shaped, muscle), muscle).toBeGreaterThanOrEqual(
-        averageSets(plain, muscle) + 2,
-      );
-    }
-    expect(averageSets(shaped, 'calves')).toBeGreaterThan(averageSets(plain, 'calves'));
-    // Push, pull and lower in turn, as Balanced; no week past 20 sets of any leg muscle.
-    expect(new Set(templatesOf(shaped).flat())).toEqual(
-      new Set(['push-arms', 'pull-arms', 'lower']),
-    );
-    for (const muscle of LEGS) {
-      expect(Math.max(...weeklySets(shaped, muscle)), muscle).toBeLessThanOrEqual(20);
-    }
-    // The upper body gives a set a muscle at most.
-    for (const muscle of ['chest', 'lats', 'side-delts', 'upper-chest'] as const) {
-      expect(averageSets(shaped, muscle), muscle).toBeGreaterThanOrEqual(
-        averageSets(plain, muscle) - 1,
-      );
-    }
-  });
-});
-
-describe('a session the physique does not bring forward', () => {
+describe('the legs’ week beside a physique', () => {
   it('Strength on five days: Bigger lower body keeps Balanced’s sessions and the legs’ recovery', () => {
     // The review: brought forward on every day the legs were short at all, a second lower day came
     // at ten of the quads' sixteen sets, 24 that week, and a full-body day the morning after.
@@ -209,6 +151,12 @@ describe('a session the physique does not bring forward', () => {
     for (const profile of [taper, upper, lower]) expect(first(profile)).toBe(first(balanced));
   });
 });
+
+/** The last six of nine weeks planned from an empty log. */
+const settled = (profile: UserProfile) => {
+  const days = plannedWeeks(profile, 9).days;
+  return days.slice(-6 * profile.schedule.weeklyFrequency);
+};
 
 describe('the V-taper never gives its own muscles less than Balanced in the review’s weeks', () => {
   // The review: in these weeks the V-taper's plans gave a muscle it names fewer sets than Balanced

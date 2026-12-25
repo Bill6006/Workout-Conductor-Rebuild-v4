@@ -170,7 +170,8 @@ import {
   trainedIn,
   type CatchUpSpec,
 } from '../../engine/planning/catchUp';
-import { todaysNeedOf, weekModel } from '../../engine/planning/weekModel';
+import { owedToday, weekModel } from '../../engine/planning/weekModel';
+import type { WeeksAheadInput } from '../../engine/planning/weeksAhead';
 import { splitOrder } from '../../engine/planning/splitOrder';
 import { choiceMinutes } from '../../engine/planning/expectedLengths';
 import { longerOffer, nextLonger, type LongerOffer } from '../../engine/planning/longerOffer';
@@ -1759,7 +1760,7 @@ export class AppStore {
 
   /**
    * The sets today's plan owes each muscle for the week (Maintenance 34, the need carried forward:
-   * `todaysNeedOf`), from the week as the app will build it, the days after today at the lengths the
+   * `owedToday`), from the week as the app will build it, the days after today at the lengths the
    * lifter trains them, with the coach focus and the lasting swaps every plan reads. To the half set
    * a synergist counts for; none where today owes a muscle less than a set. Null when it owes none.
    */
@@ -1768,22 +1769,36 @@ export class AppStore {
     now: string,
     order: SplitOrder | null,
   ): Partial<Record<MuscleId, number>> | null {
-    const week = weekModel({
+    return owedToday(
+      weekModel({
+        profile,
+        location: this.currentLocation(),
+        history: this.state.readHistory,
+        now,
+        resets: this.state.learnedResets,
+        focus: this.state.coachFocus,
+        swaps: this.activeSwaps(),
+        order,
+      }),
+    );
+  }
+
+  /**
+   * What the weeks ahead are planned from for a profile as edited (`setsAhead`), as every plan of a
+   * day is: its current place, the log, and what the lifter set besides.
+   */
+  planningFrom(profile: UserProfile): WeeksAheadInput {
+    return {
       profile,
-      location: this.currentLocation(),
+      location: this.state.locations.find((place) => place.id === profile.currentLocationId),
       history: this.state.readHistory,
-      now,
+      now: this.now(),
       resets: this.state.learnedResets,
+      maxes: this.state.strengthMaxes,
       focus: this.state.coachFocus,
       swaps: this.activeSwaps(),
-      order,
-    });
-    const owed: Partial<Record<MuscleId, number>> = {};
-    for (const muscle of MUSCLE_IDS) {
-      const need = todaysNeedOf(week.muscles[muscle]);
-      if (need >= 1) owed[muscle] = Math.round(need * 2) / 2;
-    }
-    return Object.keys(owed).length > 0 ? owed : null;
+      deload: this.state.deloadWeek,
+    };
   }
 
   /**

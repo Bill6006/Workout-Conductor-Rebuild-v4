@@ -10,7 +10,7 @@ import type { UserProfile } from '../../core/validation/profile';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import { CATCH_UP_TEMPLATE_IDS, type MusclePriority } from '../workout/types';
 import { inLastDays } from './lastDays';
-import { physiqueEmphasis, withPhysique } from './physique';
+import { physiqueEmphasis, withPhysique, withoutPhysique } from './physique';
 
 const OFF_ROTATION: ReadonlySet<string> = new Set(Object.values(CATCH_UP_TEMPLATE_IDS));
 
@@ -67,8 +67,13 @@ export function computeWeeklyVolume(
   nowIso: string,
   back = 0,
 ): WeeklyVolume {
+  return volumeOf(inLastDays(history, nowIso, 7, back));
+}
+
+/** Each muscle's sets in these workouts. */
+export function volumeOf(records: readonly WorkoutRecord[]): WeeklyVolume {
   const volume = emptyVolume();
-  for (const record of inLastDays(history, nowIso, 7, back)) {
+  for (const record of records) {
     for (const logged of record.entries) {
       const exercise = getExercise(logged.exerciseId);
       if (!exercise) continue;
@@ -79,6 +84,28 @@ export function computeWeeklyVolume(
     }
   }
   return volume;
+}
+
+/**
+ * The weeks a muscle's usual week is read over: three, since most splits bring three sessions round,
+ * and at four or five days a week it takes three weeks for each to come as often as the others.
+ */
+const USUAL_WEEKS = 3;
+
+/**
+ * Each of the last weeks a muscle's usual week is read from, the latest first, as seven days each:
+ * the last seven whatever they hold, and those before them that held a workout.
+ */
+export function latestWeeks(history: readonly WorkoutRecord[], nowIso: string): WeeklyVolume[] {
+  return Array.from({ length: USUAL_WEEKS }, (_, back) => back)
+    .filter((back) => back === 0 || inLastDays(history, nowIso, 7, back).length > 0)
+    .map((back) => computeWeeklyVolume(history, nowIso, back));
+}
+
+/** A muscle's sets in its usual week, the mean of `weeks`, with `today` more in the last of them. */
+export function usualWeek(weeks: readonly WeeklyVolume[], muscle: MuscleId, today = 0): number {
+  const sets = weeks.reduce((sum, week) => sum + week[muscle].direct + week[muscle].indirect, 0);
+  return (sets + today) / Math.max(1, weeks.length);
 }
 
 /**
@@ -215,29 +242,6 @@ export function computeMusclePriorities(
   volume: WeeklyVolume,
   exposure: Exposure,
 ): MusclePriority[] {
-  return rankMuscles(profile, volume, exposure, true);
-}
-
-/**
- * The muscles ranked as the goals alone rank them, with no share of the Physique Goal's, each one's
- * week still read against the physique's target while it asks for more: what a session the
- * physique does not bring forward is scored by (`chooseTemplate`). With no physique, exactly
- * `computeMusclePriorities`.
- */
-export function unsharedPriorities(
-  profile: UserProfile,
-  volume: WeeklyVolume,
-  exposure: Exposure,
-): MusclePriority[] {
-  return rankMuscles(profile, volume, exposure, false);
-}
-
-function rankMuscles(
-  profile: UserProfile,
-  volume: WeeklyVolume,
-  exposure: Exposure,
-  share: boolean,
-): MusclePriority[] {
   const weights = goalWeights(profile);
   const targets = weeklyTargets(profile);
   // The Physique Goal in the rank (docs/research/physique-goal.md). Its share ranks a muscle up
@@ -249,7 +253,7 @@ function rankMuscles(
   // a week against the 13 it asks for (the review).
   const emphasis = physiqueEmphasis(profile);
   const shaped = Object.keys(emphasis).length > 0;
-  const plain: UserProfile = shaped ? { ...profile, physique: undefined } : profile;
+  const plain = shaped ? withoutPhysique(profile) : profile;
   const ownWeights = shaped ? goalWeights(plain) : weights;
   const ownTargets = shaped ? weeklyTargets(plain) : targets;
   return MUSCLE_IDS.map((muscle) => {
@@ -258,7 +262,7 @@ function rankMuscles(
     const daysAgo = exposure.daysAgoMuscle[muscle] ?? null;
     const named = (emphasis[muscle] ?? 0) > 0;
     const asks = named && done < targets[muscle] && freshnessFactor(daysAgo) >= 1;
-    const rank = asks && share ? weights[muscle] : ownWeights[muscle];
+    const rank = asks ? weights[muscle] : ownWeights[muscle];
     const target = asks ? targets[muscle] : ownTargets[muscle];
     const deficit = target > 0 ? Math.max(0, Math.min(1, (target - done) / target)) : 0;
     const weight = Math.round((rank * freshnessFactor(daysAgo) + deficit) * 100) / 100;

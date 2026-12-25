@@ -6,6 +6,9 @@ import {
   computeMusclePriorities,
   computeWeeklyVolume,
   goalWeights,
+  latestWeeks,
+  usualWeek,
+  volumeOf,
   weeklyTargets,
 } from './weeklyVolume';
 
@@ -153,5 +156,35 @@ describe('weekly volume and exposure', () => {
         expect(reason(4, trained, at(0, now)), where).toContain('4 days since trained');
       }
     }
+  });
+});
+
+describe('a muscle’s usual week (docs/research/physique-delivery.md)', () => {
+  const curls = (daysAgo: number, sets: number) =>
+    record(`w-${daysAgo}`, daysAgo, 'ez-bar-curl', sets);
+  const biceps = (history: WorkoutRecord[], today = 0) =>
+    usualWeek(latestWeeks(history, NOW), 'biceps', today);
+
+  it('is the mean of the last three weeks, today’s sets in the latest', () => {
+    const history = [curls(2, 12), curls(9, 6), curls(16, 9)];
+    expect(biceps(history)).toBe(9);
+    expect(biceps(history, 3)).toBe(10);
+    // A fourth week back is no longer read.
+    expect(biceps([...history, curls(23, 60)])).toBe(9);
+  });
+
+  it('leaves out a week with no workout, but never the last seven days', () => {
+    // Back after a week away: the weeks that held one are the ones that say what is usual.
+    expect(biceps([curls(2, 12), curls(16, 6)])).toBe(9);
+    // Nothing in the last seven days is a week with nothing, not one to pass over.
+    expect(biceps([curls(9, 12), curls(16, 12)])).toBe(8);
+    expect(biceps([])).toBe(0);
+  });
+
+  it('counts a set for a muscle that assists at half, as the week does', () => {
+    const history = [record('w-row', 2, 'barbell-row', 4)];
+    expect(biceps(history)).toBe(2);
+    expect(volumeOf(history).biceps).toEqual({ direct: 0, indirect: 2 });
+    expect(volumeOf(history)).toEqual(computeWeeklyVolume(history, NOW));
   });
 });

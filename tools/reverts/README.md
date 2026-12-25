@@ -28,9 +28,11 @@ still pass means the rule has no test that guards it.
 | `mutate-cross-place.py` | The cross-place report's fix | 7 |
 | `mutate-final-polish.py` | The final polish: Why this workout after a swap, the learned row | 16 |
 | `mutate-plate-drawing.py` | The plate drawing, as the owner's reference draws it | 22 |
-| `mutate-physique-goal.py` | The Physique Goal | 132 |
+| `mutate-physique-goal.py` | The Physique Goal: its targets, its card, a set moved | 122 |
+| `mutate-physique-delivery.py` | What a Physique Goal delivers: the goals' plan first, a place given, the plan's own sets on the card | 364 |
 | `mutate-planning-limits.py` | The planning limits: the week by the calendar, the leg week, the week's extra sets | 154 |
 | `mutate-stand-in-sets.py` | The sets of what comes in for a lift stopped part done | 41 |
+| `mutate-knurl-look.py` | The Knurl look, below | 225 |
 
 The tables are data: each row is `(name, file, old, new, tests, nth)`. From M30 on, a round's table
 is written from its `table_mNN.txt`: edit the `.txt`, then run `python3 table_mNN.py`. Never write a
@@ -62,6 +64,7 @@ python3 tools/reverts/mutate-m30.py --repo="$COPY" | tee m30-reverts.log
     only where the tests in UTC catch nothing).
   - `--all` (M26) adds the M23 to M25 tables.
   - `--resume=log1,log2` (M26) skips entries those logs already report.
+  - `--bail` (`mutate-physique-delivery.py`) stops an entry at its first failure.
 - **Guard prefix lists.** An empty `$(…)` passes no prefix and runs the whole table: check it with
   `test -n` first.
 - **Start from a green baseline.** Run each entry's test files once, unmutated, in the copy. A test

@@ -3,7 +3,7 @@ import { createDefaultLocations } from '../../core/validation/location';
 import { createDefaultProfile, type UserProfile } from '../../core/validation/profile';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import { record } from '../../test/records';
-import { projectedSets, shortfallOf, weekModel } from './weekModel';
+import { owedToday, projectedSets, shortfallOf, todaysNeedOf, weekModel } from './weekModel';
 
 /**
  * Maintenance 31: the week model reads the device's Monday-to-Sunday week. Every time here is a
@@ -130,5 +130,45 @@ describe('the week model', () => {
     const week = model([done(8, 'back-squat', 3)], at(9));
     expect(week.muscles.quads.daysSince).toBe(1);
     expect(week.muscles.chest.daysSince).toBeNull();
+  });
+});
+
+describe('what today’s plan is given of the week’s need', () => {
+  it('is what today owes each muscle, to the half set, and none owed under a set', () => {
+    const week = model([done(7, 'barbell-bench-press', 3)], at(8));
+    const owed = owedToday(week)!;
+    for (const [muscle, state] of Object.entries(week.muscles)) {
+      const need = todaysNeedOf(state);
+      const given = owed[muscle as keyof typeof owed];
+      if (need < 1) expect(given, muscle).toBeUndefined();
+      else expect(given, muscle).toBe(Math.round(need * 2) / 2);
+    }
+    expect(Object.keys(owed).length).toBeGreaterThan(5);
+  });
+
+  it('is null on a week with everything in', () => {
+    const week = model([], at(8));
+    const full = Object.fromEntries(
+      Object.entries(week.muscles).map(([muscle, state]) => [
+        muscle,
+        { ...state, done: state.target },
+      ]),
+    ) as typeof week.muscles;
+    expect(owedToday({ ...week, muscles: full })).toBeNull();
+  });
+});
+
+describe('a muscle the Physique Goal asks more of', () => {
+  it('keeps beside its target what the goals alone ask, and no other muscle does', () => {
+    const week = model([], at(8), {
+      goals: { primary: 'build-muscle', secondary: 'none' },
+      physique: { goal: 'v-taper' },
+    });
+    const { lats, quads } = week.muscles;
+    expect([lats.target, lats.ownTarget]).toEqual([13, 10]);
+    expect(week.muscles['upper-chest']).toMatchObject({ target: 12, ownTarget: 10 });
+    expect(quads.target).toBe(10);
+    expect(quads.ownTarget).toBeUndefined();
+    expect(model([], at(8)).muscles.lats.ownTarget).toBeUndefined();
   });
 });

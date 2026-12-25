@@ -167,18 +167,46 @@
   line-height: 1.45;
 }
 
-.physiqueTargets {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* Each muscle's sets a week: what the plan gives without the physique and with it, and the target. */
+.physiqueSets {
+  width: 100%;
+  border-collapse: collapse;
   font-size: 0.9rem;
-  font-weight: 600;
   line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+.physiqueSets caption {
+  padding-bottom: 4px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-align: left;
   color: var(--color-text);
-  overflow-wrap: anywhere;
+}
+
+.physiqueSets th,
+.physiqueSets td {
+  padding: 4px 0 4px 8px;
+  font-weight: 400;
+  text-align: right;
+  vertical-align: baseline;
+}
+
+.physiqueSets thead th {
+  font-size: 0.78rem;
+}
+
+.physiqueSets tr > :first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+/* The plan's own number is the one to read. */
+.physiqueSets tbody th,
+.physiqueSets td:nth-child(3) {
+  font-weight: 600;
+  color: var(--color-text);
 }
 
 .physiquePicked {
@@ -286,9 +314,18 @@
     font-size: 0.875rem;
   }
 
-  .physiqueTargets {
-    gap: 6px;
+  .physiqueSets,
+  .physiqueSets caption {
     font-size: 1rem;
     font-weight: 550;
+  }
+
+  .physiqueSets thead th {
+    font-size: 0.875rem;
+  }
+
+  .physiqueSets th,
+  .physiqueSets td {
+    padding-block: 6px;
   }
 }

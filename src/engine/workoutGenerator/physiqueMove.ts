@@ -3,8 +3,8 @@ import { MUSCLE_IDS, muscleName, type MuscleId } from '../../catalog/muscles/mus
 import { restCategory } from '../progression/roles';
 import { RULES } from '../rules/ruleTable';
 import type { PhysiqueEmphasis } from '../volume/physique';
-import { INDIRECT_SET_WEIGHT } from '../volume/weeklyVolume';
 import { allEntries, isStopped, type WorkoutBlock, type WorkoutEntry } from '../workout/types';
+import { setsIn, shareOf } from './physiqueSpare';
 
 /**
  * A set moved for the Physique Goal (docs/research/physique-goal.md).
@@ -26,12 +26,6 @@ import { allEntries, isStopped, type WorkoutBlock, type WorkoutEntry } from '../
 
 type SetDone = (entryId: string, setIndex: number) => boolean;
 
-/**
- * The most a muscle the need leaves out may still be owed. The need lists a muscle from one set
- * owed, in half sets (a synergist's half): one it does not list is owed half a set at most.
- */
-const UNLISTED_NEED = 0.5;
-
 const workingSets = (entry: WorkoutEntry) => entry.sets.filter((set) => set.kind === 'working');
 
 export interface MoveContext {
@@ -44,6 +38,8 @@ export interface MoveContext {
   takes: (block: WorkoutBlock, entry: WorkoutEntry, muscle: MuscleId) => boolean;
   /** A lift no set is taken from: the main lift, the lift to push, a lift kept, pinned or begun. */
   untouchable: (entry: WorkoutEntry) => boolean;
+  /** Whether a muscle has its week all the same with these sets left to it today (`spares`). */
+  spares: (muscle: MuscleId, today: number) => boolean;
   isDone: SetDone;
   /** What the plan values a lift at: the lowest gives first, as the time fit trims. */
   value: (entry: WorkoutEntry) => number;
@@ -61,19 +57,8 @@ export interface MoveContext {
  */
 export function giveToPhysique(context: MoveContext): void {
   const { blocks, carry, emphasis, exerciseOf } = context;
-  const setsToday = (muscle: MuscleId) =>
-    allEntries(blocks).reduce((sum, entry) => {
-      const exercise = exerciseOf(entry.exerciseId);
-      const working = workingSets(entry).length;
-      if (exercise.primaryMuscles.includes(muscle)) return sum + working;
-      if (exercise.secondaryMuscles.includes(muscle)) return sum + working * INDIRECT_SET_WEIGHT;
-      return sum;
-    }, 0);
+  const setsToday = (muscle: MuscleId) => setsIn(blocks, exerciseOf)(muscle);
   const owed = (muscle: MuscleId) => (carry[muscle] ?? 0) - setsToday(muscle);
-  // What today's own plan gives a muscle beyond what the week still asks of today: the need counts
-  // the days already trained and the sessions still to come, so a set to spare here is one the week
-  // can give up.
-  const spare = (muscle: MuscleId) => setsToday(muscle) - (carry[muscle] ?? UNLISTED_NEED);
   // The physique's muscles the week still owes, the most emphasised first.
   const wanted = (Object.keys(carry) as MuscleId[])
     .filter((muscle) => (emphasis[muscle] ?? 0) > 0)
@@ -108,8 +93,9 @@ export function giveToPhysique(context: MoveContext): void {
       !entry.dropSet &&
       !blocks.some((block) => block.kind === 'circuit' && block.entries.includes(entry)) &&
       undone(entry).length > 2 &&
-      exercise.primaryMuscles.every((muscle) => spare(muscle) >= 1) &&
-      exercise.secondaryMuscles.every((muscle) => spare(muscle) >= INDIRECT_SET_WEIGHT)
+      [...exercise.primaryMuscles, ...exercise.secondaryMuscles].every((muscle) =>
+        context.spares(muscle, setsToday(muscle) - shareOf(exercise, muscle)),
+      )
     );
   };
   const take = (lift: WorkoutEntry, muscle: MuscleId) => {
@@ -231,8 +217,24 @@ function keptEase(entry: WorkoutEntry) {
   return { ...was, sets: was.sets };
 }
 
-/** How the plan's line for a set moved begins and ends (`physiqueMoveLine`). */
-const MOVE_LINE = { start: 'A set moved from ', end: ' covered.' } as const;
+/** What every line for the Physique Goal's sets says between what changed and why it could. */
+const COVERED_LINE = {
+  asks: ': your physique goal asks the week for more ',
+  end: ' covered.',
+} as const;
+
+/**
+ * A line of "Why this workout" for work the Physique Goal was given: what changed, the muscle it is
+ * for, and the ones the week could spare it from.
+ */
+export function coveredLine(change: string, spared: readonly MuscleId[], wanted: MuscleId): string {
+  const names = spared.map((muscle) => muscleName(muscle).toLowerCase());
+  const covered =
+    names.length <= 1
+      ? (names[0] ?? '')
+      : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return `${change}${COVERED_LINE.asks}${muscleName(wanted).toLowerCase()}, and it already has the ${covered}${COVERED_LINE.end}`;
+}
 
 /**
  * What "Why this workout" says of a set moved: the lift that gave it, the lift that took it, and
@@ -244,17 +246,12 @@ export function physiqueMoveLine(
   spared: readonly MuscleId[],
   wanted: MuscleId,
 ): string {
-  const names = spared.map((muscle) => muscleName(muscle).toLowerCase());
-  const covered =
-    names.length <= 1
-      ? (names[0] ?? '')
-      : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-  return `${MOVE_LINE.start}${from} to ${to}: your physique goal asks the week for more ${muscleName(wanted).toLowerCase()}, and it already has the ${covered}${MOVE_LINE.end}`;
+  return coveredLine(`A set moved from ${from} to ${to}`, spared, wanted);
 }
 
-/** Whether a fitting step is a line for a set moved. */
+/** Whether a fitting step is a line for a set moved, or a lift's place given (`placeLines`). */
 export function isPhysiqueMoveLine(line: string): boolean {
-  return line.startsWith(MOVE_LINE.start) && line.endsWith(MOVE_LINE.end);
+  return line.includes(COVERED_LINE.asks) && line.endsWith(COVERED_LINE.end);
 }
 
 /** The lines for the sets moved, read from the plan as it stands: none for a set no longer held. */
@@ -276,16 +273,4 @@ export function physiqueMoveLines(
       ),
     ];
   });
-}
-
-/** A plan's fitting steps with the lines for the sets moved as the plan now holds them. */
-export function withMoveLines(
-  steps: readonly string[],
-  blocks: readonly WorkoutBlock[],
-  exerciseOf: (id: string) => CatalogExercise,
-): string[] {
-  return [
-    ...steps.filter((step) => !isPhysiqueMoveLine(step)),
-    ...physiqueMoveLines(blocks, exerciseOf),
-  ];
 }

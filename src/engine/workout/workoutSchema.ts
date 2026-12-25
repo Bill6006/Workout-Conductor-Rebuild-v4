@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { TRAINING_ROLES } from '../../catalog/exercises/exerciseSchema';
 import { MOVEMENT_PATTERN_IDS } from '../../catalog/movementPatterns/movementPatterns';
 import { MUSCLE_IDS } from '../../catalog/muscles/muscles';
+import { PhysiqueShiftSchema } from '../../core/validation/workoutRecord';
 import { MAX_BACK_OFF_DROP, PROGRESSION_MODES, SET_TIERS, type GeneratedWorkout } from './types';
 
 /**
@@ -269,6 +270,22 @@ export const GeneratedWorkoutSchema = z.looseObject({
     .catch(undefined),
   // What the time fit cut (Maintenance 34): optional, and dropped rather than refused.
   fitCut: z.array(z.enum(MUSCLE_IDS)).optional().catch(undefined),
+  // The places given to the Physique Goal: optional, and dropped rather than refused; a plan without
+  // them is laid out again as the split has it.
+  places: z
+    .array(
+      z.looseObject({
+        slot: z.number().int().min(0),
+        from: z.string(),
+        for: z.enum(MUSCLE_IDS),
+        to: z.number().int().min(0).optional(),
+        sets: z.number().int().min(1).max(5),
+      }),
+    )
+    .optional()
+    .catch(undefined),
+  // What the Physique Goal changed of the plan: optional, and dropped rather than refused.
+  physiqueShift: PhysiqueShiftSchema.optional().catch(undefined),
 });
 
 /** The parsed shape is structurally the engine's GeneratedWorkout. */

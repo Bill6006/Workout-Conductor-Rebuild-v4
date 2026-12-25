@@ -425,6 +425,50 @@ export interface GeneratedWorkout {
    * them. Absent when the fit cut none.
    */
   fitCut?: MuscleId[];
+  /**
+   * The places the day gave the Physique Goal (docs/research/physique-delivery.md): a rebuild around
+   * what the plan keeps lays the day out with them again. Absent where it gave none.
+   */
+  places?: PlaceGiven[];
+  /**
+   * What the Physique Goal changed of the day's plan (`shiftBetween`): the sessions after it are
+   * chosen as if it had not. Absent where it changed nothing.
+   */
+  physiqueShift?: PhysiqueShift;
+}
+
+/**
+ * What the Physique Goal changed of a day's plan, beside the plan the goals alone give the day. Types
+ * and not interfaces, so the stored record's loose shape takes them.
+ */
+export type PhysiqueShift = {
+  lifts: Record<string, LiftShift>;
+  /** The minutes the goals' plan was expected to take over this one, below 0 where fewer. */
+  minutes?: number;
+};
+
+/** One lift's part of it. */
+export type LiftShift = {
+  /** Working sets: positive where the goals alone would have given the lift more. */
+  sets: number;
+  /** What the goals' plan asked of one of its sets, where they would have: its reps... */
+  reps?: number;
+  /** ...and its reserve, which recovery reads. */
+  rir?: number;
+};
+
+/** A lift's place in the day's layout given to a muscle the Physique Goal names (`givePlaces`). */
+export interface PlaceGiven {
+  /** The slot whose lift gave its place. */
+  slot: number;
+  /** The lift that was there. */
+  from: string;
+  /** The muscle it was given to. */
+  for: MuscleId;
+  /** The slot of the day's own lift that takes its sets; none where a lift comes in its place. */
+  to?: number;
+  /** The sets given: what a lift coming in is planned at, or what the day's own lift takes. */
+  sets: number;
 }
 
 export interface ResolvedEntry {

@@ -135,6 +135,10 @@ export function catchUpKind(
  * - On a second workout, a muscle already trained today sits out, or, still short of its week,
  *   takes what is left of one session's dose at 3 or more in reserve. In the usual case, a full
  *   first session, nothing is left. A beginner's always sit out.
+ * - Its week is the one the lifter's goals ask. What the Physique Goal asks on top of it takes a
+ *   catch-up only where nothing is short of that, and never a second workout
+ *   (docs/research/physique-delivery.md): listed beside the others, its muscles took the rear delts'
+ *   lift, and turned a full second session into one of sixteen minutes (the second review).
  */
 export function catchUpSpec(
   week: WeekModel,
@@ -143,6 +147,29 @@ export function catchUpSpec(
   doseOf: (muscle: MuscleId) => number,
   /** A muscle's sets in today's own session, for what is left of it; its usual sets otherwise. */
   todayDoseOf: (muscle: MuscleId) => number = doseOf,
+): CatchUpSpec {
+  const goals = specFor(askedByTheGoals(week), profile, kind, doseOf, todayDoseOf);
+  if (kind === 'second' || goals.muscles.length > 0) return goals;
+  return specFor(week, profile, kind, doseOf, todayDoseOf);
+}
+
+/** The week with each muscle's target as the lifter's goals alone set it. */
+function askedByTheGoals(week: WeekModel): WeekModel {
+  const muscles = { ...week.muscles };
+  for (const muscle of MUSCLE_IDS) {
+    const { ownTarget, ...state } = muscles[muscle];
+    if (ownTarget !== undefined) muscles[muscle] = { ...state, target: ownTarget };
+  }
+  return { ...week, muscles };
+}
+
+/** The offer for one reading of the week. */
+function specFor(
+  week: WeekModel,
+  profile: Pick<UserProfile, 'experience'>,
+  kind: CatchUpKind,
+  doseOf: (muscle: MuscleId) => number,
+  todayDoseOf: (muscle: MuscleId) => number,
 ): CatchUpSpec {
   const beginner = profile.experience === 'beginner';
   const behind: (CatchUpMuscle & { share: number })[] = [];

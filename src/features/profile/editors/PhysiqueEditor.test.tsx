@@ -2,33 +2,52 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
-import type { UserProfile } from '../../../core/validation/profile';
+import { MUSCLE_IDS, type MuscleId } from '../../../catalog/muscles/muscles';
+import { createDefaultProfile, type UserProfile } from '../../../core/validation/profile';
+import type { WeeklySets } from '../../../engine/planning/weeksAhead';
 import { weeklyTargets } from '../../../engine/volume/weeklyVolume';
 import { createDraft, type ProfileDraft } from '../draft';
 import {
   PHYSIQUE_CHANGES,
   PHYSIQUE_KEEPS,
+  PHYSIQUE_PLAN_NONE,
+  PHYSIQUE_PLAN_DELOAD,
+  PHYSIQUE_PLAN_READ,
+  PHYSIQUE_PLAN_GIVES,
+  PHYSIQUE_PLAN_SAME,
+  PHYSIQUE_PLAN_SHORT,
+  PHYSIQUE_PLAN_WORKING,
   PHYSIQUE_RESEARCH,
+  physiqueRoomLine,
+  physiqueRows,
   physiqueSummary,
-  physiqueTargetLine,
-  physiqueTargets,
 } from '../physiqueText';
+import type { PlannedSets } from '../usePlannedSets';
 import { PhysiqueEditor } from './PhysiqueEditor';
 
 /**
- * The Physique Goal's editor (docs/research/physique-goal.md): its five choices, what each asks of
- * the week in sets, and the words that say the app's recovery, safety and progression rules stay in
- * charge.
+ * The Physique Goal's editor (docs/research/physique-goal.md): its five choices, what the lifter's
+ * own plan gives each muscle beside what the week asks for it (docs/research/physique-delivery.md),
+ * and the words that say every other muscle keeps its week and the app's recovery, safety and
+ * progression rules stay in charge.
  */
 
 const NOW = '2026-09-18T12:00:00.000Z';
 
+const WORKING: PlannedSets = { withIt: null, without: null, done: false, deload: false };
+
+/** A week's sets: these muscles' own, and nothing for the rest. */
+const weekOf = (sets: Partial<Record<MuscleId, number>>): WeeklySets =>
+  Object.fromEntries(MUSCLE_IDS.map((muscle) => [muscle, sets[muscle] ?? 0])) as WeeklySets;
+
 function Harness({
   initial,
   onDraft,
+  planned,
 }: {
   initial: ProfileDraft;
   onDraft: (draft: ProfileDraft) => void;
+  planned: PlannedSets;
 }) {
   const [draft, setDraft] = useState(initial);
   return (
@@ -38,24 +57,33 @@ function Harness({
         setDraft(next);
         onDraft(next);
       }}
+      planned={planned}
     />
   );
 }
 
-function setup(patch: Partial<UserProfile> = {}) {
+function setup(patch: Partial<UserProfile> = {}, planned: PlannedSets = WORKING) {
   const base = createDraft(NOW);
   let latest: ProfileDraft = {
     ...base,
     profile: { ...base.profile, goals: { primary: 'build-muscle', secondary: 'none' }, ...patch },
   };
-  render(<Harness initial={latest} onDraft={(draft) => (latest = draft)} />);
-  return { user: userEvent.setup(), profile: () => latest.profile };
+  const { unmount } = render(
+    <Harness initial={latest} onDraft={(draft) => (latest = draft)} planned={planned} />,
+  );
+  return { user: userEvent.setup(), profile: () => latest.profile, unmount };
 }
 
 const goals = () => screen.getByRole('radiogroup', { name: 'Physique goal' });
 const choice = (name: RegExp) => within(goals()).getByRole('radio', { name });
 const muscles = () => screen.getByRole('group', { name: 'Muscles to emphasise' });
 const targets = () => screen.getByTestId('physique-targets');
+/** Each muscle's row of the table: its name, without the physique, with it, and the target. */
+const table = () =>
+  within(targets())
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => [...row.children].map((cell) => cell.textContent));
 
 describe('the Physique goal control', () => {
   it('offers the five physiques, each with one line, Balanced chosen on a profile with none', () => {
@@ -78,34 +106,169 @@ describe('the Physique goal control', () => {
     expect(screen.queryByRole('group', { name: 'Muscles to emphasise' })).toBeNull();
   });
 
-  it('says what the V-taper asks of the week, in the sets the plan reads', async () => {
+  it('says what the V-taper asks of the week while the plan’s own sets are worked out', async () => {
     const { user, profile } = setup();
     await user.click(choice(/^V-taper/));
     expect(profile().physique).toEqual({ goal: 'v-taper' });
     expect(choice(/^V-taper/)).toBeChecked();
     expect(
       within(targets())
-        .getAllByRole('listitem')
-        .map((item) => item.textContent),
-    ).toEqual([
-      'Side delts: 13 sets a week, 10 without it.',
-      'Lats: 13 sets a week, 10 without it.',
-      'Upper chest: 12 sets a week, 10 without it.',
-      'Biceps: 11 sets a week, 10 without it.',
-      'Triceps: 11 sets a week, 10 without it.',
+        .getAllByRole('columnheader')
+        .map((head) => head.textContent),
+    ).toEqual(['Muscle', 'Without it', 'Your plan', 'Target']);
+    expect(targets()).toHaveAccessibleName('Sets a week');
+    expect(table()).toEqual([
+      ['Side delts', '…', '…', '13'],
+      ['Lats', '…', '…', '13'],
+      ['Upper chest', '…', '…', '12'],
+      ['Biceps', '…', '…', '11'],
+      ['Triceps', '…', '…', '11'],
     ]);
-    // The numbers are the plan's own.
+    // The targets are the plan's own.
     expect(weeklyTargets(profile()).lats).toBe(13);
     // Nothing is said of the abs or the obliques: the V-taper asks no more of them.
     expect(targets()).not.toHaveTextContent(/abs|obliques/i);
+    const read = screen.getByTestId('physique-plan-read');
+    expect(read).toHaveTextContent(PHYSIQUE_PLAN_WORKING);
+    expect(read).toHaveAttribute('aria-live', 'polite');
+    expect(screen.queryByTestId('physique-plan-short')).toBeNull();
   });
 
-  it('says what it changes and what stays in charge', async () => {
+  it('sets what the lifter’s own plan gives beside each target, to the nearest set', () => {
+    setup(
+      { physique: { goal: 'v-taper' } },
+      {
+        withIt: weekOf({
+          'side-delts': 8.33,
+          lats: 13.5,
+          'upper-chest': 6.67,
+          biceps: 14,
+          triceps: 11,
+        }),
+        without: weekOf({
+          'side-delts': 6,
+          lats: 12.67,
+          'upper-chest': 5.4,
+          biceps: 17.5,
+          triceps: 16,
+        }),
+        done: true,
+        deload: false,
+      },
+    );
+    // The arms past their target give; the muscles short of theirs take.
+    expect(table()).toEqual([
+      ['Side delts', '6', '8', '13'],
+      ['Lats', '13', '14', '13'],
+      ['Upper chest', '5', '7', '12'],
+      ['Biceps', '18', '14', '11'],
+      ['Triceps', '16', '11', '11'],
+    ]);
+    expect(screen.getByTestId('physique-plan-read')).toHaveTextContent(PHYSIQUE_PLAN_READ);
+    // The second review: "arms a little", and the arms had four sets fewer, with no word of why.
+    const short = screen.getByTestId('physique-plan-short');
+    expect(short.textContent).toBe(
+      `${PHYSIQUE_PLAN_GIVES} ${PHYSIQUE_PLAN_SHORT} More or longer sessions make room for more.`,
+    );
+  });
+
+  it('says why a muscle has fewer sets only where one does, its target met or not', () => {
+    const show = (lats: number, biceps: number) => {
+      const { unmount } = setup(
+        { physique: { goal: 'custom', emphasis: ['lats', 'biceps'] } },
+        {
+          ...WORKING,
+          withIt: weekOf({ lats, biceps }),
+          without: weekOf({ lats: 12, biceps: 16 }),
+          done: true,
+        },
+      );
+      const text = screen.queryByTestId('physique-plan-short')?.textContent;
+      unmount();
+      return text;
+    };
+    // Every target met: nothing is short, and the biceps' two sets went to the lats.
+    expect(show(13, 14)).toBe(PHYSIQUE_PLAN_GIVES);
+    expect(show(13, 16)).toBeUndefined();
+    expect(show(12, 16)).toBe(`${PHYSIQUE_PLAN_SAME} More or longer sessions make room for more.`);
+  });
+
+  it('says why the plan is short once both its columns are read, and not from one of them', () => {
+    setup(
+      { physique: { goal: 'custom', emphasis: ['lats'] } },
+      { ...WORKING, withIt: weekOf({ lats: 11 }) },
+    );
+    expect(table()).toEqual([['Lats', '…', '11', '13']]);
+    expect(screen.getByTestId('physique-plan-read')).toHaveTextContent(PHYSIQUE_PLAN_WORKING);
+    expect(screen.queryByTestId('physique-plan-short')).toBeNull();
+  });
+
+  it('says so plainly where the plan has nothing to spare, and what would make room', () => {
+    // Two short sessions a week, say: a V-taper then moves no set, and the card does not hide it.
+    const week = weekOf({ 'side-delts': 4, lats: 11, 'upper-chest': 6, biceps: 15, triceps: 16 });
+    setup(
+      { physique: { goal: 'v-taper' } },
+      { withIt: week, without: week, done: true, deload: false },
+    );
+    expect(screen.getByTestId('physique-plan-short')).toHaveTextContent(PHYSIQUE_PLAN_SAME);
+  });
+
+  it('says what would make room for more: only what the lifter has left to add', () => {
+    const room = (weeklyFrequency: number, typicalDurationMinutes: number) =>
+      physiqueRoomLine({ weeklyFrequency, typicalDurationMinutes });
+    expect(room(4, 60)).toBe('More or longer sessions make room for more.');
+    expect(room(5, 90)).toBe('More sessions make room for more.');
+    expect(room(6, 30)).toBe('Longer sessions make room for more.');
+    // At six a week from 45 minutes on the targets are about met: nothing to add.
+    expect(room(6, 45)).toBeNull();
+    expect(room(7, 90)).toBeNull();
+
+    const { schedule } = createDefaultProfile(NOW);
+    setup(
+      {
+        physique: { goal: 'custom', emphasis: ['lats'] },
+        schedule: { ...schedule, weeklyFrequency: 6, typicalDurationMinutes: 60 },
+      },
+      { ...WORKING, withIt: weekOf({ lats: 11 }), without: weekOf({ lats: 10 }), done: true },
+    );
+    expect(screen.getByTestId('physique-plan-short').textContent).toBe(PHYSIQUE_PLAN_SHORT);
+  });
+
+  it('says that a deload week is among those read, once they are', () => {
+    const physique = { goal: 'custom' as const, emphasis: ['lats' as const] };
+    const week = weekOf({ lats: 11 });
+    const { unmount } = setup({ physique }, { ...WORKING, deload: true });
+    const read = () => screen.getByTestId('physique-plan-read');
+    expect(read()).not.toHaveTextContent(PHYSIQUE_PLAN_DELOAD);
+    unmount();
+    setup({ physique }, { withIt: week, without: week, done: true, deload: true });
+    expect(read()).toHaveTextContent(`${PHYSIQUE_PLAN_READ} ${PHYSIQUE_PLAN_DELOAD}`);
+  });
+
+  it('says nothing of a target missed where the plan meets every one', () => {
+    setup(
+      { physique: { goal: 'custom', emphasis: ['lats'] } },
+      { ...WORKING, withIt: weekOf({ lats: 12.6 }), without: weekOf({ lats: 12 }), done: true },
+    );
+    expect(table()).toEqual([['Lats', '12', '13', '13']]);
+    expect(screen.queryByTestId('physique-plan-short')).toBeNull();
+  });
+
+  it('says so where the plan’s own sets cannot be worked out, with the targets standing', () => {
+    setup({ physique: { goal: 'custom', emphasis: ['lats'] } }, { ...WORKING, done: true });
+    expect(table()).toEqual([['Lats', '–', '–', '13']]);
+    expect(screen.getByTestId('physique-plan-read')).toHaveTextContent(PHYSIQUE_PLAN_NONE);
+  });
+
+  it('says what it changes, that no other muscle pays for it, and what stays in charge', async () => {
     const { user } = setup();
     await user.click(choice(/^Bigger upper body/));
-    const why = screen.getByTestId('physique-why');
-    expect(why).toHaveTextContent(PHYSIQUE_CHANGES);
+    expect(screen.getByTestId('physique-changes')).toHaveTextContent(PHYSIQUE_CHANGES);
     expect(screen.getByTestId('physique-keeps')).toHaveTextContent(PHYSIQUE_KEEPS);
+    expect(PHYSIQUE_CHANGES).toContain('Your goals still choose each day’s session');
+    expect(PHYSIQUE_KEEPS).toContain(
+      'It takes sets only from muscles that keep their own weekly target without them, and none from your legs or your core. Muscles your goals name keep the higher target your goals set.',
+    );
     expect(PHYSIQUE_KEEPS).toContain('never overrides how you recover or progress');
     expect(PHYSIQUE_KEEPS).toContain(
       'Recovery windows, your check-in, and pain and joint limits still decide whether a muscle trains today',
@@ -113,7 +276,6 @@ describe('the Physique goal control', () => {
     expect(PHYSIQUE_KEEPS).toContain('every lift moves up by the same rules as before');
     // The review: the app has no weekly cap on a muscle's sets, and the words named one.
     expect(`${PHYSIQUE_KEEPS} ${PHYSIQUE_CHANGES}`).not.toMatch(/weekly cap/i);
-    expect(PHYSIQUE_CHANGES).toContain("where the week's sets go");
   });
 
   it('folds the research away, with what is judgement said as judgement', async () => {
@@ -130,15 +292,14 @@ describe('the Physique goal control', () => {
     expect(research).toHaveTextContent('is not settled');
     expect(research).toHaveTextContent('That is judgement from anatomy, not a trial.');
     expect(research).toHaveTextContent('it asks three more sets a week at most, and never past 18');
+    expect(research).toHaveTextContent('Sets move only from a muscle that has plenty.');
   });
 
-  it('names a muscle the goals already take to the most', async () => {
+  it('names a muscle the goals already take to the most, at that target', async () => {
     const { user } = setup({ goals: { primary: 'bigger-chest', secondary: 'overall-size' } });
     await user.click(choice(/^Bigger upper body/));
-    expect(targets()).toHaveTextContent(
-      'Chest: 18 sets a week, already the most a muscle is asked for.',
-    );
-    expect(targets()).toHaveTextContent('Side delts: 12 sets a week, 10 without it.');
+    expect(table()).toContainEqual(['Chest', '…', '…', '18']);
+    expect(table()).toContainEqual(['Side delts', '…', '…', '12']);
   });
 });
 
@@ -166,11 +327,10 @@ describe('Custom emphasis', () => {
       'true',
     );
     expect(screen.getByTestId('physique-picked')).toHaveTextContent('2 picked.');
-    expect(
-      within(targets())
-        .getAllByRole('listitem')
-        .map((item) => item.textContent),
-    ).toEqual(['Lats: 13 sets a week, 10 without it.', 'Calves: 6 sets a week, 5 without it.']);
+    expect(table()).toEqual([
+      ['Lats', '…', '…', '13'],
+      ['Calves', '…', '…', '6'],
+    ]);
     // A tap again takes it off.
     await user.click(within(muscles()).getByRole('button', { name: 'Calves' }));
     expect(profile().physique?.emphasis).toEqual(['lats']);
@@ -182,11 +342,10 @@ describe('Custom emphasis', () => {
     for (const name of ['Chest', 'Lats', 'Biceps', 'Triceps']) {
       await user.click(within(muscles()).getByRole('button', { name }));
     }
-    expect(targets()).toHaveTextContent('Lats: 13 sets a week, 10 without it.');
+    expect(table()).toContainEqual(['Lats', '…', '…', '13']);
     await user.click(within(muscles()).getByRole('button', { name: 'Quads' }));
     expect(profile().physique?.emphasis).toHaveLength(5);
-    expect(targets()).toHaveTextContent('Lats: 12 sets a week, 10 without it.');
-    expect(targets()).not.toHaveTextContent('13 sets');
+    expect(table().map((row) => row[3])).toEqual(['12', '12', '12', '12', '12']);
   });
 
   it('takes no seventh muscle, and says six is the most', async () => {
@@ -252,7 +411,7 @@ describe('Custom emphasis', () => {
     await user.click(choice(/^Custom emphasis/));
     await user.click(within(muscles()).getByRole('button', { name: 'Obliques' }));
     expect(weeklyTargets(profile()).obliques).toBe(6);
-    expect(targets()).toHaveTextContent('Obliques: 6 sets a week, 5 without it.');
+    expect(table()).toEqual([['Obliques', '…', '…', '6']]);
   });
 
   it('keeps its muscles while another physique is chosen, there on the way back', async () => {
@@ -319,9 +478,10 @@ describe('the words of the setting', () => {
     ).toBe('Custom: upper chest, side delts, rear delts and 3 more');
   });
 
-  it('reads each muscle’s sets from the rule the plan reads', () => {
+  it('reads each muscle’s target from the rule the plan reads', () => {
     const taper = profile({ goal: 'v-taper' });
-    const rows = physiqueTargets(taper);
+    const planned = { withIt: weekOf({ lats: 11.49 }), without: weekOf({ lats: 10.5 }) };
+    const rows = physiqueRows(taper, planned);
     expect(rows.map((row) => row.muscle)).toEqual([
       'side-delts',
       'lats',
@@ -329,16 +489,14 @@ describe('the words of the setting', () => {
       'biceps',
       'triceps',
     ]);
-    for (const row of rows) {
-      expect(row.sets).toBe(weeklyTargets(taper)[row.muscle]);
-      expect(row.without).toBe(weeklyTargets(profile(undefined))[row.muscle]);
-    }
-    expect(physiqueTargets(profile(undefined))).toEqual([]);
-    expect(physiqueTargetLine({ muscle: 'lats', name: 'Lats', sets: 13, without: 10 })).toBe(
-      'Lats: 13 sets a week, 10 without it.',
-    );
-    expect(physiqueTargetLine({ muscle: 'chest', name: 'Chest', sets: 18, without: 18 })).toBe(
-      'Chest: 18 sets a week, already the most a muscle is asked for.',
-    );
+    for (const row of rows) expect(row.target).toBe(weeklyTargets(taper)[row.muscle]);
+    expect(rows[1]).toEqual({ muscle: 'lats', name: 'Lats', without: 11, plan: 11, target: 13 });
+    expect(rows[0]).toMatchObject({ without: 0, plan: 0 });
+    expect(physiqueRows(taper, { withIt: null, without: null })[1]).toMatchObject({
+      without: null,
+      plan: null,
+      target: 13,
+    });
+    expect(physiqueRows(profile(undefined), planned)).toEqual([]);
   });
 });

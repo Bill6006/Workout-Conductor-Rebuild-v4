@@ -6,6 +6,7 @@ import { allEntries, type SplitOrder } from '../../engine/workout/types';
 import { isPhysiqueMoveLine } from '../../engine/workoutGenerator/physiqueMove';
 import { at } from '../../test/clockDays';
 import { record } from '../../test/records';
+import { lifter as weeksLifter, plannedWeeks } from '../../test/physiqueWeeks';
 import { TEST_NOW, createTestStore } from '../../test/testStore';
 import { createMemoryStorage } from '../storage/localSettings';
 import { createDefaultLocations } from '../validation/location';
@@ -29,6 +30,9 @@ const base: UserProfile = {
   schedule: { ...schedule, availableDays: ['mon', 'tue', 'wed', 'thu', 'fri'], weeklyFrequency: 5 },
 };
 
+/** The default lifter: Monday, Tuesday, Thursday and Friday. */
+const defaults = weeksLifter();
+
 async function lifter(profile: UserProfile = base, options: { factory?: IDBFactory } = {}) {
   const handle = createTestStore({ now: () => TEST_NOW, minOverlayMs: 0, ...options });
   await handle.store.hydrate();
@@ -50,6 +54,21 @@ async function lifter(profile: UserProfile = base, options: { factory?: IDBFacto
     startedAt: when,
     completedAt: when,
   });
+  await handle.store.hydrate();
+  return handle;
+}
+/** A lifter on the defaults on the Tuesday of a fifth week, an upper day, all before it trained. */
+async function fourWeeksIn() {
+  const { days } = plannedWeeks(defaults, 5);
+  const today = days[days.length - 3]!;
+  const handle = createTestStore({ now: () => today.now, minOverlayMs: 0 });
+  await handle.store.hydrate();
+  await handle.store.completeOnboarding(
+    defaults,
+    createDefaultLocations({ gymAccess: true }, today.now),
+  );
+  const db = await handle.store.getDatabase();
+  for (const workout of today.before) await db.put('workouts', workout);
   await handle.store.hydrate();
   return handle;
 }
@@ -117,15 +136,9 @@ describe('a save of the Physique Goal', () => {
   });
 
   it('leaves nothing behind: back on Balanced, today is the plan the goals alone gave', async () => {
-    // The last of the phone steps: a new lifter on the defaults, through the V-taper and a Custom
-    // emphasis, and back. On a first Tuesday both change the day's plan.
-    const TUESDAY = at(8, 9);
-    const handle = createTestStore({ now: () => TUESDAY, minOverlayMs: 0 });
-    await handle.store.hydrate();
-    await handle.store.completeOnboarding(
-      createDefaultProfile(TUESDAY),
-      createDefaultLocations({ gymAccess: true }, TUESDAY),
-    );
+    // The last of the phone steps: a lifter on the defaults, through the V-taper and a Custom
+    // emphasis, and back. Four weeks in, the arms have sets to spare, and both change the day's plan.
+    const handle = await fourWeeksIn();
     const lifts = planOf(handle);
     const { carry } = session(handle).constraints;
     await handle.store.saveProfile({ ...profileOf(handle), physique: { goal: 'v-taper' } });
@@ -146,6 +159,21 @@ describe('a save of the Physique Goal', () => {
     expect(planOf(handle)).toEqual(lifts);
     expect(session(handle).constraints.carry).toEqual(carry);
     expect(session(handle).workout.explanation.fittingSteps.filter(isPhysiqueMoveLine)).toEqual([]);
+  });
+
+  it('changes nothing of a first day: with no week trained, no muscle has a set to spare', async () => {
+    const TUESDAY = at(8, 9);
+    const handle = createTestStore({ now: () => TUESDAY, minOverlayMs: 0 });
+    await handle.store.hydrate();
+    await handle.store.completeOnboarding(
+      createDefaultProfile(TUESDAY),
+      createDefaultLocations({ gymAccess: true }, TUESDAY),
+    );
+    const lifts = planOf(handle);
+    await handle.store.saveProfile({ ...profileOf(handle), physique: { goal: 'v-taper' } });
+    expect(targetOf(handle, 'lats')).toBeGreaterThan(10);
+    expect(planOf(handle)).toEqual(lifts);
+    expect(session(handle).workout.physiqueShift).toBeUndefined();
   });
 
   it('reads the week’s need again, on the targets the profile gives now', async () => {

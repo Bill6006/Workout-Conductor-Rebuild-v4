@@ -7,6 +7,22 @@ import { MAX_BACK_OFF_DROP, SET_TIERS } from '../../engine/workout/types';
 import { SplitOrderSchema } from './splitOrder';
 
 /**
+ * What the Physique Goal changed of a day's plan (`PhysiqueShift`), as a plan and a workout keep it. A
+ * day is read back from its numbers, so none is past what a plan could hold: a wild one is dropped.
+ */
+export const PhysiqueShiftSchema = z.looseObject({
+  lifts: z.record(
+    z.string(),
+    z.looseObject({
+      sets: z.number().int().min(-20).max(20),
+      reps: z.number().int().min(0).max(100).optional(),
+      rir: z.number().min(0).max(10).optional(),
+    }),
+  ),
+  minutes: z.number().min(-240).max(240).optional(),
+});
+
+/**
  * A completed (or partially completed) workout as stored in IndexedDB `workouts`.
  * Every exercise of a superset is its own durable entry; the block id and kind
  * only describe how they were performed together. Warm-up sets carry their kind
@@ -183,6 +199,11 @@ export const WorkoutRecordSchema = z.looseObject({
    * spare them. A record saved before has none, as one this copy cannot read.
    */
   fitCut: z.array(z.enum(MUSCLE_IDS)).optional().catch(undefined),
+  /**
+   * What the Physique Goal changed of its plan (`shiftBetween`): the sessions after it are chosen as
+   * if it had not. Absent where it changed nothing, as in one saved before.
+   */
+  physiqueShift: PhysiqueShiftSchema.optional().catch(undefined),
   /**
    * The split's order it was trained in (Maintenance 38), where its day was one of the order's and its
    * session the one the order gave the day: the order holds for its week (`heldOrder`). A record saved

@@ -13,7 +13,7 @@ import { holdById, targetText } from '../workout/setText';
 import type { CatalogExercise, Joint, TrainingRole } from '../../catalog/exercises/exerciseSchema';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import { localDayKey } from '../../core/time/localDate';
-import { muscleName, muscleVerb, type MuscleId } from '../../catalog/muscles/muscles';
+import { MUSCLE_IDS, muscleName, muscleVerb, type MuscleId } from '../../catalog/muscles/muscles';
 import { rankAlternatives, type AlternativeResult } from '../alternatives/rankAlternatives';
 import {
   PAIN_FLAGS,
@@ -95,13 +95,18 @@ import {
 import { precedingWorkToday } from '../recovery/sessionContext';
 import { workoutDay } from '../volume/lastDays';
 import { withOrderLines } from '../workoutGenerator/orderLines';
-import { isPhysiqueMoveLine, settleGiven, withMoveLines } from '../workoutGenerator/physiqueMove';
+import { settleGiven } from '../workoutGenerator/physiqueMove';
+import { fewerPlacedOn, setsPlacedOn, withPhysiqueLines } from '../workoutGenerator/physiquePlace';
+import { setsIn } from '../workoutGenerator/physiqueSpare';
+import { liftSets, shiftLeftOut, shiftSettled } from '../volume/physiqueShift';
 import { DELOAD_LOAD_SCALE, DELOAD_RIR_DELTA } from '../planning/deload';
 import {
   closeAtLogged,
   deloadReason,
   extraBase,
   generateWorkout,
+  physiqueAskedAgain,
+  type GenerationInput,
   isPaceLine,
   paceReason,
   pushedPrescription,
@@ -154,6 +159,7 @@ import {
   type GeneratedWorkout,
   type ProgressionMode,
   type RackNote,
+  type PlaceGiven,
   type SetPrescription,
   type SplitOrder,
   type WorkoutBlock,
@@ -311,11 +317,11 @@ export function recalibrate(request: RecalibrationRequest): RecalibrationResult 
         const picked = lighterPickedUp(workout, plain, constraints);
         const held = heldCarry(picked, plain, constraints);
         // A set moved for the Physique Goal, as the change leaves the two lifts (`movesSettled`).
-        const settled = movesSettled(held, plain);
+        const settled = shiftSettled(picked, movesSettled(held, plain));
         return easeLaid(settled, plain, constraints);
       },
     };
-    const outcome = execute(plain, scope, layer);
+    const outcome = physiqueAgain(plain, execute(plain, scope, layer), scope);
     const constraints = outcome.constraints;
     const next = heldToTheDay(layer.finish(outcome.workout, constraints), request, constraints);
     markEmptied(constraints, request, next);
@@ -564,6 +570,84 @@ interface RebuildOptions {
   resume?: boolean;
   /** Kept lifts fitted to the time like lifts not begun (`settleKept`). */
   trimmable?: ReadonlySet<string>;
+  /**
+   * Every lift but those the Physique Goal changed is kept, and only its slots open (`physiqueAgain`), in
+   * the minutes the day took, before the change or after it: a lift left out leaves its own to what comes
+   * back for it.
+   */
+  held?: number;
+}
+
+/**
+ * A change with what the Physique Goal has in the day asked again. A rebuild asks for it itself
+ * (`withPlaces`); a change made in place, a lift skipped or swapped or a count set by hand, left it as it
+ * was planned, and a muscle that had given its spare sets ended the day short of its week
+ * (`physiqueAskedAgain`). A set more by hand leaves none short, and the day as the lifter has it: asked
+ * again, a chin-up given a fifth set lost the one the curl had given it.
+ */
+function physiqueAgain(
+  request: RecalibrationRequest,
+  outcome: Outcome,
+  scope: RecalibrationScope,
+): Outcome {
+  const workout = shiftLeftOut(request.workout, outcome.workout);
+  const { trigger } = request;
+  const was = setsIn(request.workout.blocks, requireExercise);
+  const is = setsIn(workout.blocks, requireExercise);
+  if (
+    scope !== 'local' ||
+    ('workingDelta' in trigger && (trigger.workingDelta ?? 0) > 0) ||
+    !workout.physiqueShift ||
+    MUSCLE_IDS.every((muscle) => is(muscle) === was(muscle))
+  ) {
+    return workout === outcome.workout ? outcome : { ...outcome, workout };
+  }
+  const { constraints, duration } = outcome;
+  const minutes = [request.workout, workout].map((day) => day.duration.estimatedMinutes);
+  return {
+    ...outcome,
+    workout: rebuild({ ...request, workout, constraints, duration }, 'partial', {
+      choice: duration,
+      constraints,
+      held: Math.max(...minutes),
+    }),
+  };
+}
+
+/**
+ * The rows of a day changed in place as it had them, by hand or behind busy equipment. A lift that came
+ * back stands where the one in its slot stood, whose id it has, and one whose slot was empty behind the
+ * row the plan has before it.
+ */
+function inTheirOrder(rows: WorkoutBlock[], day: readonly WorkoutBlock[]): WorkoutBlock[] {
+  const had = allEntries(day);
+  let behind = -1;
+  const placed = rows.map((row) => {
+    const at = had.findIndex((one) => row.entries.some(({ id }) => id === one.id));
+    if (at >= 0) behind = at;
+    return { row, at: behind };
+  });
+  return placed.sort((a, b) => a.at - b.at).map(({ row }) => row);
+}
+
+/**
+ * The places of a day whose lift is still in it. One the lifter left out is over: asked again, the cable
+ * raise they had skipped came back as a band raise.
+ */
+function placesStanding(workout: GeneratedWorkout): PlaceGiven[] {
+  const standing = new Set(allEntries(workout.blocks).map(({ slot }) => slot));
+  return (workout.places ?? []).filter((place) => standing.has(place.to ?? place.slot));
+}
+
+/** The lifts of a day the Physique Goal changed, but for one the lifter has made their own since. */
+function thePhysiques(workout: GeneratedWorkout): WorkoutEntry[] {
+  const lifts = workout.physiqueShift?.lifts ?? {};
+  return allEntries(workout.blocks).filter(
+    (entry) =>
+      lifts[entry.exerciseId] !== undefined &&
+      entry.manual === undefined &&
+      entry.replacedFrom === undefined,
+  );
 }
 
 /** "Make it harder" or "easier" in force: one set more or fewer, a rep less or more in reserve. */
@@ -717,6 +801,13 @@ function rebuild(
   const { choice, constraints } = options;
   const context = contextFor(request, constraints);
   const classified = classify(request);
+  const { held } = options;
+  const physiques = held ? thePhysiques(request.workout) : [];
+  if (held) {
+    for (const entry of allEntries(request.workout.blocks)) {
+      if (!physiques.includes(entry)) classified.frozenIds.add(entry.id);
+    }
+  }
   const started = hasStarted(request.completed);
   const fullTarget = planLength(
     choice,
@@ -748,6 +839,11 @@ function rebuild(
       hardCap = true;
     }
   }
+  // Changed in place, the day is not fitted to its time again: a swap leaves every other lift its sets.
+  const { targetMinutes } = request.workout.duration;
+  if (held && !hardCap && held > (targetMinutesOverride ?? fullTarget)) {
+    targetMinutesOverride = held;
+  }
   const keep = holdToOffer(
     scope === 'full' ? [] : keptEntries(request, classified, context, options.trimmable),
     request,
@@ -757,7 +853,8 @@ function rebuild(
   // (the review of Maintenance 38), a check-in short on time's too; where today's session moves with
   // the order, the plan is built whole in it.
   const whole =
-    (!started && keep.length === 0 && orderAgain(request, choice, constraints)) || scope === 'full';
+    (!held && !started && keep.length === 0 && orderAgain(request, choice, constraints)) ||
+    scope === 'full';
   // A layout made again opens the slots the lifter's changes closed: they were the plan's (the
   // eighteenth review of round M).
   if (scope === 'full') delete constraints.closedSlots;
@@ -792,15 +889,32 @@ function rebuild(
       ? { catchUpSlots: request.workout.catchUpSlots }
       : {}),
     ...(constraints.closedSlots ? { closedSlots: constraints.closedSlots } : {}),
+    ...(held
+      ? {
+          inPlace: {
+            slots: [...physiques, ...(request.workout.places ?? [])].flatMap(({ slot }) =>
+              slot === undefined ? [] : [slot],
+            ),
+            most: liftSets(request.workout.blocks),
+          },
+        }
+      : {}),
     ...(constraints.swappedAway ? { awayIds: constraints.swappedAway } : {}),
     ...emptiedLayoutsFor(constraints),
     ...carryOf(constraints),
     // The split's order kept with the plan (Maintenance 38): a plan built whole plans the day in it.
     ...(orderHeld(constraints, request, whole) ? { splitOrder: constraints.splitOrder } : {}),
+    // The places the plan gave the Physique Goal are asked for again, beside what it had changed; a plan
+    // built whole gives them afresh.
+    ...(!whole && request.workout.places
+      ? { places: held ? placesStanding(request.workout) : request.workout.places }
+      : {}),
+    ...(!whole && request.workout.physiqueShift ? { shift: request.workout.physiqueShift } : {}),
+    ...(started || held ? { begun: true } : {}),
     sessionLoading: request.loading,
     swaps: request.swaps,
   };
-  const workout = generateWorkout({
+  const input: GenerationInput = {
     profile: request.profile,
     location: request.location,
     history: request.history,
@@ -810,7 +924,14 @@ function rebuild(
     constraints: generation,
     maxes: request.maxes,
     resets: request.resets ?? null,
-  });
+  };
+  const workout = held ? physiqueAskedAgain(input, request.workout) : generateWorkout(input);
+  if (held) {
+    if (workout === request.workout) return workout;
+    workout.duration = { ...workout.duration, targetMinutes };
+    workout.blocks = inTheirOrder(workout.blocks, request.workout.blocks);
+    for (const block of workout.blocks) if (block.kind !== 'straight') relabel(block);
+  }
   // The plan puts a kept lift back in its own slot: one moved for busy equipment goes behind what
   // it gave way to again (Maintenance 25), since the equipment may still be taken.
   const kept = settleMoves(
@@ -1053,17 +1174,20 @@ function fewerOfTheWeeks(workout: GeneratedWorkout, entry: WorkoutEntry, count: 
 /**
  * The sets moved for the Physique Goal made true of the plan as a change leaves it
  * (docs/research/physique-goal.md, `settleGiven`): a set held back, or whose lift was skipped,
- * swapped or stopped, goes back to the lift that gave it, and the plan's lines for the sets moved
- * are read from the plan again. In place, the set held back left the lift that gave it a set short
- * and its line standing (the review). The day's ease is laid after it, over the lift with its set
- * back; one a lift keeps for good is not laid again, and `settleGiven` keeps the set off where it
- * held the lift at its floor. The plan itself where it has no set moved.
+ * swapped or stopped, goes back to the lift that gave it, and the plan's lines for the sets moved,
+ * and for the lifts that came in for the goal, are read from the plan again. In place, the set held
+ * back left the lift that gave it a set short and its line standing (the review). The day's ease is
+ * laid after it, over the lift with its set back; one a lift keeps for good is not laid again, and
+ * `settleGiven` keeps the set off where it held the lift at its floor. The plan itself where it has
+ * no set moved and its lines hold.
  */
 function movesSettled(workout: GeneratedWorkout, request: RecalibrationRequest): GeneratedWorkout {
   const linked = allEntries(workout.blocks).some(
     (entry) => entry.gave !== undefined || entry.carriedFrom !== undefined,
   );
-  if (!linked && !workout.explanation.fittingSteps.some(isPhysiqueMoveLine)) return workout;
+  const said = workout.explanation.fittingSteps;
+  const says = (plan: GeneratedWorkout) => withPhysiqueLines(said, plan, requireExercise);
+  if (!linked && says(workout).join('\n') === said.join('\n')) return workout;
   const { isDone } = classify(request);
   const settled = cloneWorkout(workout);
   const changed = new Set<WorkoutBlock>();
@@ -1082,7 +1206,7 @@ function movesSettled(workout: GeneratedWorkout, request: RecalibrationRequest):
   }
   settled.explanation = {
     ...settled.explanation,
-    fittingSteps: withMoveLines(settled.explanation.fittingSteps, settled.blocks, requireExercise),
+    fittingSteps: says(settled),
   };
   // A lift stopped part done gives up its set still to come with the stop (`closeAtLogged`).
   sayCarried(settled);
@@ -3098,8 +3222,11 @@ function settleKept(
       ? workout.blocks.flatMap((b) => b.entries).find((other) => other.id === entry.gave?.to)
       : undefined;
     const gives = taker?.carriedFrom?.includes(entry.id) ? 1 : 0;
-    const holds = entry.carried ?? 0;
-    const weeks = Math.max(0, holds - (entry.carriedFrom?.length ?? 0));
+    // The sets another lift's place gave it lie on top as well (`givePlaces`), to the most a lift takes
+    // for the physique: made easier, the raise in front went from five sets to two.
+    const placed = setsPlacedOn(request.workout.places, entry.slot);
+    const holds = (entry.carried ?? 0) + placed;
+    const weeks = Math.max(0, (entry.carried ?? 0) - (entry.carriedFrom?.length ?? 0));
     const working = entry.sets.filter((set) => set.kind === 'working').length + gives - holds;
     const count =
       after.sets < before.sets
@@ -3123,7 +3250,10 @@ function settleKept(
     // The move laid again: the set still given, the sets still taken. A lift the day leaves at its
     // floor gives none: its set comes home now.
     const giving = gives > 0 && fitted - 1 >= setFloor(entry.role) ? 1 : 0;
-    const sets = fitted - giving + holds;
+    const most = placed > 0 ? RULES.physiqueLiftSets.value : MAX_WORKING_SETS;
+    const sets = Math.min(most, fitted - giving + holds);
+    const over = Math.min(placed, fitted - giving + holds - sets);
+    if (over > 0) workout.places = fewerPlacedOn(workout.places, entry.slot, over);
     const rir = Math.max(hold?.minRir ?? 0, pushed ? pushRir(after.rir) : after.rir);
     const built = targetedSets(
       next,
@@ -3131,7 +3261,7 @@ function settleKept(
       entry.id,
       exercise,
       entry.role,
-      Math.min(MAX_WORKING_SETS, sets),
+      sets,
       entry.restSeconds,
       {
         shift: rir - prescriptionToday(next, exercise, entry.role).rir,

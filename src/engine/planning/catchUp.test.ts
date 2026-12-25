@@ -49,6 +49,44 @@ describe('a catch-up on a day not ticked (item 12)', () => {
     expect(spec.muscles.every((item) => item.why === 'behind')).toBe(true);
   });
 
+  it('takes what the goals ask, and what the Physique Goal asks on top only with nothing else short', () => {
+    const muscles = (kind: 'catch-up' | 'second', chest: Partial<MuscleWeek>) =>
+      catchUpSpec(
+        weekWith({
+          chest,
+          // Two sets short of the goals' ten: one set too few for them alone to ask for the lats.
+          'side-delts': { done: 4, planned: 4, target: 13, ownTarget: 10 },
+          lats: { done: 5, planned: 4, target: 13, ownTarget: 10 },
+        }),
+        intermediate,
+        kind,
+        usual,
+      ).muscles.map(({ muscle, sets }) => [muscle, sets]);
+    const short = { done: 3, planned: 4 };
+    const full = { done: 6, planned: 4 };
+    // The side delts have two sets, as the goals ask, not the three the physique would.
+    expect(muscles('catch-up', short)).toEqual([
+      ['chest', 3],
+      ['side-delts', 2],
+    ]);
+    expect(muscles('second', short)).toEqual([
+      ['chest', 3],
+      ['side-delts', 2],
+    ]);
+    // Nothing short of what the goals ask: a catch-up serves the physique, and a second workout is
+    // the full session it would be without it.
+    const only = (kind: 'catch-up' | 'second') =>
+      catchUpSpec(
+        weekWith({ lats: { done: 5, planned: 4, target: 13, ownTarget: 10 } }),
+        intermediate,
+        kind,
+        usual,
+      ).muscles.map(({ muscle, sets }) => [muscle, sets]);
+    expect(only('catch-up')).toEqual([['lats', 3]]);
+    expect(only('second')).toEqual([]);
+    expect(muscles('catch-up', full)).toEqual([['side-delts', 2]]);
+  });
+
   it('gives each three sets, two for a beginner, and none to failure', () => {
     const week = weekWith({ chest: { done: 0, planned: 2 } });
     const [chest] = catchUpSpec(week, intermediate, 'catch-up', usual).muscles;

@@ -4,35 +4,86 @@ import { Field } from '../../../components/Form/Field';
 import type { MuscleId } from '../../../catalog/muscles/muscles';
 import { keyedLines } from '../../../core/screen/keyedLines';
 import type { PhysiqueGoal, UserProfile } from '../../../core/validation/profile';
-import { CUSTOM_MOST, customPicks, physiqueGoalOf } from '../../../engine/volume/physique';
+import {
+  CUSTOM_MOST,
+  customPicks,
+  physiqueGoalOf,
+  physiqueMuscles,
+} from '../../../engine/volume/physique';
 import { updateProfile } from '../draft';
 import {
   CUSTOM_MUSCLE_OPTIONS,
   PHYSIQUE_CHANGES,
   PHYSIQUE_KEEPS,
   PHYSIQUE_OPTIONS,
+  PHYSIQUE_PLAN_DELOAD,
+  PHYSIQUE_PLAN_NONE,
+  PHYSIQUE_PLAN_READ,
+  PHYSIQUE_PLAN_WORKING,
   PHYSIQUE_RESEARCH,
-  physiqueTargetLine,
-  physiqueTargets,
+  physiquePlanLine,
+  physiqueRows,
 } from '../physiqueText';
+import type { PlannedSets } from '../usePlannedSets';
 import type { EditorProps } from './EditorProps';
 import styles from './editors.module.css';
 
 /**
- * What the chosen physique asks of the week in sets, what it never changes, and the research,
- * folded away until asked for. The sets are the ones the plan reads (`weeklyTargets`).
+ * The sets a week the physique is about, muscle by muscle: what the lifter's own plan gives without
+ * it and with it, and the target the plan works toward (`weeklyTargets`). The targets stand while
+ * the plan's own numbers are worked out.
  */
-function PhysiqueWhy({ profile }: { profile: UserProfile }) {
+function PhysiqueSets({ profile, planned }: { profile: UserProfile; planned: PlannedSets }) {
+  const rows = physiqueRows(profile, planned);
+  const cell = (sets: number | null) => sets ?? (planned.done ? '–' : '…');
+  const read = planned.withIt !== null && planned.without !== null;
+  const short = physiquePlanLine(rows, profile.schedule);
+  return (
+    <>
+      <table className={styles.physiqueSets} data-testid="physique-targets">
+        <caption>Sets a week</caption>
+        <thead>
+          <tr>
+            <th scope="col">Muscle</th>
+            <th scope="col">Without it</th>
+            <th scope="col">Your plan</th>
+            <th scope="col">Target</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.muscle}>
+              <th scope="row">{row.name}</th>
+              <td>{cell(row.without)}</td>
+              <td>{cell(row.plan)}</td>
+              <td>{row.target}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className={styles.summary} data-testid="physique-plan-read" aria-live="polite">
+        {read ? PHYSIQUE_PLAN_READ : planned.done ? PHYSIQUE_PLAN_NONE : PHYSIQUE_PLAN_WORKING}
+        {read && planned.deload ? ` ${PHYSIQUE_PLAN_DELOAD}` : null}
+      </p>
+      {short ? (
+        <p className={styles.summary} data-testid="physique-plan-short">
+          {short}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * What the chosen physique brings each muscle, what it changes and never changes, and the research,
+ * folded away until asked for.
+ */
+function PhysiqueWhy({ profile, planned }: { profile: UserProfile; planned: PlannedSets }) {
   const goal = physiqueGoalOf(profile);
-  const targets = physiqueTargets(profile);
   return (
     <div className={styles.physiqueWhy} data-testid="physique-why">
-      {targets.length > 0 ? (
-        <ul className={styles.physiqueTargets} data-testid="physique-targets">
-          {targets.map((target) => (
-            <li key={target.muscle}>{physiqueTargetLine(target)}</li>
-          ))}
-        </ul>
+      {physiqueMuscles(profile).length > 0 ? (
+        <PhysiqueSets profile={profile} planned={planned} />
       ) : (
         <p className={styles.summary} data-testid="physique-targets">
           {goal === 'custom'
@@ -40,7 +91,9 @@ function PhysiqueWhy({ profile }: { profile: UserProfile }) {
             : 'No muscle is asked for more: the week goes where your goals put it.'}
         </p>
       )}
-      <p className={styles.summary}>{PHYSIQUE_CHANGES}</p>
+      <p className={styles.summary} data-testid="physique-changes">
+        {PHYSIQUE_CHANGES}
+      </p>
       <p className={styles.summary} data-testid="physique-keeps">
         {PHYSIQUE_KEEPS}
       </p>
@@ -61,7 +114,11 @@ function PhysiqueWhy({ profile }: { profile: UserProfile }) {
  * toward, a layer over the goals. Custom emphasis keeps its muscles while another physique is
  * chosen, so they are there on the way back.
  */
-export function PhysiqueEditor({ draft, onChange }: EditorProps) {
+export function PhysiqueEditor({
+  draft,
+  onChange,
+  planned,
+}: EditorProps & { planned: PlannedSets }) {
   const { profile } = draft;
   const goal = physiqueGoalOf(profile);
   const picks = customPicks(profile.physique?.emphasis);
@@ -117,7 +174,7 @@ export function PhysiqueEditor({ draft, onChange }: EditorProps) {
           </p>
         </Field>
       ) : null}
-      <PhysiqueWhy profile={profile} />
+      <PhysiqueWhy profile={profile} planned={planned} />
     </div>
   );
 }
