@@ -164,9 +164,16 @@ final code. They found five smaller things, all fixed:
 
 ## Verification
 
-- **Local**, on the final code: lint, types, the unit tests, the day rules in two more zones, the screens'
-  tests again in the Knurl look, the build, the privacy scan, verify-build and the browser suite.
-- The deploy and the live checks are added here once they are done.
+- **Local**, on the final code: lint, types, 5,165 unit tests with 5 skipped by design, the day rules in two
+  more zones, the screens' 902 tests again in the Knurl look, the build, the privacy scan and verify-build,
+  all passed. The browser suite was run twice in full on the owner's computer, and each run had one failure,
+  on a different test: a page reload the browser cut off (`pwa.spec.ts`), and a five-second time-out
+  (`storage.spec.ts`). Each test then passed every time on its own, 5 of 5 and 30 of 30, and the same commit
+  passed whole on GitHub, twice. So the two are read as the load on that computer, not as a fault in the app.
+- **Live:** `268ad2c`, deployed by Deploy Pages run 51853283445, which ran every check first: 5,165 unit tests
+  passed and 5 skipped by design, the screens' 902 again in Knurl, the browser suite 535 passed and 36 skipped
+  by design. The live marker reads `268ad2c`. The live suite, run from the owner's machine with 90 s for each
+  test: 530 passed, 41 skipped by design, none failed.
 
 ## Review on the phone
 

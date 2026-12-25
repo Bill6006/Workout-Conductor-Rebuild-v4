@@ -62,6 +62,12 @@ first:
   first workout in it, 2026-12-24: a lower block of wheels, and a coach's prompt that stands out and is
   seen as it comes. Knurl alone. Deploy Pages run 51641142386; the live marker reads `e57b74c`. Live suite
   from the owner's machine: 530 passed + 41 skipped by design, each test given 90 s.
+- **Live: `268ad2c`, what the Physique Goal delivers** (`docs/reports/physique-delivery.md`), on the owner's word
+  of 2026-12-24, "Make both changes", and "Protect balanced development across ALL muscle groups, not just
+  legs": the goals alone choose the sessions, their order and the lifts; the physique spends only what that
+  plan has spare, and no muscle gives below its own weekly target. The card shows the plan's own sets beside
+  the targets. Deploy Pages run 51853283445; the live marker reads `268ad2c`. Live suite from the owner's machine:
+  530 passed + 41 skipped by design, each test given 90 s.
 - **Live: `f87cc7b`, the plate drawing** (`docs/reports/plate-drawing.md`): the plates and the
   bar drawn as the owner's reference draws them. Deploy Pages run 45111300899; the live marker
   reads `f87cc7b`. Live suite from the owner's machine: 431 passed + 14 skipped by design; 5 failed and the PWA projects (10) were held back by them. Two failures timed out loading the live page. The third, a coach test on all three widths, ran in the last hour of a Sunday: it seeds its sessions 7 to 28 days back in 24-hour days, and across the 1 November clock change the oldest fell on a Monday, in the same week as the next, leaving three weeks of training where the card needs four (the app read the dates rightly; a test-clock fault, outside this change). After midnight both specs passed, 27 of 27, and the PWA projects 5 passed + 5 skipped by design.
