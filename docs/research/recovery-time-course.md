@@ -51,11 +51,36 @@ The raw notes and saved abstracts stayed on the working machine and are not in t
 5. Velocity, if a sensor exists.
 - Not used: CK, hormones, HRV.
 
-**Learning R** (PJ, modelled on the 27967274 Bayesian individualisation):
-- Log each hard re-exposure as early (< R) or rested.
-- After >=5 of each: early mean within 2% of rested -> R -12 h; 5%+ below -> R +12 h.
-- Bounds: R within 12-96 h and within 0.5-1.5x its prior.
+**Learning R** (PJ, modelled on the 27967274 Bayesian individualisation; rewritten 2026-12-25):
+- One number for the lifter, over every lift read together: a muscle's own recovery hardly repeats from
+  one time to the next (20 to 70% of 10 lifters by muscle, 80% with the muscles pooled; 17194226).
+- Each lift done with hard sets after hard work for its muscles is a reading: its first set against the
+  same lift rested at the same load, reps and reserve asked, and how much of the window had run.
+- A lift is expected to dip after hard work and come back as the window runs (28965198, 30036284,
+  36752989). The factor that stretches that way back is weighed from half to over half again, starting
+  from lifters differing by about a fifth, so few readings move it little. A lifter who gains stands over
+  their earlier sessions on every day: that level is read apart.
+- From eight lifts done early, on three days or more; the last 26 weeks of readings; steps of an eighth (6 h in 48).
+- Bounds: R within 12-96 h, and within 0.75-1.5x its prior: a lift back to strength is not the whole of
+  recovery.
 - Skip sick or short-sleep days.
+- **Why it changed.** The first rule moved each muscle's window half a day either way after five early
+  and five rested sessions. On 600 lifters simulated on the app's own plans, whose true recovery was known,
+  it was no nearer the truth than the estimate alone; one number is, from about four months on:
+
+  | Weeks of training | Estimate alone | First rule | One number |
+  |---|---|---|---|
+  | 8 | 15.5 h off | 15.6 h | 15.1 h |
+  | 16 | 15.9 h | 16.5 h | 14.6 h |
+  | 26 | 16.6 h | 17.3 h | 14.4 h |
+  | 40 | 16.9 h | 17.7 h | 14.5 h |
+
+  "Too soon" was said or not said wrongly 15.9% of the time with the estimate alone, 16.5% with the first
+  rule and 12.7% with one number, at 40 weeks. There the windows were nearer the truth for 43% of the
+  lifters, as near for 39% and further for 18% (over 6 h further for 2%).
+- **Limits.** Two sessions a week teach it almost nothing: a lift is seldom done early. It says when lifts
+  perform again, not when a muscle has repaired. The simulated lifters recover the way the model expects,
+  which a real one may not.
 
 **"Too soon"** (PJ):
 - Only when the planned work for that muscle is hard (any failure, or 3+ sets at <=2 RIR) and the elapsed time is < 0.75 R, or when the first-set check fails.

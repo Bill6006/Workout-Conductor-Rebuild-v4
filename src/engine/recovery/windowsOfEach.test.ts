@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import { RECORD_NOW, record } from '../../test/records';
-import { RECOVERY, recoveryWindows, windowsOfEach, type LearnedWindow } from './recovery';
+import { RECOVERY, recoveryWindows, windowsOfEach } from './recovery';
 
 /**
  * Maintenance 38: each planned session's own windows, read once so the split's order can move them
@@ -57,14 +57,12 @@ describe('the windows each planned session sets on its own', () => {
   });
 
   it('moves each by what the lifter’s own sessions taught', () => {
-    const learned = new Map<string, LearnedWindow>([
-      ['chest', { muscle: 'chest', shift: -12, early: 5, rested: 5 }],
-    ]) as Map<never, LearnedWindow>;
+    const learned = { factor: 0.75, enough: true, early: 9, rested: 20 };
     const history = [record(30, 'barbell-bench-press', [[8, 135, 2]])];
     const [own] = windowsOfEach(history, [planned(1, [['barbell-bench-press', 3]])], { learned });
     const window = own!.get('chest')!;
     expect(window.prior).toBe(RECOVERY.MID_HOURS.upper);
-    expect(window.hours).toBe(RECOVERY.MID_HOURS.upper - 12);
-    expect(window.reasons).toContain('your own sessions: 12 h less');
+    expect(window.hours).toBe(RECOVERY.MID_HOURS.upper * 0.75);
+    expect(window.reasons).toContain('your own sessions: 9 h less');
   });
 });

@@ -148,6 +148,19 @@ export function scheduleFit(
   return { weeks, measured, real, regular, proposal };
 }
 
+const DAY_NAMES: Record<Weekday, string> = {
+  mon: 'Monday',
+  tue: 'Tuesday',
+  wed: 'Wednesday',
+  thu: 'Thursday',
+  fri: 'Friday',
+  sat: 'Saturday',
+  sun: 'Sunday',
+};
+
+/** A weekday in full: "Saturday". */
+export const dayName = (day: Weekday): string => DAY_NAMES[day];
+
 /** "Mon", "Mon and Wed", "Mon, Wed and Sat". */
 export function dayList(days: readonly Weekday[]): string {
   const names = days.map((day) => `${day.charAt(0).toUpperCase()}${day.slice(1)}`);

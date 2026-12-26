@@ -73,6 +73,19 @@ describe('a catch-up day', () => {
     expect(dayNoteOf(usual)).toBeNull();
   });
 
+  it('is one of the week’s own where the lifter trains that weekday all the same', () => {
+    const today = sessionFor({ kind: 'catch-up', muscles: [], sitOut: [] }, [], true);
+    const usual = { ...today, constraints: { ...today.constraints } };
+    delete usual.constraints.catchUp;
+    delete usual.constraints.fullSession;
+    expect(dayNoteOf(usual, false, 'sat')).toEqual({
+      text: 'You train most Saturdays, so today is one of this week’s sessions.',
+    });
+    // A day ticked needs no word, and one begun has none.
+    expect(dayNoteOf(usual, true, 'sat')).toBeNull();
+    expect(dayNoteOf({ ...usual, status: 'active' }, false, 'sat')).toBeNull();
+  });
+
   it('with the full session taken, the catch-up is a tap back', () => {
     const today = sessionFor({ kind: 'catch-up', muscles: [glutes], sitOut: [] }, [], true);
     expect(dayNoteOf(today)).toEqual({

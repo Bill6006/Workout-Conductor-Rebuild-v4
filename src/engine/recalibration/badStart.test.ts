@@ -423,12 +423,13 @@ describe('readStart with the recovery windows (Maintenance 33)', () => {
   }
 
   /**
-   * Four rested sessions 72 h apart, then five rounds of a rested one and one a day after it at the
-   * same first set: the chest's window learned half a day shorter, 24 h. The last ends `hoursBefore`.
+   * Four rested sessions 72 h apart, then two dozen rounds of a rested one and one a day after it at
+   * the same first set: the lifter's windows learned an eighth shorter, the chest's 32 h. The last
+   * ends `hoursBefore`.
    */
   function learnedShorter(hoursBefore: number): WorkoutRecord[] {
     const starts = [0, 72, 144, 216];
-    for (let round = 0; round < 5; round += 1) starts.push(288 + round * 96, 312 + round * 96);
+    for (let round = 0; round < 24; round += 1) starts.push(288 + round * 96, 312 + round * 96);
     const last = starts[starts.length - 1] as number;
     return starts.map((start) => benchDone(hoursBefore + last - start));
   }
@@ -449,9 +450,9 @@ describe('readStart with the recovery windows (Maintenance 33)', () => {
   });
 
   it("reads the window the lifter's sessions taught, and after a reset the estimate", () => {
-    // Learned 24 h: 30 h after the last session the chest is past it.
-    expect(read(learnedShorter(30)).low).toBe(true);
-    // A reset of the learned windows: the 36 h estimate, and the chest still inside it.
-    expect(read(learnedShorter(30), { recovery: new Date(FIRST).toISOString() }).low).toBe(false);
+    // Learned 32 h: 34 h after the last session the chest is past it.
+    expect(read(learnedShorter(34)).low).toBe(true);
+    // A reset of what was learned: the 36 h estimate, and the chest still inside it.
+    expect(read(learnedShorter(34), { recovery: new Date(FIRST).toISOString() }).low).toBe(false);
   });
 });

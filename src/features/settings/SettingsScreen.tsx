@@ -185,6 +185,7 @@ export function SettingsScreen() {
                 name="learned"
                 title="Learned from your log"
                 summary={learnedSummary()}
+                whole
                 linked={section === 'learned'}
               >
                 <LearnedValues />

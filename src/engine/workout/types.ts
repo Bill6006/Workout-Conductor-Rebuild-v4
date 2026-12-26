@@ -160,6 +160,62 @@ export interface ManualEdits {
   reps?: boolean;
   sets?: boolean;
   rest?: boolean;
+  /**
+   * What the lift showed before the first change by hand of each kind: the working sets, those of
+   * them it was given, and the range the lifter changed, for what the saved workout says of their
+   * own settings (`ownMark`).
+   */
+  from?: { sets?: number; given?: GivenSets; reps?: [number, number] };
+}
+
+/** The sets a lift was given over its own (`carried`), by what they are for. */
+export interface GivenSets {
+  /** Those its lifter keeps adding. */
+  own: number;
+  /** The one of a coach's step being tried. */
+  coach: number;
+  /** Those the week is short of. */
+  week: number;
+}
+
+/** What a lift's `carried` sets are for: those marked as asked for apart from the week, and the week's. */
+export function givenOn(entry: Pick<WorkoutEntry, 'carried' | 'asks'>): GivenSets {
+  const all = entry.carried ?? 0;
+  const coach = entry.asks?.coach ? Math.min(1, all) : 0;
+  const own = Math.min(entry.asks?.own ?? 0, all - coach);
+  return { own, coach, week: all - coach - own };
+}
+
+/** Marks the sets a lift was given over its own. */
+export function markGiven(
+  entry: Pick<WorkoutEntry, 'carried' | 'carriedFor' | 'asks'>,
+  { own, coach, week }: GivenSets,
+): void {
+  const all = own + coach + week;
+  if (all > 0) entry.carried = all;
+  else delete entry.carried;
+  if (week === 0) delete entry.carriedFor;
+  if (own + coach === 0) delete entry.asks;
+  else entry.asks = { ...(own > 0 ? { own } : {}), ...(coach > 0 ? { coach: true } : {}) };
+}
+
+/**
+ * Marks a lift as holding so many fewer of the sets it was given, as they went in the other way round:
+ * first those its lifter keeps adding, which the line under the lift says a set taken off ends, then a
+ * coach's step's, and the week's last.
+ */
+export function fewerGiven(
+  entry: Pick<WorkoutEntry, 'carried' | 'carriedFor' | 'asks'>,
+  gone: number,
+): void {
+  const given = givenOn(entry);
+  let left = gone;
+  for (const why of ['own', 'coach', 'week'] as const) {
+    const off = Math.min(left, given[why]);
+    given[why] -= off;
+    left -= off;
+  }
+  markGiven(entry, given);
 }
 
 export interface SetPrescription {
@@ -237,15 +293,22 @@ export interface WorkoutEntry {
   /** The muscles those sets are for (Maintenance 34): their lines name them. */
   carriedFor?: MuscleId[];
   /**
+   * Of those sets, the ones asked for apart from the week's need (docs/research/adaptive-learning.md):
+   * how many its lifter keeps adding, and whether one is a coach's step being tried. Read by
+   * `givenOn`. Absent on a lift with none.
+   */
+  asks?: { own?: number; coach?: true };
+  /**
    * The lifts that gave this one a set for the Physique Goal (docs/research/physique-goal.md), by
    * their ids: one for each set moved to it, each among its `carried` sets. Absent with none.
    */
   carriedFrom?: string[];
   /**
    * The set this lift gave another for the Physique Goal: the lift that took it, and the muscle it
-   * was for. It takes the set back once that lift no longer holds it (`settleGiven`).
+   * was for. It takes the set back once that lift no longer holds it (`settleGiven`). `by`, where it
+   * was for a coach's step on that lift or for the sets its lifter keeps adding there (`asks`).
    */
-  gave?: { to: string; for: MuscleId };
+  gave?: { to: string; for: MuscleId; by?: 'own' | 'coach' };
   progression?: EntryProgression;
   manual?: ManualEdits;
   /**
@@ -279,6 +342,7 @@ export interface WorkoutEntry {
      */
     carried?: number;
     carriedFor?: MuscleId[];
+    asks?: WorkoutEntry['asks'];
     kept?: boolean;
     /**
      * Laid by the lighter option on a lift under way (Maintenance 33, the fifth review): a copy gives
@@ -523,11 +587,13 @@ export function pushMarkOf(
  * eleventh review of round N: picked up again, a weight its back-offs took kept them unfitted).
  */
 export function withoutHandTargets(entry: WorkoutEntry): void {
-  if (!entry.manual?.reps && !entry.manual?.weight) return;
+  if (!entry.manual?.reps && !entry.manual?.weight && !entry.manual?.from) return;
   const manual = { ...entry.manual };
   delete manual.reps;
   delete manual.weight;
   delete manual.backOffs;
+  // Changed from what another lift showed, or its sets begun: it says nothing of this one's.
+  delete manual.from;
   entry.manual = manual;
 }
 
@@ -561,23 +627,25 @@ export function planOwnExercise(blocks: readonly WorkoutBlock[], entry: WorkoutE
 
 /**
  * How many of a slot's `sets` are the week's (Maintenance 34) where a lift of it stopped part done:
- * those over the slot's own count, never more than its lift was given. A lift that stops keeps its
- * marks, and what comes in for it carries on the same sets, as its own or marked again, so no lift's
- * marks count them alone. The slot's lift is the one given the most of them, of two given as many the
- * one that had the most to do: each after it took on what the one before left. Never read by the list,
- * where a pairing can put it later, nor by the sets alone, which the lifter may have added to. A set
- * moved for the Physique Goal went home with the stop, so it counts only as far as what came in is
- * marked again (`again`, its marks): else one the lifter added there would read as the week's.
+ * those over the slot's own count, never more than the week gave its lift: a set asked for on it
+ * (`asks`) is neither. A lift that stops keeps its marks, and what comes in for it carries on the
+ * same sets, as its own or marked again, so no lift's marks count them alone. The slot's lift is the
+ * one given the most of them, of two given as many the one that had the most to do: each after it
+ * took on what the one before left. Never read by the list, where a pairing can put it later, nor by
+ * the sets alone, which the lifter may have added to. A set moved for the Physique Goal went home
+ * with the stop, so it counts only as far as what came in is marked again (`again`, its marks): else
+ * one the lifter added there would read as the week's.
  */
 export function weeksSetsOver(
   stopped: readonly WorkoutEntry[],
   sets: number,
   again: number,
 ): number {
+  const weeks = (entry: WorkoutEntry) => givenOn(entry).week;
   const marked = (first: WorkoutEntry) =>
-    Math.max(again, ...stopped.map((entry) => (entry === first ? 0 : (entry.carried ?? 0))));
+    Math.max(again, ...stopped.map((entry) => (entry === first ? 0 : weeks(entry))));
   const given = (entry: WorkoutEntry) =>
-    (entry.carried ?? 0) + Math.min(entry.stopped?.moved ?? 0, marked(entry));
+    weeks(entry) + Math.min(entry.stopped?.moved ?? 0, marked(entry));
   const had = (entry: WorkoutEntry) => roundsOf(entry) + (entry.stopped?.owed ?? 0);
   const [first] = [...stopped].sort((a, b) => given(b) - given(a) || had(b) - had(a));
   if (!first) return 0;
@@ -591,10 +659,13 @@ export function weeksSetsOver(
  * marks stay with the lift that stopped.
  */
 function withWeeksSetsOf(before: readonly WorkoutEntry[], entry: WorkoutEntry): WorkoutEntry {
-  const carried = weeksSetsOver(before, roundsOf(entry), entry.carried ?? 0);
-  if (carried <= (entry.carried ?? 0)) return entry;
+  const given = givenOn(entry);
+  const week = weeksSetsOver(before, roundsOf(entry), given.week);
+  if (week <= given.week) return entry;
   const carriedFor = [...new Set([entry, ...before].flatMap((one) => one.carriedFor ?? []))];
-  return { ...entry, carried, ...(carriedFor.length > 0 ? { carriedFor } : {}) };
+  const marked = { ...entry, ...(carriedFor.length > 0 ? { carriedFor } : {}) };
+  markGiven(marked, { ...given, week });
+  return marked;
 }
 
 /**

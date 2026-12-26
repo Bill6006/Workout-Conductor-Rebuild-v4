@@ -102,6 +102,54 @@ describe('the list of lasting swaps', () => {
     ]);
   });
 
+  it('keeps one the lifter keeps making for its own weeks, and marks it', () => {
+    const chosen = withSwap([], 'barbell-bench-press', 'dumbbell-bench-press', NOW);
+    const learned = withSwap(chosen, 'chin-up', 'lat-pulldown', NOW, { weeks: 12 });
+    expect(learned).toEqual([
+      ...chosen,
+      { from: 'chin-up', to: 'lat-pulldown', setAt: NOW, until: later(84), learned: true },
+    ]);
+    // One the lifter said to keep, that led there, leads on with it and stays theirs, for their weeks:
+    // marked as learned, it would have ended by itself.
+    const on = (swaps: LastingSwap[]) =>
+      withSwap(swaps, 'dumbbell-bench-press', 'machine-chest-press', later(1), { weeks: 12 }).map(
+        ({ from, to, until, learned: kept }) => [from, to, until, kept],
+      );
+    const further = ['dumbbell-bench-press', 'machine-chest-press', later(85), true];
+    expect(on(chosen)).toEqual([
+      ['barbell-bench-press', 'machine-chest-press', later(SWAP_WEEKS * 7), undefined],
+      further,
+    ]);
+    // One learned itself is moved on whole.
+    const habit = withSwap([], 'barbell-bench-press', 'dumbbell-bench-press', NOW, { weeks: 12 });
+    expect(on(habit)).toEqual([
+      ['barbell-bench-press', 'machine-chest-press', later(85), true],
+      further,
+    ]);
+    // Said to be kept since, it is the lifter's own choice, for their four weeks.
+    const [said] = withSwap(learned.slice(1), 'chin-up', 'lat-pulldown', later(1));
+    expect(said).toEqual({
+      from: 'chin-up',
+      to: 'lat-pulldown',
+      setAt: later(1),
+      until: later(1 + SWAP_WEEKS * 7),
+    });
+    expect(parseLastingSwaps(lastingSwapsRecord(learned), NOW)).toEqual(learned);
+    const odd = { swaps: [{ ...learned[1], learned: 'yes' }] };
+    expect(parseLastingSwaps(odd, NOW)[0]).not.toHaveProperty('learned');
+  });
+
+  it('leaves one they said to keep theirs, and its weeks, where a habit moves it on', () => {
+    const chosen = withSwap([], 'back-squat', 'leg-press', NOW);
+    const later = new Date(Date.parse(NOW) + 7 * 86_400_000).toISOString();
+    const [moved] = withSwap(chosen, 'leg-press', 'hack-squat', later, { weeks: 12 });
+    expect(moved).toEqual({ ...chosen[0], to: 'hack-squat' });
+    // One of the habit's own is the habit's still, from that day on.
+    const learned = withSwap([], 'back-squat', 'leg-press', NOW, { weeks: 12 });
+    const [on] = withSwap(learned, 'leg-press', 'hack-squat', later, { weeks: 12 });
+    expect(on).toMatchObject({ from: 'back-squat', to: 'hack-squat', setAt: later, learned: true });
+  });
+
   it('takes back only what one change did', () => {
     const earlier = withSwap([], 'barbell-row', 'cable-row', NOW);
     const kept = withSwap(earlier, 'barbell-bench-press', 'dumbbell-bench-press', NOW);
@@ -157,6 +205,13 @@ describe('the plan with a lasting swap', () => {
     expect(after).not.toContain('barbell-bench-press');
     expect(workout.explanation.reasons).toContain(
       'Dumbbell Bench Press in place of Barbell Bench Press, the swap you chose to keep.',
+    );
+  });
+
+  it('says of one the lifter keeps making that it is', () => {
+    const usual = withSwap([], 'barbell-bench-press', 'dumbbell-bench-press', NOW, { weeks: 12 });
+    expect(plan(gym, usual).explanation.reasons).toContain(
+      'Dumbbell Bench Press in place of Barbell Bench Press, the swap you keep making.',
     );
   });
 

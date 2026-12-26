@@ -220,7 +220,7 @@ describe('the split’s order in the store (Maintenance 38)', () => {
     const profile = store.getSnapshot().profile!;
     await store.planDeloadWeek({
       recommended: true,
-      window: nextWindow(profile, MONDAY),
+      window: nextWindow(profile, [], MONDAY, null),
       reasons: ['8 sessions in the last 14 days.'],
     });
     expect(session(store).constraints.deload).toBeNull();

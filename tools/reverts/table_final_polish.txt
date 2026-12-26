@@ -44,7 +44,7 @@ MUTATIONS = [
     ("L3 ... every name, the first two too", LEARNED,
      "names.slice(0, -1).join(', ')", "names.slice(2, -1).join(', ')", [T_LEARNED, T_ROW], None),
     ("L4 ... and the last", LEARNED,
-     " and ${names.at(-1) ?? ''}`", "`", [T_LEARNED, T_ROW], None),
+     " and ${names[names.length - 1]}`", "`", [T_LEARNED, T_ROW], None),
     ("L5 ... capitalised", LEARNED,
      "${list.charAt(0).toUpperCase()}${list.slice(1)}", "${list}", [T_LEARNED, T_ROW], None),
 ]

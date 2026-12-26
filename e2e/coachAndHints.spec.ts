@@ -57,6 +57,10 @@ const STALLED_BENCH = Buffer.from(
 
 /** Four bench sessions at the same load and effort, imported as older history. */
 async function importStalledBench(page: Page): Promise<void> {
+  // A set more for a stalled lift waits for a day of the plan (docs/research/adaptive-learning.md,
+  // Stalled lifts): this is a test of one, whatever day it runs.
+  await tickToday(page);
+  await page.reload();
   await page.goto('./#/settings/older-exports');
   await page.getByTestId('legacy-file-input').setInputFiles({
     name: 'old-history.json',

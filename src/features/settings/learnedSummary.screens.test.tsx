@@ -32,11 +32,11 @@ describe('Settings’ learned row', () => {
     );
     const row = await screen.findByTestId('row-learned');
     expect(within(row).getByText('Learned from your log')).toBeInTheDocument();
-    expect(
-      within(row).getByText(
-        'Pace, recovery, habit, lift curves, reserve, pain and declined offers',
-      ),
-    ).toBeInTheDocument();
+    const summary = within(row).getByText(
+      'Pace, recovery, weeks, habit, changes, lift curves, reserve, pain and offers',
+    );
+    // All of it is shown, however many lines a font needs (e2e/zoom.spec.ts sees it on the screen).
+    expect(summary).toHaveAttribute('data-whole', 'true');
     await userEvent.click(row);
     const page = await screen.findByTestId('learned-values');
     expect(
@@ -47,7 +47,9 @@ describe('Settings’ learned row', () => {
     ).toEqual([
       'learned-pace',
       'learned-recovery',
+      'learned-attendance',
       'learned-habit',
+      'learned-changes',
       'learned-curves',
       'learned-reserve',
       'learned-pain',

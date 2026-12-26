@@ -2,11 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { createDefaultLocations } from '../../core/validation/location';
 import { createDefaultProfile } from '../../core/validation/profile';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
-import { RECORD_NOW, record } from '../../test/records';
+import { RECORD_NOW, record, withFullPressWeeks } from '../../test/records';
 import { emptyCompleted, emptyConstraints } from '../recalibration/recalibrate';
+import type { Readiness, SessionConstraints } from '../recalibration/types';
 import { interpretFatigue } from '../recovery/fatigue';
 import { analyzeStrategy } from '../strategy/strategy';
-import { applyRouteStep, emptyRoutes } from '../strategy/plateau';
+import {
+  applyRouteStep,
+  emptyRoutes,
+  openedRoute,
+  type AppliedStep,
+  type CoachRoute,
+} from '../strategy/plateau';
 import { allEntries } from '../workout/types';
 import { generateWorkout } from '../workoutGenerator/generate';
 import {
@@ -132,7 +139,7 @@ describe('coaching by experience', () => {
   });
 
   it('shows a stalled lift with its route and a one-tap step that carries the route reference', () => {
-    const history = stalled();
+    const history = withFullPressWeeks(stalled());
     const card = conductCoach(withBench(input('intermediate', history)));
     expect(card?.signal.domain).toBe('plateau');
     expect(card?.signal.headline).toBe(
@@ -142,11 +149,305 @@ describe('coaching by experience', () => {
     expect(card?.signal.why[1]).toMatch(/^Route: 1 shift the rep range \(now\)/);
     const action = card?.signal.action;
     expect(action?.kind).toBe('recalibrate');
-    expect(action?.route).toEqual({ exerciseId: BENCH, step: 0, baselineE1rm: 215.8 });
-    if (action?.kind === 'recalibrate') {
-      expect(action.trigger.type).toBe('rep-range');
-      expect(action.label).toMatch(/^Shift to \d+-\d+ reps for two weeks$/);
-    }
+    expect(action?.kind === 'recalibrate' && action.trigger).toMatchObject({
+      type: 'rep-range',
+      reps: [6, 10],
+      tried: true,
+    });
+    // The range goes with the step: its sessions are planned in it, not today's alone.
+    expect(action?.route).toEqual({
+      exerciseId: BENCH,
+      step: 0,
+      baselineE1rm: 215.8,
+      reps: [6, 10],
+    });
+    expect(action?.label).toBe('Shift to 6-10 reps for 2 sessions');
+  });
+
+  it('starts with a set more where the lift has been well short of its weekly sets', () => {
+    // Three sets for the chest a week, of ten or more.
+    const route = (overrides: Partial<CoachInput> = {}) =>
+      gatherSignals(withBench(input('intermediate', stalled(), overrides))).find(
+        (signal) => signal.source === 'stall: route',
+      );
+    const card = route();
+    expect(card?.why[1]).toBe(
+      'Route: 1 add a set (now) → 2 shift the rep range → 3 swap for a variation → 4 short deload.',
+    );
+    expect(card?.why[2]).toMatch(
+      /^Step 1: one more working set\. The muscles it trains have been well short of their weekly sets/,
+    );
+    const action = card?.action;
+    expect(action?.route).toEqual({
+      exerciseId: BENCH,
+      step: 3,
+      baselineE1rm: 215.8,
+      volumeFirst: true,
+    });
+    if (action?.kind !== 'recalibrate') throw new Error('no step');
+    expect(action.trigger).toMatchObject({ type: 'sets', workingDelta: 1 });
+    // Taken, the route opens in that order, and the steps after it follow in theirs.
+    const { step, baselineE1rm, volumeFirst } = action.route!;
+    const taken = applyRouteStep(emptyRoutes(), BENCH, step, baselineE1rm, NOW, { volumeFirst });
+    const applied = route({ routes: taken });
+    expect(applied?.why[1]).toMatch(/^Route: 1 add a set \(applied\) → 2 shift/);
+    expect(applied?.why[2]).toMatch(/^Step 1 is in place since/);
+    const next = { ...taken, routes: { [BENCH]: { ...taken.routes[BENCH]!, step: 0 } } };
+    const second = route({ routes: next });
+    expect(second?.why[1]).toMatch(/^Route: 1 add a set \(done\) → 2 shift the rep range \(now\)/);
+    expect(second?.why[2]).toMatch(/^Step 2: a different rep range/);
+  });
+
+  describe('the set more', () => {
+    const fine: Readiness = {
+      energy: 4,
+      soreness: 2,
+      sleep: 4,
+      motivation: 4,
+      jointDiscomfort: [],
+      timePressure: false,
+    };
+    const offer = (overrides: Partial<CoachInput> = {}, sets = 0, minutes = 60) => {
+      const base = withBench(input('intermediate', stalled(), overrides));
+      const choice = minutes === 45 ? 45 : 'default';
+      base.workout.duration = { ...base.workout.duration, choice, targetMinutes: minutes };
+      const [first] = allEntries(base.workout.blocks);
+      const last = first!.sets.at(-1)!;
+      first!.sets = [
+        ...first!.sets,
+        ...Array.from({ length: sets }, (_, more) => ({ ...last, index: last.index + 1 + more })),
+      ];
+      return gatherSignals(base).find((signal) => signal.source === 'stall: route');
+    };
+    const on = (change: Partial<SessionConstraints>) =>
+      offer({ constraints: { ...emptyConstraints(), ...change } });
+
+    it.each<[string, Partial<SessionConstraints>]>([
+      ['made easier', { intensity: -1 }],
+      ['of a hard start', { badStart: true }],
+      ['of a head cold', { readiness: { ...fine, illness: 'head' } }],
+      ['very sore', { readiness: { ...fine, soreness: 5 } }],
+      ['after a short night', { readiness: { ...fine, sleep: 1 } }],
+      ['in a deload week', { deload: { startsAt: NOW, endsAt: '2026-09-17T12:00:00.000Z' } }],
+      ['gone lighter for the chest', { lighter: ['chest'] }],
+    ])('waits on a day %s, the card with it', (_, change) => {
+      expect(on({ readiness: fine })?.action).toMatchObject({
+        trigger: { type: 'sets', workingDelta: 1, tried: true },
+      });
+      expect(on(change)).toBeUndefined();
+    });
+
+    it('is passed over for the next step where the lift has the most sets a plan gives', () => {
+      expect(offer({}, 0)?.action).toMatchObject({ route: { step: 3 } });
+      const full = offer({}, 1);
+      expect(full?.why[1]).toMatch(
+        /^Route: 1 add a set \(passed over\) → 2 shift the rep range \(now\)/,
+      );
+      expect(full?.why[2]).toMatch(
+        /^Step 1, a set more, is no step: it has as many here as the day has room for with no muscle going short\. Step 2: /,
+      );
+      expect(full?.action).toMatchObject({ route: { step: 0, reps: [6, 10] } });
+    });
+
+    it('waits where the day is shorter than its weekday usually is, and is passed over where all are', () => {
+      expect(offer({ duration: 45 }, 1, 45)).toBeUndefined();
+      const pressed = { ...emptyConstraints(), readiness: { ...fine, timePressure: true } };
+      expect(offer({ constraints: pressed }, 1, 45)).toBeUndefined();
+      // A time to end by at the day's own length makes it no shorter: who always sets one had no step.
+      const ending = (at: string, overrides: Partial<CoachInput> = {}) => {
+        const constraints = { ...emptyConstraints(), endBy: `2026-09-10T${at}:00.000Z` };
+        return offer({ constraints, ...overrides }, 1)?.why[1];
+      };
+      expect(ending('13:00')).toMatch(/add a set \(passed over\)/);
+      expect(ending('12:57')).toMatch(/add a set \(passed over\)/);
+      expect(ending('12:45')).toBeUndefined();
+      // Under way it is read from the start, whatever is left of it.
+      const underway = { ...emptyCompleted(), startedAt: '2026-09-10T11:30:00.000Z' };
+      expect(ending('12:30', { completed: underway })).toMatch(/add a set \(passed over\)/);
+      expect(offer({ completed: underway }, 1, 40)?.why[1]).toMatch(/add a set \(passed over\)/);
+      // Every Thursday trained at 45 minutes: this one is as long as they come.
+      const thursdays = [21, 14, 7].map((daysAgo) => ({
+        ...record(daysAgo, 'back-squat', [[5, 185, 2]]),
+        durationChoice: 45 as const,
+      }));
+      const history = [...stalled(), ...thursdays].sort((a, b) =>
+        a.startedAt.localeCompare(b.startedAt),
+      );
+      const always = offer({ duration: 45, history }, 1, 45);
+      expect(always?.why[1]).toMatch(/^Route: 1 add a set \(passed over\) → 2 shift the rep range/);
+      expect(always?.action).toMatchObject({ route: { step: 0 } });
+      expect(offer({ constraints: pressed, history }, 1, 45)?.action).toBeDefined();
+      // One longer than they come is no shorter for it, and the lifter's own 30 are, of those 45.
+      expect(offer({ history }, 1)?.why[1]).toMatch(/add a set \(passed over\)/);
+      const usual = createDefaultProfile(NOW);
+      const profile = { ...usual, schedule: { ...usual.schedule, typicalDurationMinutes: 30 } };
+      expect(offer({ history, profile }, 1, 30)).toBeUndefined();
+    });
+
+    /** A lifter pushing a lift. */
+    const pushing = (exerciseId: string) => ({
+      ...createDefaultProfile(NOW),
+      pushLift: {
+        exerciseId,
+        target: 275,
+        units: 'lb' as const,
+        since: '2026-08-20T12:00:00.000Z',
+      },
+    });
+    /** The bench press flat for as many sessions, the last three days back. */
+    const flat = (count: number) =>
+      Array.from({ length: count }, (_, back) =>
+        record(3 + 7 * back, BENCH, [
+          [5, 185, 2],
+          [5, 185, 2],
+          [5, 185, 2],
+        ]),
+      ).reverse();
+    /** Its route, open for longer than that. */
+    const open = (route: Partial<CoachRoute> = {}, volumeFirst = true) => {
+      const opened = openedRoute(BENCH, 215, '2026-07-01T12:00:00.000Z', volumeFirst);
+      return { ...emptyRoutes(), routes: { [BENCH]: { ...opened, ...route } } };
+    };
+
+    it('waits through six of the lift’s sessions, and is passed over from there', () => {
+      // A time to end by leaves nothing in the log: a lifter whose every day ends early would wait for ever.
+      const short = (count: number, route: Partial<CoachRoute> = {}) =>
+        offer({ duration: 45, history: flat(count), routes: open(route) }, 1, 45);
+      expect(short(5)).toBeUndefined();
+      const over = short(6);
+      expect(over?.why[1]).toMatch(
+        /^Route: 1 add a set \(passed over\) → 2 shift the rep range \(now\)/,
+      );
+      expect(over?.why[2]).toMatch(
+        /^Step 1, a set more, is no step: today takes no set more, and 6 sessions have gone by without it\. Step 2: /,
+      );
+      expect(over?.action).toMatchObject({ route: { step: 0 } });
+      // From the last step taken, whichever that was, and from the route's start.
+      const applied: AppliedStep[] = [{ step: 1, at: '2026-08-20T12:00:00.000Z' }];
+      expect(short(6, { applied })).toBeUndefined();
+      expect(short(6, { startedAt: '2026-08-20T12:00:00.000Z' })).toBeUndefined();
+      // A day made easier too; on one with room for it, it is on offer as before.
+      const easier = { ...emptyConstraints(), intensity: -1 };
+      expect(offer({ constraints: easier, history: flat(5), routes: open() })).toBeUndefined();
+      expect(offer({ constraints: easier, history: flat(6), routes: open() })?.why[2]).toMatch(
+        /^Step 1, a set more, is no step: today takes no set more, and 6 sessions have gone/,
+      );
+      const six = { history: flat(6), routes: open() };
+      expect(offer(six)?.action).toMatchObject({ route: { step: 3 } });
+      // Set by hand for the day, its sets are settled: nothing is said of them, nor passed over for it.
+      const byHand = withBench(input('intermediate', flat(6), { routes: open() }));
+      allEntries(byHand.workout.blocks)[0]!.manual = { sets: true };
+      expect(gatherSignals(byHand).some(({ source }) => source === 'stall: route')).toBe(false);
+    });
+
+    it('is said to be in today’s plan only where a tap puts it there', () => {
+      const card = (change: Partial<CoachInput>, begun: boolean) => {
+        const base = withBench(input('intermediate', stalled(), change));
+        const [first] = allEntries(base.workout.blocks);
+        const set = { entryId: first!.id, exerciseId: BENCH, setIndex: first!.sets[0]!.index };
+        const logged = { ...set, kind: 'working' as const, reps: 5, weight: 185, rir: 2 };
+        if (begun) base.completed.sets = [{ ...logged, completedAt: NOW }];
+        return gatherSignals(base).find((signal) => signal.source === 'stall: route');
+      };
+      const inPlan = /It is in today's plan and the lift's next one with room for it\.$/;
+      expect(card({}, false)?.why[2]).toMatch(inPlan);
+      // The lift begun, or the workout over, the card reads on with no button.
+      for (const status of ['active', 'completed'] as const) {
+        const read = card({ status }, true);
+        expect(read?.why[2]).toMatch(
+          /^Step 1: one more working set\. .+ where a set more does most\.$/,
+        );
+        expect(read?.action).toBeNull();
+      }
+    });
+
+    it('as the last step, passed over, leaves another lift to pick, and no step marked as taken', () => {
+      const applied: AppliedStep[] = [0, 1, 2].map((step) => ({
+        step,
+        at: `2026-07-0${step + 2}T12:00:00.000Z`,
+      }));
+      const last = { step: 3, applied };
+      const room = offer({ history: flat(6), routes: open(last, false) });
+      expect(room?.why[1]).toMatch(/4 add a set \(now\)\.$/);
+      const full = offer({ history: flat(6), routes: open(last, false) }, 1);
+      expect(full?.why[1]).toMatch(/3 short deload \(done\) → 4 add a set \(passed over\)\.$/);
+      expect(full?.why[2]).toBe(
+        'Step 4, a set more, is no step: it has as many here as the day has room for with no muscle going short. No step is left for it here: change the exercise for this pattern for a block.',
+      );
+      expect(full?.action).toMatchObject({
+        kind: 'alternatives',
+        label: 'Pick a different exercise',
+      });
+      expect(full?.action).not.toHaveProperty('route');
+      // So too after six sessions without it on short days or easier ones: who has no other waits for none.
+      const easier = { ...emptyConstraints(), intensity: -1 };
+      for (const [change, sets, minutes] of [
+        [{ duration: 45 }, 1, 45],
+        [{ constraints: easier }, 0, 60],
+      ] as const) {
+        const six = offer(
+          { history: flat(6), routes: open(last, false), ...change },
+          sets,
+          minutes,
+        );
+        expect(six?.why[2]).toMatch(
+          /6 sessions have gone by without it\. No step is left for it here: change the exercise/,
+        );
+        expect(six?.action).toMatchObject({ kind: 'alternatives' });
+        const five = { history: flat(5), routes: open(last, false), ...change };
+        expect(offer(five, sets, minutes)).toBeUndefined();
+      }
+      // While another lift for its muscles is pushed they hold at their sets, however long that is.
+      const pushed = { profile: pushing('dumbbell-bench-press'), routes: open(last, false) };
+      expect(offer({ ...pushed, history: flat(6) })?.why[2]).toMatch(
+        /its muscles hold at their sets while a lift is pushed\. No step is left for it here/,
+      );
+    });
+
+    it('so with a deload last that no weight here gives, but on a finished workout or a lift begun', () => {
+      const applied: AppliedStep[] = [3, 0, 1].map((step, at) => ({
+        step,
+        at: `2026-08-0${at + 1}T12:00:00.000Z`,
+      }));
+      const atTheBar = (overrides: Partial<CoachInput> = {}, begun = false) => {
+        const routes = open({ step: 2, applied });
+        const base = withBench(input('intermediate', flat(6), { routes, ...overrides }));
+        const [first] = allEntries(base.workout.blocks);
+        first!.sets = first!.sets.map((set) => ({ ...set, targetWeight: 45 }));
+        const done = { entryId: first!.id, exerciseId: BENCH, setIndex: first!.sets.at(-1)!.index };
+        const logged = { ...done, kind: 'working' as const, reps: 5, weight: 45, rir: 2 };
+        if (begun) base.completed.sets = [{ ...logged, completedAt: NOW }];
+        return gatherSignals(base).find((signal) => signal.source === 'stall: route');
+      };
+      expect(atTheBar()?.why[2]).toMatch(
+        /short deload, needs a lighter weight .* No step is left for it here/,
+      );
+      expect(atTheBar()?.action).toMatchObject({ kind: 'alternatives' });
+      // The lift to push is not one to leave.
+      expect(atTheBar({ profile: pushing(BENCH) })).toBeUndefined();
+      expect(atTheBar({ profile: pushing('back-squat') })?.action).not.toBeNull();
+      expect(atTheBar({ status: 'completed' })?.action).toBeNull();
+      expect(atTheBar({ status: 'active' }, true)?.action).toBeNull();
+    });
+
+    it('is passed over where the lift is one to push, whose muscles hold at their sets', () => {
+      const profile = {
+        ...createDefaultProfile(NOW),
+        pushLift: {
+          exerciseId: BENCH,
+          target: 275,
+          units: 'lb' as const,
+          since: '2026-08-20T12:00:00.000Z',
+        },
+      };
+      const pushed = offer({ profile });
+      expect(pushed?.why[2]).toMatch(
+        /^Step 1, a set more, is no step: its muscles hold at their sets while a lift is pushed\. Step 2: /,
+      );
+      expect(pushed?.action).toMatchObject({ route: { step: 0 } });
+      // On a shorter day too: the days after hold them as this one does.
+      expect(offer({ profile, duration: 45 }, 0, 45)?.action).toMatchObject({ route: { step: 0 } });
+    });
   });
 
   it('walks the route: the applied step is done, the next step is on offer', () => {

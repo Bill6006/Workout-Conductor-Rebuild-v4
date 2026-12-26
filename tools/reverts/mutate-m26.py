@@ -1080,7 +1080,7 @@ MUTATIONS = [
      "  const reserve = Math.max(\n    ease.reserve,\n    planRir === undefined || shownRir === undefined ? 0 : shownRir - planRir,\n  );",
      "  const reserve = 0;", [T_EASE], None),
     ("42z51 ... and the count it showed", RECAL,
-     "  const taken = Math.max(0, planWorking.length - shownWorking.length);",
+     "  const taken = Math.max(0, planned - shown);",
      "  const taken = 0;", [T_EASE], None),
     ("42z52 a lift marked before the hard start hands the mark on", RECAL,
      "  } else if (marked) {\n    entry.eased = { exerciseId: exercise.id, kept: true };\n  }",
@@ -1107,14 +1107,14 @@ MUTATIONS = [
      "    ? (dayAdjust(request.constraints)?.rir ?? 0)", "    ? effortShiftOf(request, workout, entry)",
      [T_EASE], None),
     ("42z59 a count set by hand comes in as set on the record path", RECAL,
-     "    plan && !entry.manual?.sets ? plan.filter((set) => set.kind === 'working') : shownWorking;",
-     "    plan ? plan.filter((set) => set.kind === 'working') : shownWorking;", [T_EASE], None),
+     "  const under = plan && !byHand ? { ...entry.eased, sets: plan } : undefined;",
+     "  const under = plan ? { ...entry.eased, sets: plan } : undefined;", [T_EASE], None),
     ("42z60 ... and takes the record path, kept and eased", RECAL,
      "  const plan = keepsTheEase(entry) ? entry.eased?.sets : undefined;",
      "  const plan = keepsTheEase(entry) && !entry.manual?.sets ? entry.eased?.sets : undefined;",
      [T_EASE], None),
     ("42z61 the words count only the sets the ease took", RECAL,
-     "  const said = Math.min(taken, easeTake(entry, workout.blocks, ease.fewer, planWorking.length));",
+     "  const said = Math.min(taken, easeTake(entry, workout.blocks, ease.fewer, planned));",
      "  const said = taken;", [T_EASE], None),
     # The sixteenth pass: the reason is said only where the ease itself did something.
     ("42z63 the reason is said only where the ease did something", RECAL,
@@ -1670,14 +1670,14 @@ REANCHORED = {
         "    dayShiftOf(request, workout, entry),\n  );\n  const taken",
         "    effortShiftOf(request, workout, entry),\n  );\n  const taken", None),
     "34g a stand-in keeps the effort": (
-        "    dayShiftOf(request, workout, entry),\n  );\n  closeAtLogged(entry, isDone, 'swap');",
-        "    0,\n  );\n  closeAtLogged(entry, isDone, 'swap');", None),
+        "    dayShiftOf(request, workout, entry),\n  );\n  closeAtLogged(entry, isDone, allEntries(workout.blocks), 'swap', true);",
+        "    0,\n  );\n  closeAtLogged(entry, isDone, allEntries(workout.blocks), 'swap', true);", None),
     "42z57 ... for a stand-in": (
-        "    dayShiftOf(request, workout, entry),\n  );\n  closeAtLogged(entry, isDone, 'swap');",
-        "    effortShiftOf(request, workout, entry),\n  );\n  closeAtLogged(entry, isDone, 'swap');", None),
+        "    dayShiftOf(request, workout, entry),\n  );\n  closeAtLogged(entry, isDone, allEntries(workout.blocks), 'swap', true);",
+        "    effortShiftOf(request, workout, entry),\n  );\n  closeAtLogged(entry, isDone, allEntries(workout.blocks), 'swap', true);", None),
     "34k a stand-in reads the effort before the lift stops": (
-        [("  const shift = heldShift(\n    request,\n    workout,\n    exercise,\n    entry.role,\n    dayShiftOf(request, workout, entry),\n  );\n  closeAtLogged(entry, isDone, 'swap');",
-          "  closeAtLogged(entry, isDone, 'swap');"),
+        [("  const shift = heldShift(\n    request,\n    workout,\n    exercise,\n    entry.role,\n    dayShiftOf(request, workout, entry),\n  );\n  closeAtLogged(entry, isDone, allEntries(workout.blocks), 'swap', true);",
+          "  closeAtLogged(entry, isDone, allEntries(workout.blocks), 'swap', true);"),
          ("    Math.max(1, Math.min(owed, room)),\n    entry.restSeconds,\n    { shift },\n  );",
           "    Math.max(1, Math.min(owed, room)),\n    entry.restSeconds,\n    { shift: heldShift(request, workout, exercise, entry.role, dayShiftOf(request, workout, entry)) },\n  );")],
         None, None),
@@ -1909,8 +1909,13 @@ REANCHORED = {
         "  const owed = (entry.manual?.sets ? entry.sets : (entry.eased?.sets ?? entry.sets)).filter(\n    (set) => set.kind === 'working' && !isDone(entry.id, set.index),\n  ).length;",
         None),
     "42z2 a stand-in is owed what the lift shows": (
-        "  const owed =\n    entry.sets.filter((set) => set.kind === 'working' && !isDone(entry.id, set.index)).length -\n    movedToCome(entry, isDone);",
-        "  const owed =\n    (entry.eased?.sets ?? entry.sets).filter((set) => set.kind === 'working' && !isDone(entry.id, set.index)).length -\n    movedToCome(entry, isDone);",
+        "  const owed = leftToHandOn(workout, entry, isDone);\n  const dropOwed = entry.sets.some((set) => set.kind === 'drop' && !isDone(entry.id, set.index));\n  // The effort the lift carried, read",
+        "  const owed = leftToHandOn(\n    workout,\n    { ...entry, sets: entry.eased?.sets ?? entry.sets },\n    isDone,\n  );\n  const dropOwed = entry.sets.some((set) => set.kind === 'drop' && !isDone(entry.id, set.index));\n  // The effort the lift carried, read",
+        None),
+    # What no other lift takes over goes off the count first, for both (`leftToHandOn`).
+    "42z3 a swap back takes what the stand-in shows": (
+        "  const owed = leftToHandOn(workout, entry, isDone);\n  const dropOwed = entry.sets.some((set) => set.kind === 'drop' && !isDone(entry.id, set.index));\n  // The effort the lift swapped away",
+        "  const owed = leftToHandOn(\n    workout,\n    { ...entry, sets: entry.eased?.sets ?? entry.sets },\n    isDone,\n  );\n  const dropOwed = entry.sets.some((set) => set.kind === 'drop' && !isDone(entry.id, set.index));\n  // The effort the lift swapped away",
         None),
     # Maintenance 33 splits the count handed on by the ease (`hard`): the hard start's part goes.
     "42z4 a stand-in keeps the count its lift handed on": (
@@ -1946,7 +1951,7 @@ REANCHORED = {
         None),
     # ... and the one an Undo leaves.
     "42z42 a set undone before any change gives its lift the plan back": (
-        "      workout: this.underDayFloor(\n        left,\n        this.backOffsAsPlanned(left, session.completed.sets.at(-1), isDone),\n      ),",
+        "      workout: this.underDayFloor(left, this.backOffsAsPlanned(left, undone, isDone)),",
         "      workout: ((plan, begun) => {\n        const held = (lift) => lift.eased !== undefined && !lift.eased.kept;\n        const under = (block) =>\n          block.entries.some((lift) => begun.has(lift.id)) && block.entries.some(held);\n        return plan.blocks.some(under)\n          ? {\n              ...plan,\n              blocks: plan.blocks.map((block) =>\n                under(block)\n                  ? {\n                      ...block,\n                      entries: block.entries.map((lift) =>\n                        held(lift) ? { ...lift, eased: { ...lift.eased, kept: true } } : lift,\n                      ),\n                    }\n                  : block,\n              ),\n            }\n          : plan;\n      })(\n        this.underDayFloor(\n          left,\n          this.backOffsAsPlanned(left, session.completed.sets.at(-1), isDone),\n        ),\n        new Set(session.completed.sets.map((c) => c.entryId)),\n      ),",
         None),
     # Maintenance 33 eases what comes in for the lighter option in a branch of its own, which stays.
@@ -1973,9 +1978,21 @@ REANCHORED = {
     "34s2 ... also when cancelled": (
         "    if (week && (inDeloadWindow(week, this.now()) || this.orderReturns(week))) {\n",
         "    if (week) {\n", None),
-    "35k4 a step passed over offers the next one": (
-        "    while (offer.blocked && shown.step + 1 < ROUTE_STEPS.length) {\n      passed.push(offer.explain);\n      shown = { ...shown, step: shown.step + 1 };\n      offer = routeAction(input, entry, shown);\n    }\n    if (passed.length > 0) {\n      offer = { action: offer.action, explain: [...passed, offer.explain].join(' ') };\n    }\n",
+    # The adaptive learning (2026-12-25): a stalled lift short of sets starts with one more, so the
+    # steps have an order of their own and the words name the step's place in it.
+    "35k a deload step with nothing lighter here is passed over": (
+        "      if (current !== null && lighter === null) {\n        return {\n          action: null,\n          explain: `Step ${number}, a short deload, needs a lighter weight than this place makes.`,\n          blocked: true,\n        };\n      }\n",
         "", None),
+    "35y a step passed over reads so": (
+        "      return wentPast(route, step) ? `${label} (passed over)` : label;\n",
+        "      return label;\n", None),
+    "35k4 a step passed over offers the next one": (
+        "    for (let next = stepAfter(shown); offer.blocked && next !== null; next = stepAfter(shown)) {\n      passed.push(offer.explain);\n      shown = { ...shown, step: next };\n      offer = routeAction(input, entry, shown);\n    }\n",
+        "", None),
+    # With no step left the route is read as over (what the app learns of its lifter, `ended`).
+    "35k5 ... and the route shows the step offered": (
+        "`Route: ${describeRoute(ended ? { ...shown, exhausted: true } : shown)}.`",
+        "`Route: ${describeRoute(ended ? { ...route, exhausted: true } : route)}.`", None),
     # The priority-muscles fix (2026-11-01): the Why list maps the reasons the card reads, the
     # priority line read from the plan on the screen.
     "39i ... its reasons": (

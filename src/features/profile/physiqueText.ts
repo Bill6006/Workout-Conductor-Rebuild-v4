@@ -5,6 +5,7 @@ import {
   type UserProfile,
 } from '../../core/validation/profile';
 import { CUSTOM_MUSCLES, physiqueGoalOf, physiqueMuscles } from '../../engine/volume/physique';
+import type { UsualWeek } from '../../engine/planning/attendance';
 import type { WeeklySets } from '../../engine/planning/weeksAhead';
 import { weeklyTargets } from '../../engine/volume/weeklyVolume';
 import type { LabelledOption } from './labels';
@@ -103,9 +104,14 @@ export function physiqueRows(
   }));
 }
 
-/** What the numbers of the plan are read from, once they are there. */
-export const PHYSIQUE_PLAN_READ =
-  'Your plan is the average of the next three weeks if you train every planned session. A lift counts half for a muscle that only assists.';
+/** What the numbers of the plan are read from, once they are there: every session, or those made. */
+export function physiquePlanRead(usual: UsualWeek | null): string {
+  const read =
+    usual && usual.made < usual.of
+      ? `at the sessions you usually make, about ${usual.made} of ${usual.of} a week`
+      : 'if you train every planned session';
+  return `Your plan is the average of the next three weeks ${read}. A lift counts half for a muscle that only assists.`;
+}
 
 /** Said after it where a deload week is one of the three. */
 export const PHYSIQUE_PLAN_DELOAD =

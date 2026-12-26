@@ -69,7 +69,8 @@ export function coachContextOf(parts: CoachParts, nowEpoch: number | null): Coac
   const overnight = underWay && startedAt !== null && localDaysBetween(startedAt, now) <= 1;
   const day = overnight ? workoutDay(startedAt, history, now) : now;
   const fatigue = interpretFatigue(history, now);
-  const strategy = analyzeStrategy({ history, profile, now, day, fatigue });
+  const swaps = parts.lastingSwaps.filter((swap) => !swapIsPast(swap, now));
+  const strategy = analyzeStrategy({ history, profile, now, day, fatigue, swaps });
   const policy = coachingPolicy(profile.experience);
   const location = locations.find((candidate) => candidate.id === profile.currentLocationId);
   const card = conductCoach({
@@ -128,7 +129,7 @@ export function coachContextOf(parts: CoachParts, nowEpoch: number | null): Coac
         : {},
     ),
     focus: parts.coachFocus?.muscle ?? null,
-    swaps: parts.lastingSwaps.filter((swap) => !swapIsPast(swap, now)),
+    swaps,
     resets: parts.learnedResets ?? null,
     reserveEstimate: parts.readEstimate ?? null,
     ...(parts.timeOffers ? { timeOffers: parts.timeOffers } : {}),

@@ -1,13 +1,21 @@
 import { getExercise } from '../../catalog/exercises/catalog';
+import { localDaysBetween } from '../../core/time/localDate';
 import type { UserProfile } from '../../core/validation/profile';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import type { CoachingPolicy } from '../coach/experience';
 import { withoutBackOffDays } from '../progression/backOffs';
 import {
+  RETURN_AFTER_DAYS,
   performanceHistory,
   sameZoneAsLatest,
   type PerformancePoint,
 } from '../progression/progression';
+import { trained, type Trial } from '../progression/ownSettings';
+import { RULES } from '../rules/ruleTable';
+import { inLastDays } from '../volume/lastDays';
+import { withoutPhysique } from '../volume/physique';
+import { computeWeeklyVolume, weeklyTargets } from '../volume/weeklyVolume';
+import { isPlanned } from '../workout/planned';
 
 /**
  * Stall detection by exposure, and the coach route that follows.
@@ -20,7 +28,8 @@ import {
  * engine's deload rules.
  *
  * A stalled lift gets a route of one-tap steps, walked one step at a time:
- * shift the rep range, swap for a variation, take a short deload, add volume.
+ * shift the rep range, swap for a variation, take a short deload, add volume;
+ * volume first where the log shows the lift's muscles short of their sets.
  * The route lives in the `meta` store, is backed up, and is closed the moment
  * the lift's estimated max moves. Nothing here is applied by itself.
  */
@@ -53,13 +62,30 @@ export const ROUTE_STEP_LABEL: Record<RouteStep, string> = {
   volume: 'add a set',
 };
 
+/**
+ * A step taken, and when; with what the lift's plans carry of it while it is tried (`trialsOf`): the
+ * range it shifted the lift to, or the set more. One taken on a copy from before that names neither.
+ */
+export interface AppliedStep {
+  step: number;
+  at: string;
+  reps?: [number, number];
+  sets?: 1;
+}
+
 export interface CoachRoute {
   exerciseId: string;
   /** Index into ROUTE_STEPS of the step currently on offer. */
   step: number;
+  /**
+   * The lift's muscles were well short of their weekly sets as the route opened (`shortOfSets`): the
+   * set more comes first, the other steps after it in their order. Absent on any other route, and on
+   * one saved before.
+   */
+  volumeFirst?: true;
   startedAt: string;
   baselineE1rm: number;
-  applied: { step: number; at: string }[];
+  applied: AppliedStep[];
   /** Every step was tried without the max moving. */
   exhausted: boolean;
 }
@@ -67,6 +93,85 @@ export interface CoachRoute {
 export interface CoachRoutes {
   id: 'coach-routes';
   routes: Record<string, CoachRoute>;
+}
+
+const VOLUME_STEP = ROUTE_STEPS.indexOf('volume');
+
+/** A route's steps in the order it takes them, each an index into ROUTE_STEPS. */
+export function routeOrder(route: Pick<CoachRoute, 'volumeFirst'>): number[] {
+  const all = ROUTE_STEPS.map((_, index) => index);
+  return route.volumeFirst ? [VOLUME_STEP, ...all.filter((index) => index !== VOLUME_STEP)] : all;
+}
+
+/** Where a step comes in the route's order, from 1: the number its card gives it. */
+export function stepNumber(
+  route: Pick<CoachRoute, 'volumeFirst' | 'step'>,
+  step = route.step,
+): number {
+  return routeOrder(route).indexOf(step) + 1;
+}
+
+/** The step after the one on offer in the route's order, or null after the last. */
+export function stepAfter(route: Pick<CoachRoute, 'volumeFirst' | 'step'>): number | null {
+  return routeOrder(route)[stepNumber(route)] ?? null;
+}
+
+/** A route as it opens: at its first step. */
+export function openedRoute(
+  exerciseId: string,
+  baselineE1rm: number,
+  startedAt: string,
+  volumeFirst: boolean,
+): CoachRoute {
+  const start = volumeFirst ? { volumeFirst: true as const } : {};
+  return {
+    exerciseId,
+    step: routeOrder(start)[0] as number,
+    ...start,
+    startedAt,
+    baselineE1rm,
+    applied: [],
+    exhausted: false,
+  };
+}
+
+/** The weeks a stalled lift's work is read over, and the fewest of them that say anything. */
+const SHORT_WEEKS = 4;
+const SHORT_LEAST_WEEKS = 3;
+
+/**
+ * Whether a stalled lift is well short of work (docs/research/adaptive-learning.md, Stalled lifts):
+ * in the middle one of its last weeks its prime movers had, on average, no more than
+ * `routeShortShare` of the sets a week the goals ask for them. A set more does most where there are
+ * fewest, for strength as for size (41343037), so it comes before a new rep range, a variation or a
+ * deload. The middle week, not the mean: one week cut short by a trip says nothing of the others.
+ */
+export function shortOfSets(
+  exerciseId: string,
+  profile: UserProfile,
+  history: readonly WorkoutRecord[],
+  now: string,
+): boolean {
+  const muscles = getExercise(exerciseId)?.primaryMuscles ?? [];
+  const weeks = Array.from({ length: SHORT_WEEKS }, (_, back) => back)
+    .filter((back) => inLastDays(history, now, 7, back).length > 0)
+    .map((back) => computeWeeklyVolume(history, now, back));
+  if (muscles.length === 0 || weeks.length < SHORT_LEAST_WEEKS) return false;
+  const targets = weeklyTargets(withoutPhysique(profile));
+  const shares = weeks
+    .map(
+      (week) =>
+        muscles.reduce(
+          (sum, muscle) =>
+            sum + (week[muscle].direct + week[muscle].indirect) / Math.max(1, targets[muscle]),
+          0,
+        ) / muscles.length,
+    )
+    .sort((a, b) => a - b);
+  const middle = shares.length / 2;
+  const median =
+    ((shares[Math.ceil(middle) - 1] as number) + (shares[Math.floor(middle)] as number)) / 2;
+  return median <= RULES.routeShortShare.value;
 }
 
 export const COACH_ROUTES_ID = 'coach-routes';
@@ -224,9 +329,44 @@ export function detectStalls(
 
 export interface RouteEvent {
   exerciseId: string;
-  kind: 'started' | 'advanced' | 'resolved' | 'exhausted';
+  kind: 'started' | 'advanced' | 'resolved' | 'exhausted' | 'lapsed';
   step: number;
   detail: string;
+}
+
+/** A step as a tap took it: the lift, the step, and when. */
+export interface RouteStepTaken {
+  exerciseId: string;
+  step: number;
+  at: string;
+  /** The step the route was at: the tap may pass over some the day could not give. */
+  from?: number;
+}
+
+/** A step a tap took, read from the routes before it and after; undefined where it took none. */
+export function routeStepTaken(
+  before: CoachRoutes,
+  after: CoachRoutes,
+  exerciseId: string,
+  step: number,
+): RouteStepTaken | undefined {
+  const route = after.routes[exerciseId];
+  const at = route?.applied.find((one) => one.step === step)?.at;
+  if (!route || at === undefined) return undefined;
+  const from = before.routes[exerciseId]?.step ?? routeOrder(route)[0] ?? step;
+  return { exerciseId, step, at, from };
+}
+
+/**
+ * The routes with a step taken back, as its Undo does: the coach may offer it again, and any before it
+ * that the tap passed over, for a day that can give it.
+ */
+export function withoutRouteStep(routes: CoachRoutes, taken: RouteStepTaken): CoachRoutes {
+  const route = routes.routes[taken.exerciseId];
+  const applied = route?.applied.filter((one) => one.step !== taken.step || one.at !== taken.at);
+  if (!route || !applied || applied.length === route.applied.length) return routes;
+  const back = { ...route, step: taken.from ?? route.step, applied };
+  return { ...routes, routes: { ...routes.routes, [taken.exerciseId]: back } };
 }
 
 /** Marks the step on offer as applied now; starts the route first if the stall had none yet. */
@@ -236,28 +376,114 @@ export function applyRouteStep(
   step: number,
   baselineE1rm: number,
   now: string,
+  /** The order a route opened by the tap takes, and the range a new rep range shifts the lift to. */
+  taken: { volumeFirst?: boolean; reps?: [number, number] } = {},
 ): CoachRoutes {
-  const existing = routes.routes[exerciseId] ?? {
-    exerciseId,
-    step: 0,
-    startedAt: now,
-    baselineE1rm,
-    applied: [],
-    exhausted: false,
-  };
+  const existing =
+    routes.routes[exerciseId] ??
+    openedRoute(exerciseId, baselineE1rm, now, taken.volumeFirst === true);
   if (existing.applied.some((entry) => entry.step === step)) return routes;
   return {
     ...routes,
     routes: {
       ...routes.routes,
-      [exerciseId]: { ...existing, step, applied: [...existing.applied, { step, at: now }] },
+      [exerciseId]: {
+        ...existing,
+        step,
+        applied: [
+          ...existing.applied,
+          {
+            step,
+            at: now,
+            ...(step === VOLUME_STEP ? { sets: 1 as const } : {}),
+            ...(taken.reps ? { reps: taken.reps } : {}),
+          },
+        ],
+      },
     },
   };
 }
 
+const isRange = (reps: unknown): reps is [number, number] =>
+  Array.isArray(reps) &&
+  reps.length === 2 &&
+  reps.every((count) => Number.isInteger(count) && count >= 1 && count <= 100) &&
+  reps[0] <= reps[1];
+
+/** Whether a step is one the lift's own plans carry while it is tried. */
+const isCarried = (applied: AppliedStep): boolean => applied.sets === 1 || isRange(applied.reps);
+
+/** How a step the plans carry has gone since it was taken. */
+interface StepRun {
+  /** The lift's sessions that had it (`LoggedExercise.tried`), and all of them. */
+  had: number;
+  sessions: number;
+  /** The lift went three weeks without a session: it comes back lighter, as if the step were not taken. */
+  broken: boolean;
+}
+
+/** The lift's sessions after a moment, the oldest first, and whether each had the step tried on it. */
+function sessionsAfter(
+  exerciseId: string,
+  moment: string,
+  history: readonly WorkoutRecord[],
+): { at: string; had: boolean }[] {
+  return history
+    .flatMap((record) => {
+      const at = record.completedAt ?? record.startedAt;
+      const on = record.entries.filter(
+        (logged) => logged.exerciseId === exerciseId && trained(logged),
+      );
+      if (isPlanned(record) || at <= moment || on.length === 0) return [];
+      return [{ at, had: on.some((logged) => logged.tried === true) }];
+    })
+    .sort((a, b) => a.at.localeCompare(b.at));
+}
+
+function stepRun(
+  exerciseId: string,
+  applied: AppliedStep,
+  history: readonly WorkoutRecord[],
+  now: string,
+): StepRun {
+  const since = sessionsAfter(exerciseId, applied.at, history);
+  const times = [applied.at, ...since.map(({ at }) => at), now];
+  return {
+    had: since.filter(({ had }) => had).length,
+    sessions: since.length,
+    broken: times
+      .slice(1)
+      .some((at, index) => localDaysBetween(times[index] as string, at) >= RETURN_AFTER_DAYS),
+  };
+}
+
+/** The sessions without a step that say the days have no room for it. */
+const mostWithout = ({ exposuresPerRouteStep: tries }: Tries) => tries * RULES.routeTries.value;
+
+/** Whether a step has had the sessions that judge it, or as many without it as say the days have no room. */
+const stepIsOver = (run: StepRun, policy: Tries): boolean =>
+  run.had >= policy.exposuresPerRouteStep || run.sessions >= mostWithout(policy);
+
+type Tries = Pick<CoachingPolicy, 'exposuresPerRouteStep'>;
+
+/**
+ * The lift's sessions since its last step was taken, or since the route opened, once they are as many as
+ * say the days have no room for the step on offer (`mostWithout`): it waits no longer. Until then null.
+ */
+export function waitedOut(
+  route: Pick<CoachRoute, 'exerciseId' | 'startedAt' | 'applied'>,
+  history: readonly WorkoutRecord[],
+  policy: Tries,
+): number | null {
+  const from = [route.startedAt, ...route.applied.map(({ at }) => at)].sort().at(-1) as string;
+  const sessions = sessionsAfter(route.exerciseId, from, history).length;
+  return sessions >= mostWithout(policy) ? sessions : null;
+}
+
 /**
  * After a workout: start routes for new stalls, close routes whose lift moved,
- * and advance a route once its applied step has had its exposures.
+ * and advance a route once its applied step has had its exposures: for one the lift's plans carry,
+ * the sessions that had it, and a reading of the lift's max since.
  */
 export function reconcileRoutes(
   routes: CoachRoutes,
@@ -265,23 +491,19 @@ export function reconcileRoutes(
   history: readonly WorkoutRecord[],
   policy: CoachingPolicy,
   now: string,
+  /** Whether a lift's muscles are short of their weekly sets (`shortOfSets`): its route opens there. */
+  short: (exerciseId: string) => boolean = () => false,
 ): { routes: CoachRoutes; events: RouteEvent[] } {
   const next: Record<string, CoachRoute> = { ...routes.routes };
   const events: RouteEvent[] = [];
   for (const stall of stalls) {
     if (stall.kind !== 'stalled-at-effort' || next[stall.exerciseId]) continue;
-    next[stall.exerciseId] = {
-      exerciseId: stall.exerciseId,
-      step: 0,
-      startedAt: now,
-      baselineE1rm: stall.latestE1rm,
-      applied: [],
-      exhausted: false,
-    };
+    const opened = openedRoute(stall.exerciseId, stall.latestE1rm, now, short(stall.exerciseId));
+    next[stall.exerciseId] = opened;
     events.push({
       exerciseId: stall.exerciseId,
       kind: 'started',
-      step: 0,
+      step: opened.step,
       detail: `Stalled for ${stall.exposures} exposures; route opened.`,
     });
   }
@@ -301,8 +523,23 @@ export function reconcileRoutes(
     const applied = route.applied.find((entry) => entry.step === route.step);
     if (!applied || route.exhausted) continue;
     const since = points.filter((point) => point.date > applied.at).length;
-    if (since < policy.exposuresPerRouteStep) continue;
-    if (route.step + 1 >= ROUTE_STEPS.length) {
+    if (isCarried(applied)) {
+      const run = stepRun(route.exerciseId, applied, history, now);
+      if (run.broken) {
+        const others = route.applied.filter((entry) => entry !== applied);
+        next[route.exerciseId] = { ...route, applied: others };
+        events.push({
+          exerciseId: route.exerciseId,
+          kind: 'lapsed',
+          step: route.step,
+          detail: 'Three weeks without the lift ended the step before it was judged.',
+        });
+        continue;
+      }
+      if (!stepIsOver(run, policy) || since === 0) continue;
+    } else if (since < policy.exposuresPerRouteStep) continue;
+    const after = stepAfter(route);
+    if (after === null) {
       next[route.exerciseId] = { ...route, exhausted: true };
       events.push({
         exerciseId: route.exerciseId,
@@ -311,11 +548,11 @@ export function reconcileRoutes(
         detail: 'Every route step was tried without the max moving.',
       });
     } else {
-      next[route.exerciseId] = { ...route, step: route.step + 1 };
+      next[route.exerciseId] = { ...route, step: after };
       events.push({
         exerciseId: route.exerciseId,
         kind: 'advanced',
-        step: route.step + 1,
+        step: after,
         detail: `${ROUTE_STEP_LABEL[ROUTE_STEPS[route.step] as RouteStep]} did not move the max after ${since} exposures.`,
       });
     }
@@ -323,19 +560,60 @@ export function reconcileRoutes(
   return { routes: { id: COACH_ROUTES_ID, routes: next }, events };
 }
 
+/**
+ * The steps being tried (docs/research/adaptive-learning.md, Stalled lifts): a new rep range or a set
+ * more, taken and not yet judged, for as many sessions of the lift as judge it. Until it was carried,
+ * a step was in the one workout it was tapped in, and the next one, without it, judged it too. Three
+ * weeks without the lift end it.
+ */
+export function trialsOf(
+  routes: CoachRoutes,
+  history: readonly WorkoutRecord[],
+  policy: Tries,
+  now: string,
+): Map<string, Trial> {
+  const trials = new Map<string, Trial>();
+  for (const route of Object.values(routes.routes)) {
+    // Read as saved, by any copy of the app: one that does not read is none, and never the log's end.
+    const taken = Array.isArray(route?.applied) ? route.applied : [];
+    const applied = taken.find((entry) => entry?.step === route.step);
+    if (!applied || typeof applied.at !== 'string' || route.exhausted) continue;
+    if (!isCarried(applied)) continue;
+    const run = stepRun(route.exerciseId, applied, history, now);
+    if (run.broken || stepIsOver(run, policy)) continue;
+    trials.set(route.exerciseId, {
+      left: policy.exposuresPerRouteStep - run.had,
+      ...(applied.sets === 1 ? { sets: 1 as const } : { reps: applied.reps }),
+    });
+  }
+  return trials;
+}
+
+/** Whether the route went past a step without taking it: the place could not give it (Maintenance 24). */
+export function wentPast(
+  route: Pick<CoachRoute, 'step' | 'applied' | 'volumeFirst'>,
+  step: number,
+): boolean {
+  return (
+    stepNumber(route, step) < stepNumber(route) &&
+    !route.applied.some((entry) => entry.step === step)
+  );
+}
+
 /** "1 shift the rep range (done) → 2 swap for a variation (now) → 3 short deload → 4 add a set" */
-export function describeRoute(route: Pick<CoachRoute, 'step' | 'applied' | 'exhausted'>): string {
-  return ROUTE_STEPS.map((step, index) => {
-    const label = `${index + 1} ${ROUTE_STEP_LABEL[step]}`;
-    if (route.applied.some((entry) => entry.step === index) && index !== route.step) {
-      return `${label} (done)`;
-    }
-    // A step the route moved past without taking: the place could not give it (Maintenance 24).
-    if (index < route.step) return `${label} (passed over)`;
-    if (index === route.step) {
-      const applied = route.applied.some((entry) => entry.step === index);
-      return `${label} (${route.exhausted ? 'tried' : applied ? 'applied' : 'now'})`;
-    }
-    return label;
-  }).join(' → ');
+export function describeRoute(
+  route: Pick<CoachRoute, 'step' | 'applied' | 'exhausted' | 'volumeFirst'>,
+): string {
+  return routeOrder(route)
+    .map((step, index) => {
+      const label = `${index + 1} ${ROUTE_STEP_LABEL[ROUTE_STEPS[step] as RouteStep]}`;
+      const applied = route.applied.some((entry) => entry.step === step);
+      if (step === route.step) {
+        if (route.exhausted) return `${label} (${applied ? 'tried' : 'passed over'})`;
+        return `${label} (${applied ? 'applied' : 'now'})`;
+      }
+      if (applied) return `${label} (done)`;
+      return wentPast(route, step) ? `${label} (passed over)` : label;
+    })
+    .join(' → ');
 }

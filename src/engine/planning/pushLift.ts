@@ -1,16 +1,13 @@
 import { allExercises, getExercise } from '../../catalog/exercises/catalog';
 import { isHold, type CatalogExercise } from '../../catalog/exercises/exerciseSchema';
 import type { MuscleId } from '../../catalog/muscles/muscles';
-import {
-  addLocalDays,
-  localDaysBetween,
-  localWeekKey,
-  localWeekday,
-} from '../../core/time/localDate';
+import { localDaysBetween, localWeekKey } from '../../core/time/localDate';
 import type { UnitSystem, UserProfile } from '../../core/validation/profile';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
+import type { LearnedResets } from '../learned/resets';
 import { convertWeight } from '../progression/maxes';
 import { INDIRECT_SET_WEIGHT } from '../volume/weeklyVolume';
+import { sessionsOn } from './attendance';
 import { resolveStyle } from './styleAdvice';
 
 /**
@@ -281,25 +278,33 @@ export function pushDay(input: {
 }
 
 /**
- * Days from today to the next session as the schedule has it: the next of a fixed week's days,
- * or with more days open than sessions, the week shared out evenly.
+ * Days from today to the next session: the next of a fixed week's days, as the lifter trains them
+ * (`sessionsOn`), or with more days open than sessions, the week shared out evenly.
  */
-export function daysToNextSession(profile: Pick<UserProfile, 'schedule'>, now: string): number {
+export function daysToNextSession(
+  profile: Pick<UserProfile, 'schedule'>,
+  history: readonly WorkoutRecord[],
+  now: string,
+  resets: Pick<LearnedResets, 'attendance'> | null | undefined,
+): number {
   const { availableDays, weeklyFrequency } = profile.schedule;
   if (availableDays.length > weeklyFrequency) return 7 / weeklyFrequency;
+  const due = sessionsOn(profile, history, now, resets);
   for (let ahead = 1; ahead <= 7; ahead += 1) {
-    if (availableDays.includes(localWeekday(addLocalDays(now, ahead)))) return ahead;
+    if (due(ahead)) return ahead;
   }
   return 7;
 }
 
 /**
- * The days ahead, within `within`, on which the schedule has a session: a fixed week's own days, or
- * with more days open than sessions, the week shared out evenly (as `daysToNextSession` reads it).
+ * The days ahead, within `within`, that have a session: a fixed week's own days, or with more days
+ * open than sessions, the week shared out evenly (as `daysToNextSession` reads it).
  */
 export function sessionDaysAhead(
   profile: Pick<UserProfile, 'schedule'>,
+  history: readonly WorkoutRecord[],
   now: string,
+  resets: Pick<LearnedResets, 'attendance'> | null | undefined,
   within = 6,
 ): number[] {
   const { availableDays, weeklyFrequency } = profile.schedule;
@@ -309,9 +314,10 @@ export function sessionDaysAhead(
     for (let at = every; Math.round(at) <= within; at += every) out.push(Math.round(at));
     return [...new Set(out)];
   }
+  const due = sessionsOn(profile, history, now, resets);
   const out: number[] = [];
   for (let ahead = 1; ahead <= within; ahead += 1) {
-    if (availableDays.includes(localWeekday(addLocalDays(now, ahead)))) out.push(ahead);
+    if (due(ahead)) out.push(ahead);
   }
   return out;
 }

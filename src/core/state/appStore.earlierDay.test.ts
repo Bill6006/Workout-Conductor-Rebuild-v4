@@ -185,13 +185,13 @@ describe("a coach card's change", () => {
     // taken back when the change fails.
     const running = failing.store.takeCoachChange(offer(entryOf(failing)), signal);
     expect(failing.store.getSnapshot().coachRoutes.routes['barbell-bench-press']?.applied).toEqual([
-      { step: 3, at: TEST_NOW },
+      { step: 3, at: TEST_NOW, sets: 1 },
     ]);
     await running;
     expect(failing.store.getSnapshot().coachRoutes.routes['barbell-bench-press']).toBeUndefined();
     await landing.store.takeCoachChange(offer(entryOf(landing)), signal);
     expect(landing.store.getSnapshot().coachRoutes.routes['barbell-bench-press']?.applied).toEqual([
-      { step: 3, at: TEST_NOW },
+      { step: 3, at: TEST_NOW, sets: 1 },
     ]);
     // And saved on the device once it landed.
     const db = await landing.store.getDatabase();
@@ -284,7 +284,7 @@ describe("a coach card's change", () => {
       handle.store.takeCoachChange(offer(entry.id), signal),
     ]);
     expect(handle.store.getSnapshot().coachRoutes.routes['barbell-bench-press']?.applied).toEqual([
-      { step: 3, at: TEST_NOW },
+      { step: 3, at: TEST_NOW, sets: 1 },
     ]);
     expect((await storedRoutes(handle))['barbell-bench-press']?.applied).toHaveLength(1);
   });
@@ -306,7 +306,7 @@ describe("a coach card's change", () => {
     const changed = allEntries(now.session!.workout.blocks).find((found) => found.id === entry.id)!;
     expect(changed.sets.filter((set) => set.kind === 'working')).toHaveLength(sets + 1);
     expect(now.coachRoutes.routes['barbell-bench-press']?.applied).toEqual([
-      { step: 3, at: TEST_NOW },
+      { step: 3, at: TEST_NOW, sets: 1 },
     ]);
     expect(await storedRoutes(handle)).toEqual({});
   });

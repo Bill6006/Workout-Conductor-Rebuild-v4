@@ -2,6 +2,7 @@ import { FromLifeMirrorSchema } from '../validation/lifeMirrorLink';
 import { z } from 'zod';
 import type { LastingSwap } from '../../engine/planning/lastingSwaps';
 import type { SessionLoading } from '../../engine/loading/loading';
+import type { RouteStepTaken } from '../../engine/strategy/plateau';
 import type { PersonalRecord } from '../../engine/scoring/personalRecords';
 import { PersonalRecordSchema, ReserveCheckLogSchema } from '../validation/workoutRecord';
 import { CatchUpSpecSchema } from '../validation/catchUpSpec';
@@ -81,6 +82,8 @@ export interface SessionSnapshot {
    * reads the week's need on the profile as it stands. Absent after any other change.
    */
   physique?: true;
+  /** The coach's step this change took (`takeCoachChange`), which its Undo takes back too. */
+  step?: RouteStepTaken;
 }
 
 export interface RestState {
@@ -200,6 +203,11 @@ export interface WorkoutSession {
   loading: SessionLoading;
   /** Coach offers already taken this session: the coach does not make them twice. */
   coachAccepted: string[];
+  /**
+   * The seconds put on (or taken off) each rest by hand, by the set it came after (`restKey`): what
+   * the saved workout says of the lifter's own rests. Absent on a session saved before.
+   */
+  restTaps?: Record<string, number>;
   rating: SessionRating | null;
   completion: CompletionSummary | null;
   lastSummary: ChangeSummary | null;
@@ -337,6 +345,19 @@ const ConstraintsSchema = z.looseObject({
   // The eighteenth review of round M: each dropped alone when unreadable.
   closedSlots: z.array(z.number().int().min(0)).optional().catch(undefined),
   swappedAway: z.array(z.string()).optional().catch(undefined),
+  // Your own changes, learned: a session saved before has none; one that fails to read is dropped,
+  // and the workout says nothing of the lifts left out.
+  leftOut: z
+    .array(
+      z.looseObject({
+        exerciseId: z.string().min(1),
+        why: z.string().min(1),
+        before: z.array(z.string()).optional().catch(undefined),
+        cameFor: z.string().optional().catch(undefined),
+      }),
+    )
+    .optional()
+    .catch(undefined),
   // Maintenance 38, the split's order: a session saved before has none; one that fails to read is
   // dropped, and the day plans in the rotation's order.
   splitOrder: SplitOrderSchema.optional().catch(undefined),
@@ -460,6 +481,8 @@ const SessionSchema = z.looseObject({
   hold: HoldSchema.nullable().default(null).catch(null),
   drafts: z.record(z.string(), DraftSchema).default({}),
   coachAccepted: z.array(z.string()).default([]),
+  // Your own changes, learned: one that fails to read is dropped, and the workout says nothing of rests.
+  restTaps: z.record(z.string(), z.number().int()).optional().catch(undefined),
   loading: z
     .object({ missingPlates: z.array(z.number().positive()).default([]) })
     .default({ missingPlates: [] }),
@@ -475,6 +498,15 @@ const SessionSchema = z.looseObject({
       swapsBefore: SwapListSchema,
       swapsAfter: SwapListSchema,
       physique: z.literal(true).optional().catch(undefined),
+      step: z
+        .object({
+          exerciseId: z.string(),
+          step: z.number().int(),
+          at: z.string(),
+          from: z.number().int().optional().catch(undefined),
+        })
+        .optional()
+        .catch(undefined),
     })
     .nullable(),
   log: z.array(

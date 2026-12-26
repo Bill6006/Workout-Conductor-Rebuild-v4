@@ -750,6 +750,20 @@ describe('two sets moved to a lift for the Physique Goal, one of them done', () 
       requireExercise(entry.exerciseId).primaryMuscles.includes('side-delts'),
     );
     expect(sideDelts.map((entry) => entry.exerciseId)).toEqual(['lateral-raise']);
+    // Nor is any said to have come in, for comfort or picked by hand.
+    const home =
+      'Lateral Raise stops at the sets done: what was left had come from another lift, so nothing comes in for it.';
+    expect(told(almost, { type: 'uncomfortable', entryId: raise.id }).summary.headline).toBe(home);
+    const pick = { type: 'replace', entryId: raise.id, exerciseId: 'cable-lateral-raise' } as const;
+    expect(told(almost, pick).summary.headline).toBe(home);
+    // One with a set of its own left is swapped as ever.
+    const third = log({ ...push, workout }, 'lateral-raise', [0, 1]);
+    expect(told(third, pick).summary.headline).toBe(
+      'Swapped Lateral Raise for Cable Lateral Raise.',
+    );
+    expect(told(third, { type: 'uncomfortable', entryId: raise.id }).summary.headline).toMatch(
+      /^Lateral Raise replaced by .+ for comfort\.$/,
+    );
     // Its line counts what it still holds.
     expect(lift(stopped, 'lateral-raise').progression?.evidence).toContain(
       'A set more for the side delts, which this week is short of.',

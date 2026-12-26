@@ -288,12 +288,12 @@ describe('the push today', () => {
 describe('the next session', () => {
   it('is the next of a fixed week, or the week shared out evenly', () => {
     // A Thursday: Mon, Tue, Thu, Fri trains Friday next.
-    expect(daysToNextSession(base, RECORD_NOW)).toBe(1);
+    expect(daysToNextSession(base, [], RECORD_NOW, null)).toBe(1);
     const mwf: UserProfile = {
       ...base,
       schedule: { ...base.schedule, weeklyFrequency: 3, availableDays: ['mon', 'wed', 'fri'] },
     };
-    expect(daysToNextSession(mwf, RECORD_NOW)).toBe(1);
+    expect(daysToNextSession(mwf, [], RECORD_NOW, null)).toBe(1);
     const open: UserProfile = {
       ...base,
       schedule: {
@@ -302,7 +302,7 @@ describe('the next session', () => {
         availableDays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
       },
     };
-    expect(daysToNextSession(open, RECORD_NOW)).toBeCloseTo(7 / 3, 6);
+    expect(daysToNextSession(open, [], RECORD_NOW, null)).toBeCloseTo(7 / 3, 6);
   });
 
   it('counts calendar days on the device, a clock change between them counting no day', () => {
@@ -322,8 +322,8 @@ describe('the next session', () => {
             names[new Date(2026, 0, 1 + day + ahead).getDay()] as Weekday,
           ),
         );
-        expect(sessionDaysAhead(weekend, now), now).toEqual(expected);
-        expect(daysToNextSession(weekend, now), now).toBe(expected[0]);
+        expect(sessionDaysAhead(weekend, [], now, null), now).toEqual(expected);
+        expect(daysToNextSession(weekend, [], now, null), now).toBe(expected[0]);
       }
     }
   });

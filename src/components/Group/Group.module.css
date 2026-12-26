@@ -88,6 +88,10 @@
   color: var(--color-text-muted);
 }
 
+.rowSummary[data-whole='true'] {
+  -webkit-line-clamp: none;
+}
+
 .chevron {
   flex: none;
   color: var(--color-text-subtle);

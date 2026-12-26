@@ -3,33 +3,20 @@ import { describe, expect, it } from 'vitest';
 import { createDefaultLocations } from '../../core/validation/location';
 import { createDefaultProfile } from '../../core/validation/profile';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
-import { learnedWindows } from '../../engine/recovery/recovery';
+import { learnedRecovery } from '../../engine/recovery/recovery';
 import { LearnedValues } from './LearnedValues';
 import { Providers, createTestStore } from '../../test/testStore';
 
 /**
- * The third adversarial review of Maintenance 33: the learned page's "Your recovery" reads the log
- * as logged, while every window the app uses reads it as the rules read it, through the lifter's
- * reserve checks.
+ * The third adversarial review of Maintenance 33: the learned page's "Your recovery" read the log as
+ * logged, while every window the app uses reads it as the rules read it, through the lifter's reserve
+ * checks.
  *
- * Steps: a hybrid lifter who opted in to reserve checks. Four weekly cable curl sessions end in a
- * check: 10 reps judged 2 in reserve, 14 in all, an error of 2 reps, so every covered reserve is
- * read 2 higher. Then 18 more cable curl sessions, three sets of 10 at 40 lb logged at 2 in reserve,
- * a day or two and a half apart, each first set as good as the last. They open Settings, What the
- * app has learned.
- *
- * The rule: the windows are learned from "each session with hard sets for a muscle" (the learned
- * page's own words); every engine reads the log as the rules read it (`readHistory`: "the log as the
- * rules read it ... every engine reads it"; the coach, the Plan screen, the hard start and the
- * completion read the windows from it); the report: "The learned page shows each muscle its sessions
- * moved, with a reset." The page shows what the windows in use learned.
- *
- * What happens: `LearnedValues` gives `learnedSections` the log as logged (`state.history`), and its
- * recovery section reads `learnedWindows` from it. There the curls are hard work (2 in reserve) and
- * the biceps' window learned 12 h shorter: "Biceps: 12 h shorter, from 8 sessions back early and 11
- * sessions rested." The windows in use read the same sets at 4 in reserve: light work, no window, nothing
- * learned for the biceps (`learnedWindows(readHistory)` is empty). The page tells the lifter of a
- * shorter biceps window no screen applies.
+ * A hybrid lifter who opted in to reserve checks: four weekly cable curl sessions end in a check, 10
+ * reps judged 2 in reserve, 14 in all, so every covered reserve is read 2 higher. Then 18 more, three
+ * sets of 10 at 40 lb logged at 2 in reserve, a day or two and a half apart. As logged the curls are
+ * hard work, nine of them back early; as the rules read them they are light work, which sets no window
+ * and teaches nothing. The page shows what the windows in use learned.
  *
  * Synthetic data only.
  */
@@ -92,7 +79,7 @@ function history(): WorkoutRecord[] {
   return records;
 }
 
-describe('the learned page’s recovery windows', () => {
+describe('the learned page’s recovery', () => {
   it('shows what the windows in use learned', async () => {
     const { store } = createTestStore({ now: () => NOW });
     await store.hydrate();
@@ -104,9 +91,10 @@ describe('the learned page’s recovery windows', () => {
     for (const record of history()) await db.put('workouts', record);
     await store.hydrate();
 
-    const { readHistory, learnedResets } = store.getSnapshot();
-    // The windows every screen reads learned nothing for the biceps: the curls are light work there.
-    expect(learnedWindows(readHistory, learnedResets).get('biceps')).toBeUndefined();
+    const { history: logged, readHistory, learnedResets } = store.getSnapshot();
+    // The windows every screen reads learned nothing: the curls are light work there.
+    expect(learnedRecovery(logged, learnedResets).early).toBeGreaterThanOrEqual(8);
+    expect(learnedRecovery(readHistory, learnedResets)).toMatchObject({ enough: false, early: 0 });
 
     render(
       <Providers store={store}>
@@ -114,6 +102,7 @@ describe('the learned page’s recovery windows', () => {
       </Providers>,
     );
     const recovery = screen.getByTestId('learned-recovery');
-    expect(recovery.textContent ?? '').not.toMatch(/Biceps: 12 h shorter/);
+    expect(recovery.textContent ?? '').toContain('Nothing learned yet');
+    expect(recovery.textContent ?? '').not.toContain('done again inside');
   });
 });

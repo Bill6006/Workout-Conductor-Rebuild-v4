@@ -44,6 +44,12 @@ const FILES = [
   // The Physique Goal's weeks: read to the hour, as the app then read the last seven days, nine
   // weeks that crossed New York's clock change passed there and failed in UTC, on CI.
   'src/engine/workoutGenerator/physiqueSession.test.ts',
+  // What the app learns of its lifter: the weeks and weekdays trained, and how long a change has been
+  // made, by the lifter's own days.
+  'src/engine/planning/attendance.test.ts',
+  'src/engine/planning/turnedAway.test.ts',
+  'src/engine/progression/ownSettings.test.ts',
+  'src/engine/strategy/plateau.test.ts',
 ];
 
 for (const { zone, offset } of ZONES) {

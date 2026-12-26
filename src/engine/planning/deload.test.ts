@@ -89,7 +89,9 @@ describe('deload week', () => {
     const local = (day: number, hour = 0) => new Date(2026, 8, day, hour).toISOString();
     const window = nextWindow(
       { ...profile, schedule: { ...profile.schedule, availableDays: ['mon', 'wed', 'fri'] } },
+      [],
       local(10, 15),
+      null,
     );
     // Thursday Sep 10 2026: the next available day is Friday, from midnight on the device.
     expect(window.startsAt).toBe(local(11));
@@ -118,7 +120,9 @@ describe('deload week', () => {
     const late = new Date(2026, 8, 10, 23, 30).toISOString();
     const window = nextWindow(
       { ...profile, schedule: { ...profile.schedule, availableDays: ['mon', 'wed', 'fri'] } },
+      [],
       late,
+      null,
     );
     expect(window.startsAt).toBe(new Date(2026, 8, 11).toISOString());
     // A window kept from before, at midnight UTC, names the same calendar days.

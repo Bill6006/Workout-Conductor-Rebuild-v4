@@ -23,6 +23,8 @@ export interface LastingSwap {
   to: string;
   setAt: string;
   until: string;
+  /** Kept because the lifter kept making it by hand (`swapsToKeep`), not because they said to. */
+  learned?: true;
 }
 
 export interface LastingSwaps {
@@ -37,7 +39,8 @@ export function swapIsPast(swap: LastingSwap, now: string): boolean {
 /**
  * The swaps with one added. It replaces any swap of the same exercise. A swap that led to `from`
  * now leads to `to` for the same weeks as this one, so a swap of a swapped-in exercise lands on the
- * latest pick and lasts as long as the switch says. A swap exactly
+ * latest pick and lasts as long as the switch says; one the lifter said to keep, moved on by a swap
+ * they only keep making, stays theirs, for the weeks they said. A swap exactly
  * back (`to` kept in place of `from` while `from` was kept in place of `to`) ends the first one
  * instead of adding a second. Other swaps stay as they were.
  */
@@ -46,14 +49,21 @@ export function withSwap(
   from: string,
   to: string,
   now: string,
+  /** For one the lifter keeps making: how long it is kept (`RULES.ownSwapWeeks`). */
+  learned: { weeks: number } | null = null,
 ): LastingSwap[] {
   const back = swaps.some((swap) => swap.from === to && swap.to === from);
-  const until = new Date(Date.parse(now) + SWAP_WEEKS * WEEK_MS).toISOString();
+  const until = new Date(Date.parse(now) + (learned?.weeks ?? SWAP_WEEKS) * WEEK_MS).toISOString();
+  const mark = learned ? { learned: true as const } : {};
   const others = swaps
     .filter((swap) => swap.from !== from && !(swap.from === to && swap.to === from))
-    .map((swap) => (swap.to === from ? { ...swap, to, setAt: now, until } : swap))
+    .map((swap) => {
+      if (swap.to !== from) return swap;
+      if (learned && !swap.learned) return { ...swap, to };
+      return { from: swap.from, to, setAt: now, until, ...mark };
+    })
     .filter((swap) => swap.from !== swap.to);
-  return from === to || back ? others : [...others, { from, to, setAt: now, until }];
+  return from === to || back ? others : [...others, { from, to, setAt: now, until, ...mark }];
 }
 
 export function withoutSwap(swaps: readonly LastingSwap[], from: string): LastingSwap[] {
@@ -71,11 +81,17 @@ export function parseLastingSwaps(raw: unknown, now: string): LastingSwap[] {
   if (!Array.isArray(list)) return [];
   return list.flatMap((item: unknown): LastingSwap[] => {
     if (!item || typeof item !== 'object') return [];
-    const { from, to, setAt, until } = item as Partial<LastingSwap>;
+    const { from, to, setAt, until, learned } = item as Partial<LastingSwap>;
     if (typeof from !== 'string' || typeof to !== 'string' || typeof until !== 'string') return [];
     if (from === to) return [];
     if (Number.isNaN(Date.parse(until))) return [];
-    const swap: LastingSwap = { from, to, setAt: typeof setAt === 'string' ? setAt : now, until };
+    const swap: LastingSwap = {
+      from,
+      to,
+      setAt: typeof setAt === 'string' ? setAt : now,
+      until,
+      ...(learned === true ? { learned } : {}),
+    };
     return swapIsPast(swap, now) ? [] : [swap];
   });
 }

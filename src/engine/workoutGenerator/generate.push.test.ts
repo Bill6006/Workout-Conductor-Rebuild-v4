@@ -315,6 +315,41 @@ describe("the week's extra exposure", () => {
     );
   });
 
+  it('looks to the day the lifter trains next, not to a ticked one they no longer do', () => {
+    // Mon, Thu and Fri ticked, and Saturday trained in Friday's place these four weeks. Tomorrow has
+    // the bench press's own place, and last Saturday's triceps, which it would fill up again.
+    const saturdays = profileWith(['mon', 'thu', 'fri']);
+    const week = (ago: number, saturday: [string, number][] = [['lat-pulldown', 4]]) => [
+      past(168 * ago + 72, 'push-arms', [[BENCH, 4]]),
+      past(168 * ago, 'lower', [['back-squat', 4]]),
+      past(168 * ago - 48, 'pull-arms', saturday),
+    ];
+    const history = [
+      ...[5, 4, 3, 2].flatMap((ago) => week(ago)),
+      ...week(1, [
+        ['lat-pulldown', 4],
+        ['cable-triceps-pushdown', 4],
+        ['skull-crusher', 4],
+      ]),
+      past(72, 'push-arms', [[BENCH, 4]]),
+    ];
+    const workout = plan(saturdays, history, { templateId: 'lower' });
+    expect(first(workout)).toMatchObject({ exerciseId: BENCH, push: 'extra' });
+    // Forgotten on the learned page, Friday is the next again.
+    const forgotten = generateWorkout({
+      profile: saturdays,
+      location: gym,
+      history,
+      now: RECORD_NOW,
+      duration: 'default',
+      resets: { id: 'learned-resets', attendance: at(24) },
+      constraints: { templateId: 'lower' },
+    });
+    expect(forgotten.explanation.reasons).toContain(
+      'No extra Barbell Bench Press today: the next session has its own place for it.',
+    );
+  });
+
   it('waits when it would take one of its muscles over twenty sets a week', () => {
     const triceps = [
       past(24 * 1, 'pull-arms', [['cable-triceps-pushdown', 7]]),

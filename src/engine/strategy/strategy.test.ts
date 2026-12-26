@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultProfile } from '../../core/validation/profile';
-import type { WorkoutRecord } from '../../core/validation/workoutRecord';
-import { record } from '../../test/records';
+import type { SessionRating, WorkoutRecord } from '../../core/validation/workoutRecord';
+import { record, type SetSpec } from '../../test/records';
+import { withSwap, type LastingSwap } from '../planning/lastingSwaps';
 import { interpretFatigue } from '../recovery/fatigue';
 import { analyzeStrategy, sessionFeedback } from './strategy';
 
@@ -50,6 +51,20 @@ describe('multi-session strategy', () => {
       confidence: 'high',
     });
     expect(insight?.why[0]).toContain('185 lb');
+  });
+
+  it('spots none in a session rated too hard, whose weight the plan has lifted once more first', () => {
+    const top = (daysAgo: number, effort: SessionRating['effort']): WorkoutRecord => ({
+      ...record(daysAgo, 'lateral-raise', Array<SetSpec>(3).fill([20, 20, 1]), [12, 20], 1),
+      rating: { effort, pain: false, energyAfter: 3, note: '' },
+    });
+    const read = (last: SessionRating['effort']) => {
+      return analyze([top(17, 'right'), top(10, 'right'), top(3, last)]).map(
+        ({ headline }) => headline,
+      );
+    };
+    expect(read('right')).toContain('Lateral Raise is ready for more load');
+    expect(read('too-hard')).not.toContain('Lateral Raise is ready for more load');
   });
 
   it('recommends a micro-deload when the floor is missed twice at the same load', () => {
@@ -142,6 +157,34 @@ describe('multi-session strategy', () => {
     const insight = analyze(history).find((item) => item.kind === 'fit');
     expect(insight).toMatchObject({ recommendation: 'open-alternatives', exerciseId: 'cable-fly' });
     expect(insight?.why[0]).toBe('2 of its last 3 appearances were replaced or skipped.');
+  });
+
+  it('says so of a lift the plan already looks past, and nothing of one a kept swap stands for', () => {
+    const away = (daysAgo: number): WorkoutRecord => {
+      const logged = record(daysAgo, 'pec-deck', [[12, 100, 1]], [10, 15], 1);
+      return {
+        ...logged,
+        entries: logged.entries.map((entry) => ({ ...entry, replacedFrom: 'cable-fly' })),
+        turnedAway: [{ exerciseId: 'cable-fly', why: 'swap', for: 'pec-deck' }],
+      };
+    };
+    const fit = (history: WorkoutRecord[], swaps: LastingSwap[] = []) =>
+      analyzeStrategy({
+        history,
+        profile,
+        now: NOW,
+        fatigue: interpretFatigue(history, NOW),
+        swaps,
+      }).find((item) => item.kind === 'fit');
+    const history = [away(2), away(9), away(17)];
+    expect(fit(history)?.why[1]).toBe(
+      'The plan looks for another lift in its place for now. Mark it disliked in the Library to leave it out for good.',
+    );
+    expect(fit([away(2), away(5), away(9)])?.why[1]).toBe(
+      'Pick an alternative you will actually do, or mark it disliked in the Library.',
+    );
+    expect(fit(history, withSwap([], 'cable-fly', 'pec-deck', NOW))).toBeUndefined();
+    expect(fit(history, withSwap([], 'pec-deck', 'cable-fly', NOW))).toBeDefined();
   });
 
   it('counts an exercise swapped out after a set once in that workout, not twice', () => {
@@ -242,7 +285,14 @@ describe('multi-session strategy', () => {
     const lines = sessionFeedback(today, [previous, today], profile);
     expect(lines[0]).toBe('1 progressed, 0 on target, 0 short.');
     expect(lines[1]).toBe('Barbell Bench Press: progressed, 185 × 5 became 190 lb × 5.');
-    expect(lines[lines.length - 1]).toMatch(/^Rated too easy/);
+    expect(lines[lines.length - 1]).toBe(
+      'Rated too easy: a lift that had the reps to spare goes up in weight.',
+    );
+    // What the plan does with it (docs/research/adaptive-learning.md, Rating), and no more.
+    const hard = { ...today, rating: { ...today.rating!, effort: 'too-hard' as const } };
+    expect(sessionFeedback(hard, [previous, hard], profile).at(-1)).toBe(
+      'Rated too hard: a weight due to go up is lifted once more first, unless it just was.',
+    );
     const short = record(0, 'cable-fly', [[8, 40, 0]], [10, 15], 1, { id: 'short' });
     short.entries[0]!.plannedSets = 3;
     expect(sessionFeedback(short, [short], profile)[1]).toMatch(

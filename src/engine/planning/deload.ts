@@ -3,12 +3,13 @@ import {
   addLocalDays,
   dayOfBoundary,
   fromUtcMidnight,
-  localWeekday,
   startOfLocalDay,
 } from '../../core/time/localDate';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
+import type { LearnedResets } from '../learned/resets';
 import { performanceFellWords, type FatigueSignal } from '../recovery/fatigue';
 import { computeExposure } from '../volume/weeklyVolume';
+import { sessionsOn } from './attendance';
 
 /**
  * A deload week, recommended from accumulated fatigue and planned with a date
@@ -44,12 +45,17 @@ function dayStart(iso: string, offsetDays: number): string {
   return startOfLocalDay(addLocalDays(iso, offsetDays));
 }
 
-/** The next available training day after today, then a seven-day window. */
-export function nextWindow(profile: UserProfile, now: string): DeloadWindow {
-  const available = new Set<string>(profile.schedule.availableDays);
+/** The next training day after today, as the lifter's days come (`sessionsOn`), then seven days. */
+export function nextWindow(
+  profile: UserProfile,
+  history: readonly WorkoutRecord[],
+  now: string,
+  resets: Pick<LearnedResets, 'attendance'> | null,
+): DeloadWindow {
+  const due = sessionsOn(profile, history, now, resets);
   for (let offset = 1; offset <= 7; offset += 1) {
     const start = dayStart(now, offset);
-    if (available.size === 0 || available.has(localWeekday(start))) {
+    if (profile.schedule.availableDays.length === 0 || due(offset)) {
       return { startsAt: start, endsAt: dayStart(start, 7) };
     }
   }
@@ -101,6 +107,7 @@ export function recommendDeload(
   fatigue: FatigueSignal,
   profile: UserProfile,
   now: string,
+  resets: Pick<LearnedResets, 'attendance'> | null = null,
 ): DeloadRecommendation {
   const exposure = computeExposure(history, now);
   const reasons: string[] = [];
@@ -130,7 +137,7 @@ export function recommendDeload(
   reasons.push(`Fatigue ${fatigue.level} (score ${fatigue.score}).`);
   return {
     recommended,
-    window: recommended ? nextWindow(profile, now) : null,
+    window: recommended ? nextWindow(profile, history, now, resets) : null,
     reasons,
   };
 }

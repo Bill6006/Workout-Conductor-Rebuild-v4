@@ -3,7 +3,9 @@ import { isCoreStability } from '../../catalog/movementPatterns/movementPatterns
 import type { StyleId, UserProfile } from '../../core/validation/profile';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import { resolveStyle } from '../planning/styleAdvice';
+import { RULES } from '../rules/ruleTable';
 import type { SetPrescription } from '../workout/types';
+import { ownSettings, sameRange } from './ownSettings';
 import { hasNoLoad } from './startingLoad';
 
 /**
@@ -117,14 +119,89 @@ export function styleContextFor(
   return { style, zone: zoneForCount(exercise, loggedSessionsOf(exercise.id, history)) };
 }
 
-/** `prescribe` with the style read from the profile and, for an undulating lift, the zone from the log. */
-export function prescribeFor(
+/**
+ * The plan's own rule for a lift: `prescribe` with the style read from the profile and, for an
+ * undulating lift, the zone from the log.
+ */
+export function ruleFor(
   exercise: CatalogExercise,
   role: TrainingRole,
   profile: UserProfile,
   history: readonly WorkoutRecord[],
 ): Prescription {
   return prescribe(exercise, role, profile, styleContextFor(exercise, role, profile, history));
+}
+
+/** The most sets any plan starts a lift at. */
+export const MOST_SETS = 5;
+
+/**
+ * Whether a lift's range is its lifter's to set: a main lift's is its goal's, an undulating one's its
+ * zone's.
+ */
+export function takesOwnRange(
+  exercise: CatalogExercise,
+  role: TrainingRole,
+  profile: UserProfile,
+  history: readonly WorkoutRecord[],
+): boolean {
+  const { zone } = styleContextFor(exercise, role, profile, history);
+  return restCategory(role) !== 'strength' && zone === undefined;
+}
+
+/**
+ * The range the lifter keeps setting for a lift, where its rule is still the one they set it in place
+ * of: under another style or goal the plan's own range is back.
+ */
+export function ownRange(
+  exercise: CatalogExercise,
+  role: TrainingRole,
+  profile: UserProfile,
+  history: readonly WorkoutRecord[],
+): [number, number] | null {
+  const { reps } = ownSettings(exercise.id, history);
+  return reps &&
+    sameRange(reps.of, ruleFor(exercise, role, profile, history).reps) &&
+    takesOwnRange(exercise, role, profile, history)
+    ? reps.to
+    : null;
+}
+
+/**
+ * The rule for a lift, from the lifter's own settings for it where the log has any in force
+ * (`ownSettings`) and with a coach's range being tried on it: what every plan and every change of one
+ * asks for. The lifter's own range is for accessories (`takesOwnRange`), as heavy and light loads
+ * build a similar amount of muscle (28834797). The sets the lifter keeps taking off are off it; those
+ * they keep adding, and a coach's set more, are no part of it: they come after what the week owes
+ * every muscle (`setsAsked`).
+ */
+export function prescribeFor(
+  exercise: CatalogExercise,
+  role: TrainingRole,
+  profile: UserProfile,
+  history: readonly WorkoutRecord[],
+): Prescription {
+  const rule = ruleFor(exercise, role, profile, history);
+  const { sets = 0, trial } = ownSettings(exercise.id, history);
+  return {
+    ...rule,
+    sets: Math.max(1, rule.sets + Math.min(0, sets)),
+    reps: trial?.reps ?? ownRange(exercise, role, profile, history) ?? rule.reps,
+  };
+}
+
+/** The rest a lift's timer starts at: the plan's, with the lifter's own seconds on it or off it. */
+export function ownRest(
+  seconds: number,
+  exerciseId: string,
+  role: TrainingRole,
+  history: readonly WorkoutRecord[],
+): number {
+  const { rest = 0 } = ownSettings(exerciseId, history);
+  if (rest === 0 || seconds <= 0) return seconds;
+  const least = Math.min(seconds, MIN_REST_SECONDS[restCategory(role)]);
+  const most = Math.max(seconds, RULES.ownRestMost.value);
+  return Math.min(most, Math.max(least, seconds + rest));
 }
 
 export function prescribe(

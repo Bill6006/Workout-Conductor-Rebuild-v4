@@ -23,6 +23,18 @@ export function choiceMinutes(choice: DurationChoice, defaultMinutes: number): n
   return choice === 'default' ? defaultMinutes : choice;
 }
 
+/** Whether a day has less time than the lifter's usual: an exact end, short of time, a shorter length. */
+export function isShortDay(
+  day: { hardCap: boolean; timePressure?: boolean; duration: DurationChoice },
+  defaultMinutes: number,
+): boolean {
+  return (
+    day.hardCap ||
+    day.timePressure === true ||
+    choiceMinutes(day.duration, defaultMinutes) < defaultMinutes
+  );
+}
+
 export function expectedLength(
   history: readonly WorkoutRecord[],
   weekday: Weekday,

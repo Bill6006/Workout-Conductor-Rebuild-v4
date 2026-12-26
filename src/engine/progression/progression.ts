@@ -11,6 +11,7 @@ import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import { coachingPolicy, policyLabel } from '../coach/experience';
 import { enteredBy, enteredMaxFor, maxFromSet, type StrengthMaxes } from './maxes';
 import { overrideBias } from './overrides';
+import { ownLines } from './ownSettings';
 import type { LearnedResets } from '../learned/resets';
 import {
   ENTERED_FRACTION,
@@ -26,6 +27,7 @@ import { weightStep } from '../plateMath/plateMath';
 import { EFFORT_REPS_CEILING } from './effortCeiling';
 import { estimateFromOtherLifts } from './crossEstimate';
 import { fatigueSteps, precedingWorkInRecord, sessionStepLine } from '../recovery/sessionContext';
+import { RULES } from '../rules/ruleTable';
 import { fitWeight, snapDown, type Loading } from '../loading/loading';
 import { platesFor } from '../plateMath/plateMath';
 import type {
@@ -35,7 +37,7 @@ import type {
   SetPrescription,
   ShortRun,
 } from '../workout/types';
-import { prescribeFor, restCategory, type Prescription } from './roles';
+import { ownRest, prescribeFor, restCategory, type Prescription } from './roles';
 import { SHORT_BY_REPS, shortBy } from './shortfall';
 
 /**
@@ -95,6 +97,8 @@ export interface PerformancePoint {
   topSet?: boolean;
   /** Some set was lifted under the load asked: a session the weights at a place pushed. */
   light?: boolean;
+  /** The session as the lifter rated it, where they said too easy or too hard. */
+  rated?: 'too-easy' | 'too-hard';
 }
 
 export interface NextTarget {
@@ -137,6 +141,8 @@ export interface NextTarget {
    * (Maintenance 26, the fourth pass of item 42), and a hard start does not read it.
    */
   otherRange?: boolean;
+  /** The weight stays because the lifter rated the session too hard: no step of habit goes on it. */
+  ratedHold?: true;
   /** The logged session the target was read from, and whether that day met its reps and reserve. */
   reference?: { recordId: string; exerciseId: string; clean: boolean };
   /** The weights here made less than asked: the load and range its sets stand in for. */
@@ -316,7 +322,7 @@ function pushedMax(sets: readonly PerformanceSet[], exerciseId: string): number 
 
 type PointMeta = Pick<
   PerformancePoint,
-  'date' | 'recordId' | 'exerciseId' | 'viaFamily' | 'plannedSets' | 'topSet'
+  'date' | 'recordId' | 'exerciseId' | 'viaFamily' | 'plannedSets' | 'topSet' | 'rated'
 >;
 
 function toPoint(
@@ -327,6 +333,7 @@ function toPoint(
 ): PerformancePoint | null {
   const logged = completedWorking(record, exerciseId, everySet);
   if (logged.length === 0) return null;
+  const effort = record.rating?.effort;
   const meta: PointMeta = {
     date: record.completedAt ?? record.startedAt,
     recordId: record.id,
@@ -334,6 +341,7 @@ function toPoint(
     viaFamily,
     plannedSets: logged[0]?.planned ?? 0,
     ...(!everySet && logged.some((set) => set.tier === 'top') ? { topSet: true } : {}),
+    ...(effort === 'too-easy' || effort === 'too-hard' ? { rated: effort } : {}),
   };
   const sets: PerformanceSet[] = logged.map(
     ({ reps, weight, rir, loggedRir, targetReps, targetRir, asked, shownWeight }) => ({
@@ -408,7 +416,32 @@ function summarize(meta: PointMeta, sets: PerformanceSet[]): PerformancePoint {
         : null,
     plannedSets: meta.plannedSets,
     ...(meta.topSet ? { topSet: true } : {}),
+    ...(meta.rated ? { rated: meta.rated } : {}),
   };
+}
+
+/** The reps left beyond the reserve asked, on average over the sets that say; none where none does. */
+function spareReps(point: PerformancePoint): number {
+  const spare = point.sets.flatMap(({ rir, targetRir }) =>
+    rir === null || targetRir === null ? [] : [rir - targetRir],
+  );
+  return spare.length === 0 ? 0 : spare.reduce((sum, reps) => sum + reps, 0) / spare.length;
+}
+
+/**
+ * Whether every set would have reached the top of its range at the reserve asked: the reps done, and
+ * those the lifter says were left beyond it. A set with no reserve logged counts the reps it did.
+ */
+function reachesTop(point: PerformancePoint): boolean {
+  const asked = point.sets.filter((set) => set.targetReps !== null);
+  return (
+    asked.length > 0 &&
+    asked.every((set) => {
+      const spare =
+        set.rir !== null && set.targetRir !== null ? Math.max(0, set.rir - set.targetRir) : 0;
+      return set.reps + spare >= (set.targetReps as [number, number])[1];
+    })
+  );
 }
 
 /**
@@ -602,6 +635,8 @@ function withSessionFatigue(target: NextTarget, input: NextTargetInput): NextTar
   if (before === null) return target;
   const { steps, line } = fatigueSteps(session.precedingSets, before, reference.clean);
   if (steps === 0 || line === null) return target;
+  // Held for one more session because the last was too hard, it goes up for nothing else either.
+  if (target.ratedHold && steps > 0) return target;
   return stepped(
     target,
     steps,
@@ -737,7 +772,13 @@ function withEnteredMax(target: NextTarget, input: NextTargetInput): NextTarget 
 
 export function recommendNextTarget(input: NextTargetInput): NextTarget {
   const target = withSessionFatigue(withEnteredMax(recommendBiasedTarget(input), input), input);
-  return settleHold(target, input.profile.units);
+  const settled = settleHold(target, input.profile.units);
+  // What its sets, reps and rest have of the lifter's own, said last.
+  const { exercise, role, history, prescription } = input;
+  const { reps, restSeconds } = prescription;
+  const restBy = ownRest(restSeconds, exercise.id, role, history) - restSeconds;
+  const own = ownLines(exercise.id, history, reps, restBy);
+  return own.length > 0 ? { ...settled, evidence: [...settled.evidence, ...own] } : settled;
 }
 
 /** Seconds a hold's target grows by once every set reaches it. */
@@ -849,6 +890,8 @@ function recommendBiasedTarget(input: NextTargetInput): NextTarget {
   );
   const evidence = bias.evidence;
   if (bias.steps === 0 || !evidence) return target;
+  // A weight held for a session rated too hard takes no step up of habit instead.
+  if (target.ratedHold && bias.steps > 0) return target;
   return stepped(target, bias.steps, () => evidence, input);
 }
 
@@ -1406,7 +1449,33 @@ function recommendBaseTarget(input: NextTargetInput): NextTarget {
         : 'Fatigue is high: hold the load and hit the reps cleanly.',
     );
   }
-  const setsAdvice: 0 | 1 = !strength && consecutiveTop >= 2 ? 1 : 0;
+  // How the lifter rated the last session (docs/research/adaptive-learning.md, Rating). Too hard: a
+  // weight that would go up is lifted once more first, so a lift always rated so still moves, a
+  // session later. Too easy: a lift with a rep or more to spare over the reserve asked waits for no
+  // second session, and an accessory whose sets had the reps to reach the top counts as there. The
+  // rating is of the whole session, so it never moves a lift its own sets do not bear out.
+  const hard = last.rated === 'too-hard';
+  const light = last.rated === 'too-easy';
+  const easy = light && spareReps(last) >= RULES.ratedEasySpare.value;
+  const atThisLoad = (met: (point: PerformancePoint) => boolean): number => {
+    let run = 0;
+    for (const point of points) {
+      if (point.pushedShort) continue;
+      if (!met(point) || !sameLoad(point, last)) break;
+      run += 1;
+    }
+    return run;
+  };
+  const due = (run: number, needed: number, met: (point: PerformancePoint) => boolean): boolean =>
+    easy || (run >= needed && (!hard || atThisLoad(met) >= needed + RULES.ratedHardMore.value));
+  const heldForRating = (weightNow: number) =>
+    result(
+      'maintain',
+      weightNow,
+      `You rated that session too hard: ${weightNow} ${units} once more before it goes up.`,
+      { ratedHold: true },
+    );
+  const setsAdvice: 0 | 1 = !strength && !hard && consecutiveTop >= 2 ? 1 : 0;
   const setsLine =
     setsAdvice === 1 ? ['Two sessions at the top of the range: an extra set is on the table.'] : [];
 
@@ -1423,16 +1492,19 @@ function recommendBaseTarget(input: NextTargetInput): NextTarget {
 
   if (strength) {
     if (clean(last)) {
-      if (consecutiveClean >= policy.cleanSessionsToProgress) {
+      if (due(consecutiveClean, policy.cleanSessionsToProgress, clean)) {
         return result(
           'weight',
           stepUp(weight, step),
-          policy.cleanSessionsToProgress > 1
-            ? `${consecutiveClean} clean sessions in a row, ${last.topSet ? 'the top set' : 'every set'} past the floor with reps in reserve: add ${step} ${units}.`
-            : `${last.topSet ? 'The top set' : 'Every set'} cleared the floor with reps in reserve: add ${step} ${units}.`,
+          consecutiveClean < policy.cleanSessionsToProgress
+            ? `You rated that session too easy, and this lift had reps to spare: add ${step} ${units}.`
+            : policy.cleanSessionsToProgress > 1
+              ? `${consecutiveClean} clean sessions in a row, ${last.topSet ? 'the top set' : 'every set'} past the floor with reps in reserve: add ${step} ${units}.`
+              : `${last.topSet ? 'The top set' : 'Every set'} cleared the floor with reps in reserve: add ${step} ${units}.`,
           { setsAdvice, evidence: setsLine },
         );
       }
+      if (consecutiveClean >= policy.cleanSessionsToProgress) return heldForRating(weight);
       return result(
         'maintain',
         weight,
@@ -1451,22 +1523,35 @@ function recommendBaseTarget(input: NextTargetInput): NextTarget {
     );
   }
 
+  const top = (point: PerformancePoint) => point.topAll;
   if (last.topAll) {
-    if (consecutiveTop >= policy.topSessionsToProgress) {
+    if (due(consecutiveTop, policy.topSessionsToProgress, top)) {
       return result(
         'weight',
         stepUp(weight, step),
-        policy.topSessionsToProgress > 1
-          ? `Top of the range on every set ${consecutiveTop} sessions running: add ${step} ${units} and work back up the range.`
-          : `Top of the range on every set: add ${step} ${units} and work back up the range.`,
+        consecutiveTop < policy.topSessionsToProgress
+          ? `You rated that session too easy, and every set reached the top of the range with reps to spare: add ${step} ${units} and work back up the range.`
+          : policy.topSessionsToProgress > 1
+            ? `Top of the range on every set ${consecutiveTop} sessions running: add ${step} ${units} and work back up the range.`
+            : `Top of the range on every set: add ${step} ${units} and work back up the range.`,
         { setsAdvice, evidence: setsLine },
       );
     }
+    if (consecutiveTop >= policy.topSessionsToProgress) return heldForRating(weight);
     return result(
       'reps',
       weight,
       `${policyLabel(policy)} policy: load moves after ${policy.topSessionsToProgress} sessions at the top of the range; ${consecutiveTop} so far, so one more rep per set first.`,
       { setsAdvice, evidence: setsLine },
+    );
+  }
+  // Counted as there, it goes up as a lift that got there does: at once, or, where the policy asks for
+  // a second session, with a rep or more to spare.
+  if (light && last.floorAll && reachesTop(last) && (easy || policy.topSessionsToProgress === 1)) {
+    return result(
+      'weight',
+      stepUp(weight, step),
+      `You rated that session too easy, and every set had the reps to spare to reach the top of the range: add ${step} ${units} and work back up the range.`,
     );
   }
   if (last.floorAll) {

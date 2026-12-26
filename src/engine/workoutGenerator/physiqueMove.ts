@@ -1,10 +1,10 @@
 import type { CatalogExercise } from '../../catalog/exercises/exerciseSchema';
 import { MUSCLE_IDS, muscleName, type MuscleId } from '../../catalog/muscles/muscles';
-import { restCategory } from '../progression/roles';
 import { RULES } from '../rules/ruleTable';
 import type { PhysiqueEmphasis } from '../volume/physique';
 import { allEntries, isStopped, type WorkoutBlock, type WorkoutEntry } from '../workout/types';
-import { setsIn, shareOf } from './physiqueSpare';
+import { setsIn } from './physiqueSpare';
+import { giveSet, type GiveContext } from './setGiven';
 
 /**
  * A set moved for the Physique Goal (docs/research/physique-goal.md).
@@ -26,27 +26,12 @@ import { setsIn, shareOf } from './physiqueSpare';
 
 type SetDone = (entryId: string, setIndex: number) => boolean;
 
-const workingSets = (entry: WorkoutEntry) => entry.sets.filter((set) => set.kind === 'working');
-
-export interface MoveContext {
-  blocks: readonly WorkoutBlock[];
+export interface MoveContext extends GiveContext {
   /** What today owes each muscle for the week (the week's need: `carry`). */
   carry: Readonly<Partial<Record<MuscleId, number>>>;
   emphasis: PhysiqueEmphasis;
-  exerciseOf: (id: string) => CatalogExercise;
   /** Whether a lift may take a set the week's need gives for a muscle: the need's own rule. */
   takes: (block: WorkoutBlock, entry: WorkoutEntry, muscle: MuscleId) => boolean;
-  /** A lift no set is taken from: the main lift, the lift to push, a lift kept, pinned or begun. */
-  untouchable: (entry: WorkoutEntry) => boolean;
-  /** Whether a muscle has its week all the same with these sets left to it today (`spares`). */
-  spares: (muscle: MuscleId, today: number) => boolean;
-  isDone: SetDone;
-  /** What the plan values a lift at: the lowest gives first, as the time fit trims. */
-  value: (entry: WorkoutEntry) => number;
-  /** Whether the session fits its length as it stands. */
-  fits: () => boolean;
-  /** A lift's sets changed: its block's rounds follow. */
-  sync: (entry: WorkoutEntry) => void;
 }
 
 /**
@@ -78,31 +63,6 @@ export function giveToPhysique(context: MoveContext): void {
           Number(a.role === 'primary-strength') - Number(b.role === 'primary-strength') ||
           (a.carried ?? 0) - (b.carried ?? 0),
       )[0];
-  const undone = (entry: WorkoutEntry) =>
-    workingSets(entry).filter((set) => !context.isDone(entry.id, set.index));
-  // A lift gives a set only where every muscle it works keeps its week without it: a muscle it
-  // works directly loses a set, one it works secondarily half a set (the review: the curl gave a
-  // set the forearms were short of).
-  const gives = (entry: WorkoutEntry) => {
-    const exercise = exerciseOf(entry.exerciseId);
-    return (
-      restCategory(entry.role) === 'isolation' &&
-      !context.untouchable(entry) &&
-      !isStopped(entry) &&
-      entry.gave === undefined &&
-      !entry.dropSet &&
-      !blocks.some((block) => block.kind === 'circuit' && block.entries.includes(entry)) &&
-      undone(entry).length > 2 &&
-      [...exercise.primaryMuscles, ...exercise.secondaryMuscles].every((muscle) =>
-        context.spares(muscle, setsToday(muscle) - shareOf(exercise, muscle)),
-      )
-    );
-  };
-  const take = (lift: WorkoutEntry, muscle: MuscleId) => {
-    lift.carried = (lift.carried ?? 0) + 1;
-    lift.carriedFor = [...new Set([...(lift.carriedFor ?? []), muscle])];
-  };
-
   let moved = 0;
   // A muscle whose set does not fit gives way to the next; the passes end with one that gave none.
   let again = true;
@@ -111,45 +71,15 @@ export function giveToPhysique(context: MoveContext): void {
     for (const muscle of wanted) {
       if (owed(muscle) < 1) continue;
       const lift = taker(muscle);
-      const last = lift && [...lift.sets].reverse().find((set) => set.kind === 'working');
-      if (!lift || !last) continue;
-      const added = { ...last, index: Math.max(...lift.sets.map((set) => set.index)) + 1 };
-      lift.sets.push(added);
-      context.sync(lift);
-      // A set the length has room for needs no giver (the review: a set was moved in a session with
-      // the minute for it, the need's own pass having stopped at a longer set that did not fit).
-      if (context.fits()) {
-        take(lift, muscle);
-        again = true;
-        continue;
+      const given = lift && giveSet(context, lift, moved < RULES.physiqueMoves.value);
+      if (!lift || !given) continue;
+      lift.carried = (lift.carried ?? 0) + 1;
+      lift.carriedFor = [...new Set([...(lift.carriedFor ?? []), muscle])];
+      if (given.from) {
+        lift.carriedFrom = [...(lift.carriedFrom ?? []), given.from.id];
+        given.from.gave = { to: lift.id, for: muscle };
+        moved += 1;
       }
-      const giver =
-        moved < RULES.physiqueMoves.value
-          ? allEntries(blocks)
-              .filter((entry) => entry !== lift && gives(entry))
-              .sort((a, b) => context.value(a) - context.value(b))[0]
-          : undefined;
-      const gone = giver && undone(giver).pop();
-      if (!giver || !gone) {
-        lift.sets.pop();
-        context.sync(lift);
-        continue;
-      }
-      const sets = giver.sets;
-      giver.sets = sets.filter((set) => set !== gone);
-      context.sync(giver);
-      if (!context.fits()) {
-        // The set costs more minutes than the one given up frees: both go back.
-        giver.sets = sets;
-        context.sync(giver);
-        lift.sets.pop();
-        context.sync(lift);
-        continue;
-      }
-      take(lift, muscle);
-      lift.carriedFrom = [...(lift.carriedFrom ?? []), giver.id];
-      giver.gave = { to: lift.id, for: muscle };
-      moved += 1;
       again = true;
     }
   }
@@ -249,9 +179,20 @@ export function physiqueMoveLine(
   return coveredLine(`A set moved from ${from} to ${to}`, spared, wanted);
 }
 
+const ASKED_END = '; no muscle goes short for it.';
+
+/** ... and of one moved for a coach's step, or where the lifter keeps adding one (`giveAsked`). */
+export function askedMoveLine(from: string, to: string, by: 'own' | 'coach'): string {
+  const why = by === 'own' ? ', where you keep adding one' : ' for the coach’s step there';
+  return `A set moved from ${from} to ${to}${why}${ASKED_END}`;
+}
+
 /** Whether a fitting step is a line for a set moved, or a lift's place given (`placeLines`). */
 export function isPhysiqueMoveLine(line: string): boolean {
-  return line.includes(COVERED_LINE.asks) && line.endsWith(COVERED_LINE.end);
+  return (
+    (line.includes(COVERED_LINE.asks) && line.endsWith(COVERED_LINE.end)) ||
+    line.endsWith(ASKED_END)
+  );
 }
 
 /** The lines for the sets moved, read from the plan as it stands: none for a set no longer held. */
@@ -264,13 +205,11 @@ export function physiqueMoveLines(
     const taker = entry.gave ? entries.find((one) => one.id === entry.gave?.to) : undefined;
     if (!entry.gave || !taker?.carriedFrom?.includes(entry.id)) return [];
     const giver = exerciseOf(entry.exerciseId);
+    const { name } = exerciseOf(taker.exerciseId);
     return [
-      physiqueMoveLine(
-        giver.name,
-        exerciseOf(taker.exerciseId).name,
-        giver.primaryMuscles,
-        entry.gave.for,
-      ),
+      entry.gave.by
+        ? askedMoveLine(giver.name, name, entry.gave.by)
+        : physiqueMoveLine(giver.name, name, giver.primaryMuscles, entry.gave.for),
     ];
   });
 }

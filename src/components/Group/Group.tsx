@@ -55,6 +55,8 @@ interface DisclosureRowProps {
   title: string;
   /** The current value, in a line or two. */
   summary?: ReactNode;
+  /** Show all of the summary, on a third line where the font or the phone needs one. */
+  whole?: boolean;
   /** Open from the start, where it is: a row that needs a look. The lifter can still close it. */
   initiallyOpen?: boolean;
   /**
@@ -73,6 +75,7 @@ export function DisclosureRow({
   name,
   title,
   summary,
+  whole = false,
   initiallyOpen = false,
   linked = false,
   children,
@@ -113,7 +116,11 @@ export function DisclosureRow({
         <RowIcon name={name} />
         <span className={styles.rowText}>
           <span className={styles.rowTitle}>{title}</span>
-          {summary ? <span className={styles.rowSummary}>{summary}</span> : null}
+          {summary ? (
+            <span className={styles.rowSummary} data-whole={whole ? 'true' : undefined}>
+              {summary}
+            </span>
+          ) : null}
         </span>
         <Chevron open={open} />
       </button>

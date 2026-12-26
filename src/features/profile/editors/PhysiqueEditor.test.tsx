@@ -12,7 +12,6 @@ import {
   PHYSIQUE_KEEPS,
   PHYSIQUE_PLAN_NONE,
   PHYSIQUE_PLAN_DELOAD,
-  PHYSIQUE_PLAN_READ,
   PHYSIQUE_PLAN_GIVES,
   PHYSIQUE_PLAN_SAME,
   PHYSIQUE_PLAN_SHORT,
@@ -21,6 +20,7 @@ import {
   physiqueRoomLine,
   physiqueRows,
   physiqueSummary,
+  physiquePlanRead,
 } from '../physiqueText';
 import type { PlannedSets } from '../usePlannedSets';
 import { PhysiqueEditor } from './PhysiqueEditor';
@@ -34,7 +34,13 @@ import { PhysiqueEditor } from './PhysiqueEditor';
 
 const NOW = '2026-09-18T12:00:00.000Z';
 
-const WORKING: PlannedSets = { withIt: null, without: null, done: false, deload: false };
+const WORKING: PlannedSets = {
+  withIt: null,
+  without: null,
+  done: false,
+  deload: false,
+  usual: null,
+};
 
 /** A week's sets: these muscles' own, and nothing for the rest. */
 const weekOf = (sets: Partial<Record<MuscleId, number>>): WeeklySets =>
@@ -138,6 +144,7 @@ describe('the Physique goal control', () => {
     setup(
       { physique: { goal: 'v-taper' } },
       {
+        ...WORKING,
         withIt: weekOf({
           'side-delts': 8.33,
           lats: 13.5,
@@ -153,7 +160,6 @@ describe('the Physique goal control', () => {
           triceps: 16,
         }),
         done: true,
-        deload: false,
       },
     );
     // The arms past their target give; the muscles short of theirs take.
@@ -164,7 +170,7 @@ describe('the Physique goal control', () => {
       ['Biceps', '18', '14', '11'],
       ['Triceps', '16', '11', '11'],
     ]);
-    expect(screen.getByTestId('physique-plan-read')).toHaveTextContent(PHYSIQUE_PLAN_READ);
+    expect(screen.getByTestId('physique-plan-read')).toHaveTextContent(physiquePlanRead(null));
     // The second review: "arms a little", and the arms had four sets fewer, with no word of why.
     const short = screen.getByTestId('physique-plan-short');
     expect(short.textContent).toBe(
@@ -208,7 +214,7 @@ describe('the Physique goal control', () => {
     const week = weekOf({ 'side-delts': 4, lats: 11, 'upper-chest': 6, biceps: 15, triceps: 16 });
     setup(
       { physique: { goal: 'v-taper' } },
-      { withIt: week, without: week, done: true, deload: false },
+      { ...WORKING, withIt: week, without: week, done: true },
     );
     expect(screen.getByTestId('physique-plan-short')).toHaveTextContent(PHYSIQUE_PLAN_SAME);
   });
@@ -234,6 +240,26 @@ describe('the Physique goal control', () => {
     expect(screen.getByTestId('physique-plan-short').textContent).toBe(PHYSIQUE_PLAN_SHORT);
   });
 
+  it('says at how many sessions a week they are read, for a lifter who makes fewer than planned', () => {
+    const physique = { goal: 'custom' as const, emphasis: ['lats' as const] };
+    const week = weekOf({ lats: 11 });
+    const read = (usual: PlannedSets['usual']) => {
+      const { unmount } = setup(
+        { physique },
+        { ...WORKING, withIt: week, without: week, done: true, usual },
+      );
+      const text = screen.getByTestId('physique-plan-read').textContent;
+      unmount();
+      return text;
+    };
+    expect(read({ made: 4, of: 4 })).toBe(
+      'Your plan is the average of the next three weeks if you train every planned session. A lift counts half for a muscle that only assists.',
+    );
+    expect(read({ made: 3.5, of: 4 })).toBe(
+      'Your plan is the average of the next three weeks at the sessions you usually make, about 3.5 of 4 a week. A lift counts half for a muscle that only assists.',
+    );
+  });
+
   it('says that a deload week is among those read, once they are', () => {
     const physique = { goal: 'custom' as const, emphasis: ['lats' as const] };
     const week = weekOf({ lats: 11 });
@@ -241,8 +267,8 @@ describe('the Physique goal control', () => {
     const read = () => screen.getByTestId('physique-plan-read');
     expect(read()).not.toHaveTextContent(PHYSIQUE_PLAN_DELOAD);
     unmount();
-    setup({ physique }, { withIt: week, without: week, done: true, deload: true });
-    expect(read()).toHaveTextContent(`${PHYSIQUE_PLAN_READ} ${PHYSIQUE_PLAN_DELOAD}`);
+    setup({ physique }, { ...WORKING, withIt: week, without: week, done: true, deload: true });
+    expect(read()).toHaveTextContent(`${physiquePlanRead(null)} ${PHYSIQUE_PLAN_DELOAD}`);
   });
 
   it('says nothing of a target missed where the plan meets every one', () => {

@@ -16,13 +16,14 @@ MUTATIONS = [
     ("W5 nothing planned past Sunday", WEEK,
      "    if (localWeekKey(date) !== week) break;\n", "", [T_WEEK], None),
     ("W6 today a session to come only while nothing was begun", WEEK,
-     "    if (offset === 0 && trainedToday) continue;\n", "", [T_WEEK], None),
+     "    if (offset === 0 ? today && !trainedToday : later",
+     "    if (offset === 0 ? today : later", [T_WEEK], None),
     ("W7 only the sessions the week has left, with more days ticked", WEEK,
      "  return capped ? days.slice(0, left) : days;", "  return days;", [T_WEEK], None),
     # W8 re-anchored in Maintenance 34: the credit is one line now, today's own counted apart.
     ("W8 the sessions to come count", WEEK,
-     "      credit(muscles, entry.exerciseId, sets, 'planned');\n",
-     "      credit(muscles, entry.exerciseId, sets, 'done');\n", [T_WEEK], None),
+     "      credit(muscles, entry.exerciseId, sets * chance, 'planned');\n",
+     "      credit(muscles, entry.exerciseId, sets * chance, 'done');\n", [T_WEEK], None),
 
     # The catch-up rule.
     ("C1 the 48-hour rule", CATCH,
@@ -87,7 +88,8 @@ MUTATIONS = [
      "  if (profile.schedule.availableDays.includes(localWeekday(now))) return null;\n", "",
      [T_STORE], None),
     ("C15 a catch-up only for a lifter in training", CATCH,
-     "  return recent ? 'catch-up' : null;", "  return 'catch-up';", [T_STORE], None),
+     "  return recent && !standsIn(profile, history, now, resets) ? 'catch-up' : null;",
+     "  return !standsIn(profile, history, now, resets) ? 'catch-up' : null;", [T_STORE], None),
 
     # The generator.
     ("G1 a catch-up is built from its own muscles", GENERATE,
@@ -292,11 +294,10 @@ MUTATIONS = [
      "  const ledWith = stored.muscles.some((item) => item.why === 'behind' && covered.has(item.muscle));",
      "  const ledWith = stored.muscles.some((item) => covered.has(item.muscle));", [T_NOTE], None),
     ("V23 a day not ticked says so with no catch-up to offer", NOTE,
-     "  if (!stored) return ticked ? null : { text: 'Not one of your training days.' };",
-     "  if (!stored) return null;", [T_NOTE, T_SCREEN], None),
+     "    if (ticked) return null;", "    if (ticked || !own) return null;", [T_NOTE, T_SCREEN], None),
     ("V24 ... as Today reads the schedule", TODAY,
-     "    profile.schedule.availableDays.includes(localWeekday(new Date(now).toISOString())),",
-     "    true,", [T_SCREEN], None),
+     "  const ticked = profile.schedule.availableDays.includes(weekday);",
+     "  const ticked = true;", [T_SCREEN], None),
 
     # The second review of round M.
     ("X1 the lift in front keeps the catch-up's sets through a day's setting", ENGINE,
@@ -499,8 +500,8 @@ MUTATIONS = [
      "            (current.primaryMuscles.includes(item.muscle) ? doneHere : 0) <", "            0 <",
      [T_ONE_SET], None),
     ("H15 ... within what the day's muscles have left", ENGINE,
-     "    planWorking.length > 0 ? Math.max(1, Math.min(planWorking.length, room)) : null,",
-     "    planWorking.length || null,", [T_WITHIN], None),
+     "    planned > 0 ? Math.max(1, Math.min(planned, room)) : null,",
+     "    planned || null,", [T_WITHIN], None),
     ("H16 ... after a set too", ENGINE, "    Math.max(1, Math.min(owed, room)),", "    owed,",
      [T_WITHIN], None),
     ("H17 the catch-up's least reserve for a lift for none of its muscles", ENGINE,
@@ -1022,8 +1023,8 @@ MUTATIONS = [
      "        reasons: withCatchUpLines(reasons, caught, workout.blocks).map(named),",
      "        reasons: reasons.map(named),", [T_SECOND_OTHER_DAY, T_SAVED_DAY_WORDS], None),
     ("H195 Today's line tells a loaded copy as the day's offer only where the day offers its kind", NOTE,
-     "  const stored = day && own && offers !== own.kind ? null : own;",
-     "  const stored = own;", [T_SAVED_DAY_WORDS], None),
+     "  const stored = day && made && offers !== made.kind ? null : made;",
+     "  const stored = made;", [T_SAVED_DAY_WORDS], None),
     # H196 and H197: a copy with no lift is no longer loaded (the owner's word, 2026-10-31), so their
     # cases are copies with lifts (the twenty-third and twenty-fifth reviews' own tests).
     ("H196 a saved workout's marks of its offer are its own alone", STORE,

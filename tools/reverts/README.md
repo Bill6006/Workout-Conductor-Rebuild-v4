@@ -9,13 +9,13 @@ still pass means the rule has no test that guards it.
 |---|---|---|
 | `mutate-m23.py` to `mutate-m25.py` | Maintenance 23 to 25 | run through `mutate-m26.py --all` |
 | `mutate-m26.py` | Maintenance 26, and with `--all` 23 to 26 | 1199 with `--all` |
-| `mutate-m27.py` | Maintenance 27 (round I) | 193 |
+| `mutate-m27.py` | Maintenance 27 (round I) | 192 |
 | `mutate-m28.py` | Maintenance 28 (round J) | 83 |
 | `mutate-m29.py` | Maintenance 29 (round K) | 32 |
 | `mutate-m30.py` | Maintenance 30 (round L) | 121 |
 | `mutate-m31.py` | Maintenance 31 (round M), with `--utc` | 347 |
 | `mutate-m32.py` | Maintenance 32 (round N) | 322 |
-| `mutate-m33.py` | Maintenance 33 (the recovery and readiness core), with `--utc` | 170 |
+| `mutate-m33.py` | Maintenance 33 (the recovery and readiness core), with `--utc` | 162 |
 | `mutate-install-icon.py` | Install the app and the launcher icon | 54 |
 | `mutate-harder-variation.py` | The harder-variation fix | 24 |
 | `mutate-catch-up-decision.py` | The app chooses the day's workout | 9 |
@@ -30,6 +30,7 @@ still pass means the rule has no test that guards it.
 | `mutate-plate-drawing.py` | The plate drawing, as the owner's reference draws it | 22 |
 | `mutate-physique-goal.py` | The Physique Goal: its targets, its card, a set moved | 122 |
 | `mutate-physique-delivery.py` | What a Physique Goal delivers: the goals' plan first, a place given, the plan's own sets on the card | 364 |
+| `mutate-adaptive-learning.py` | What the app learns of its lifter: attendance, recovery, ratings, stalled lifts, picks, own changes | 357 |
 | `mutate-planning-limits.py` | The planning limits: the week by the calendar, the leg week, the week's extra sets | 154 |
 | `mutate-stand-in-sets.py` | The sets of what comes in for a lift stopped part done | 41 |
 | `mutate-knurl-look.py` | The Knurl look, below | 225 |
@@ -64,7 +65,7 @@ python3 tools/reverts/mutate-m30.py --repo="$COPY" | tee m30-reverts.log
     only where the tests in UTC catch nothing).
   - `--all` (M26) adds the M23 to M25 tables.
   - `--resume=log1,log2` (M26) skips entries those logs already report.
-  - `--bail` (`mutate-physique-delivery.py`) stops an entry at its first failure.
+  - `--bail` (`mutate-physique-delivery.py`, `mutate-adaptive-learning.py`) stops an entry at its first failure.
 - **Guard prefix lists.** An empty `$(…)` passes no prefix and runs the whole table: check it with
   `test -n` first.
 - **Start from a green baseline.** Run each entry's test files once, unmutated, in the copy. A test

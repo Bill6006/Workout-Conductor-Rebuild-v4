@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import { RECORD_NOW, record, type SetSpec } from '../../test/records';
-import { againstRested, learnedWindows, readFirstSet } from './recovery';
+import { againstRested, learnedRecovery, readFirstSet } from './recovery';
 
 /**
  * Maintenance 33, the fresh review before shipping: a muscle is still recovering inside ANY earlier
  * window that still runs, not only the newest one. A light session the day after a hard one sets a
  * short window of its own, which ends long before the hard one's; a session after the light one's
  * ends, still inside the hard one's, is neither a rested session for the first-set check
- * (`restedAt`) nor a rested re-exposure for the learned window (`learnedWindows`). Synthetic data
+ * (`restedAt`) nor a rested one for the lifter's own recovery (`learnedRecovery`). Synthetic data
  * only.
  */
 
@@ -72,21 +72,21 @@ describe('a session inside an earlier window still running is not rested', () =>
 });
 
 describe('a re-exposure inside an earlier window still running is early', () => {
-  // Four rested sessions first, so each later one has three or more rested sessions before it.
+  // Four rested sessions first: each after the first has one or more before it that asked the same.
   const rested = () => [800, 700, 600, 500].map((hoursAgo) => bench(hoursAgo, sets(3, 5, 1)));
 
   it('the session after the light day, still inside the hard day’s window, is early', () => {
     const history = [...rested(), hardDay(), lightDay(), sessionAfterHard(40)];
-    const chest = learnedWindows(history).get('chest');
-    // Rested: the fourth of the first four and the hard day; early: the light day and the last.
-    expect(chest?.early, 'the session inside the hard day’s window was read as rested').toBe(2);
-    expect(chest?.rested).toBe(2);
+    const learned = learnedRecovery(history);
+    // Rested: the last three of the first four and the hard day; early: the light day and the last.
+    expect(learned.early, 'the session inside the hard day’s window was read as rested').toBe(2);
+    expect(learned.rested).toBe(4);
   });
 
   it('baseline: past the hard day’s window too, it is rested', () => {
     const history = [...rested(), hardDay(), lightDay(), sessionAfterHard(70)];
-    const chest = learnedWindows(history).get('chest');
-    expect(chest?.early).toBe(1);
-    expect(chest?.rested).toBe(3);
+    const learned = learnedRecovery(history);
+    expect(learned.early).toBe(1);
+    expect(learned.rested).toBe(5);
   });
 });

@@ -122,3 +122,47 @@ describe('a day not ticked with no catch-up to offer, on Today', () => {
     expect(screen.queryByTestId('day-note-text')).not.toBeInTheDocument();
   });
 });
+
+describe('a day not ticked that the lifter trains most weeks, on Today', () => {
+  it('is one of the week’s sessions, and a catch-up again once that is forgotten', async () => {
+    const { store } = createTestStore();
+    await store.hydrate();
+    await store.completeOnboarding(
+      { ...createDefaultProfile(TEST_NOW), bodyweight: 185 },
+      createDefaultLocations({ gymAccess: true }, TEST_NOW),
+    );
+    const db = await store.getDatabase();
+    // Wednesday in Tuesday's place for five weeks, and this week's Monday done.
+    const daysAgo = [
+      2,
+      ...[1, 2, 3, 4, 5].flatMap((ago) => [7 * ago + 2, 7 * ago, 7 * ago - 1, 7 * ago - 2]),
+    ];
+    for (const days of daysAgo) {
+      const when = new Date(Date.parse(TEST_NOW) - days * 86_400_000).toISOString();
+      await db.put('workouts', {
+        ...record(0, 'barbell-bench-press', [[8, 135, 2]], [6, 10], 2),
+        id: `w-${days}`,
+        startedAt: when,
+        completedAt: when,
+      });
+    }
+    await store.hydrate();
+    act(() => {
+      window.location.hash = '#/today';
+    });
+    render(
+      <Providers store={store}>
+        <App />
+      </Providers>,
+    );
+    expect(await screen.findByTestId('day-note-text')).toHaveTextContent(
+      /^You train most Wednesdays, so today is one of this week’s sessions\.$/,
+    );
+    expect(screen.queryByRole('heading', { name: 'Catch-up' })).not.toBeInTheDocument();
+    // The week's own session, with what the week owes the day, as a ticked day has.
+    expect(store.getSnapshot().session?.constraints).toMatchObject({ carry: expect.anything() });
+    await act(() => store.resetLearned('attendance'));
+    expect(await screen.findByRole('heading', { name: 'Catch-up' })).toBeInTheDocument();
+    expect(screen.getByTestId('day-note-text')).toHaveTextContent(/^Not one of your training days/);
+  });
+});

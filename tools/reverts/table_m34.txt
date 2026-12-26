@@ -59,8 +59,8 @@ MUTATIONS = [
      "      localDayKey(session.createdAt) === localDayKey(now) ? session.duration : 'default',\n",
      "      'default',\n", [T_WEEK_SCREEN], None),
     ("LW8 ... the Plan screen's", PLAN,
-     "        ? planWeek(profile, location, state.history, nowIso, state.learnedResets, todayLength, {\n",
-     "        ? planWeek(profile, location, state.history, nowIso, state.learnedResets, 'default', {\n",
+     "        ? planWeek(profile, location, state.readHistory, nowIso, state.learnedResets, todayLength, {\n",
+     "        ? planWeek(profile, location, state.readHistory, nowIso, state.learnedResets, 'default', {\n",
      [T_WEEK_SCREEN], None),
 
     # The need carried into a day of the plan's plan.
@@ -87,8 +87,8 @@ MUTATIONS = [
     # a circuit is built at 30 minutes or less, and a lift is down to its top set only once the fit
     # trimmed its back-offs, each plan fitted to its length with no room for a set. The checks stay.
     ("C8 only onto a lift that works the muscle directly", GENERATE,
-     "        exerciseOf(entry.exerciseId).primaryMuscles.includes(muscle) &&\n        last !== undefined &&\n",
-     "        (exerciseOf(entry.exerciseId).primaryMuscles.includes(muscle) ||\n          exerciseOf(entry.exerciseId).secondaryMuscles.includes(muscle)) &&\n        last !== undefined &&\n",
+     "      exerciseOf(entry.exerciseId).primaryMuscles.includes(muscle) &&\n      // One its lifter",
+     "      (exerciseOf(entry.exerciseId).primaryMuscles.includes(muscle) ||\n        exerciseOf(entry.exerciseId).secondaryMuscles.includes(muscle)) &&\n      // One its lifter",
      [T_CARRY], None),
     # C10, C11, C13 and C15 went with their checks in the run: a lift begun, locked, pinned or set
     # by hand reaches the generator only as a kept lift, which C12's check covers.
@@ -100,7 +100,8 @@ MUTATIONS = [
      "        !entry.dropSet &&\n        // The lift to push", "        // The lift to push",
      [T_CARRY], None),
     ("C16 at most two sets over a lift's own", GENERATE,
-     "        (entry.carried ?? 0) < RULES.carryLiftSets.value &&\n", "        true &&\n",
+     "      (entry.carried ?? 0) < RULES.carryLiftSets.value &&\n",
+     "",
      [T_CARRY], None),
     ("C17 never a muscle over 11 sets today", GENERATE,
      "        exercise.primaryMuscles.every(\n          (muscle) => setsToday(muscle) + 1 <= RULES.carryMuscleSets.value,\n        )\n",
@@ -115,7 +116,8 @@ MUTATIONS = [
      " => (carry[muscle] ?? 0) - over(muscle) - setsToday(muscle);\n",
      " => (carry[muscle] ?? 0) - over(muscle);\n", [T_CARRY], None),
     ("C21 the lift says why it has a set more", GENERATE,
-     "      evidence: count > 0 ? [line, ...others] : others,\n", "      evidence: others,\n",
+     "    const count = sayingCarried(entry) ? given.week : 0;",
+     "    const count = 0;",
      [T_CARRY, T_HELD], None),
     ("C22 ... and so does the plan", GENERATE,
      "  if (carried) reasons.push(carried);\n", "", [T_CARRY], None),

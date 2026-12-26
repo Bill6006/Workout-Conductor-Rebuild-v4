@@ -4,7 +4,7 @@ import type { MuscleId } from '../../catalog/muscles/muscles';
 import { createDefaultLocations } from '../../core/validation/location';
 import { createDefaultProfile } from '../../core/validation/profile';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
-import { RECORD_NOW, record } from '../../test/records';
+import { RECORD_NOW, record, type SetSpec } from '../../test/records';
 import { RULES } from '../rules/ruleTable';
 import {
   allEntries,
@@ -102,6 +102,25 @@ describe('the need carried into today’s plan', () => {
       expect(entry.carried ?? 0, entry.exerciseId).toBeLessThanOrEqual(RULES.carryLiftSets.value);
     }
     expect(working(carried, id)).toBeLessThanOrEqual(working(base, id) + RULES.carryLiftSets.value);
+  });
+
+  it('gives none to a lift at a count of the lifter’s own: its muscle’s go on another', () => {
+    const own = (daysAgo: number, sets: number) => {
+      const logged = record(daysAgo, id, Array<SetSpec>(3).fill([12, 30, 2]), [10, 15]);
+      return { ...logged, entries: logged.entries.map((entry) => ({ ...entry, own: { sets } })) };
+    };
+    const need = { carry: { [muscle]: 40 } };
+    const days = [30, 23, 16];
+    const plain = days.map((day) => record(day, id, Array<SetSpec>(3).fill([12, 30, 2]), [10, 15]));
+    const without = plan(need, 'default', plain);
+    expect(working(without, id)).toBeGreaterThan(working(plan({}, 'default', plain), id));
+    // "No more than the plan's own", asked three times over a fortnight.
+    const marked = days.map((day) => own(day, 0));
+    const kept = plan(need, 'default', marked);
+    expect(working(kept, id)).toBe(working(plan({}, 'default', marked), id));
+    expect(allEntries(kept.blocks).find((entry) => entry.exerciseId === id)?.carried).toBe(
+      undefined,
+    );
   });
 
   it('never takes a muscle over 11 sets today', () => {

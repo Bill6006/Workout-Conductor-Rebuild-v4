@@ -19,6 +19,7 @@ export function LearnedValues() {
   const profile = useAppSelector((state) => state.profile);
   const resets = useAppSelector((state) => state.learnedResets);
   const declines = useAppSelector((state) => state.coachDeclines);
+  const swaps = useAppSelector((state) => state.lastingSwaps);
   const nowEpoch = useNow();
   const [confirming, setConfirming] = useState<LearnedSection['key'] | null>(null);
   const sections = useMemo(
@@ -32,9 +33,10 @@ export function LearnedValues() {
             now: nowEpoch ? new Date(nowEpoch).toISOString() : profile.updatedAt,
             resets,
             declines,
+            swaps,
           })
         : [],
-    [history, readHistory, profile, nowEpoch, resets, declines],
+    [history, readHistory, profile, nowEpoch, resets, declines, swaps],
   );
 
   const reset = async (section: LearnedSection) => {

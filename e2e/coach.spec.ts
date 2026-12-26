@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ensureProfile, expectNoHorizontalOverflow, skipWarmupIfShown } from './helpers';
+import { ensureProfile, expectNoHorizontalOverflow, skipWarmupIfShown, tickToday } from './helpers';
 
 /**
  * Phase 6 flows: the one gold Adaptive Coach card, the readiness check-in that
@@ -43,6 +43,10 @@ const STALLED_BENCH = Buffer.from(
 
 /** Four bench sessions at the same load and effort, imported as older history. */
 async function importStalledBench(page: Page): Promise<void> {
+  // A set more for a stalled lift waits for a day of the plan (docs/research/adaptive-learning.md,
+  // Stalled lifts), and these tests are of one, whatever day they run.
+  await tickToday(page);
+  await page.reload();
   await page.goto('./#/settings/older-exports');
   await page.getByTestId('legacy-file-input').setInputFiles({
     name: 'old-history.json',
@@ -172,23 +176,27 @@ test.describe('adaptive coach', () => {
     await expect(card.getByTestId('coach-headline')).toHaveText(
       'Barbell Bench Press has stalled for 4 exposures',
     );
-    await expect(card).toContainText(/Route: 1 shift the rep range \(now\)/);
+    // A bench press once a week is short of the chest's sets, so a set more comes first
+    // (docs/research/adaptive-learning.md, Stalled lifts).
+    await expect(card).toContainText(/Route: 1 add a set \(now\)/);
     const action = card.getByTestId('coach-action');
-    await expect(action).toHaveText(/^Shift to 6-10 reps for two weeks$/);
+    await expect(action).toHaveText(/^Add a working set for 2 sessions$/);
+    const bench = page.locator(
+      '[data-testid="workout-entry"][data-exercise-id="barbell-bench-press"]',
+    );
+    await expect(bench).toContainText(/1 × 185 × 4-6 @ RIR 1, then 3 × \d+/);
     await action.click();
     await expect(page.getByTestId('calibration-overlay')).toBeHidden({ timeout: 8_000 });
     await expect(page.getByTestId('recalibration-summary')).toBeVisible();
-    await expect(
-      page.locator('[data-testid="workout-entry"][data-exercise-id="barbell-bench-press"]'),
-    ).toContainText('6-10');
+    await expect(bench).toContainText(/1 × 185 × 4-6 @ RIR 1, then 4 × \d+/);
     // The step is recorded: it reads as applied and is not offered again.
-    await expect(card).toContainText(/Route: 1 shift the rep range \(applied\)/);
+    await expect(card).toContainText(/Route: 1 add a set \(applied\)/);
     await expect(card.getByTestId('coach-action')).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
     // A card with nothing to tap still has Not now (Maintenance 21): it is set aside for this
     // workout, and stays away when the app is opened again.
     await card.getByTestId('coach-dismiss').click();
-    await expect(card).not.toContainText(/Route: 1 shift the rep range \(applied\)/);
+    await expect(card).not.toContainText(/Route: 1 add a set \(applied\)/);
     await page.reload();
     await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
     await expect(page.getByTestId('coach-card')).not.toContainText(/\(applied\)/);

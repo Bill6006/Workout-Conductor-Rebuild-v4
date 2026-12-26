@@ -2,7 +2,9 @@ import { MUSCLE_IDS, type MuscleId } from '../../catalog/muscles/muscles';
 import type { UserProfile } from '../../core/validation/profile';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import { localDayKey, localWeekday } from '../../core/time/localDate';
+import type { LearnedResets } from '../learned/resets';
 import { inLastDays, trainedIn } from '../volume/lastDays';
+import { standsIn } from './attendance';
 import { shortfallOf, type WeekModel } from './weekModel';
 
 export { trainedIn };
@@ -101,12 +103,15 @@ export function restingMuscles(
 
 /**
  * Which the day offers: a second workout on a day already trained (a workout begun today is in the
- * log), a catch-up on a day not ticked for a lifter in training, and neither otherwise.
+ * log), a catch-up on a day not ticked for a lifter in training, and neither otherwise: a day they
+ * train most weeks without having ticked it is one of theirs, with a session of the week still open
+ * (`standsIn`).
  */
 export function catchUpKind(
   profile: Pick<UserProfile, 'schedule'>,
   history: readonly WorkoutRecord[],
   now: string,
+  resets: Pick<LearnedResets, 'attendance'> | null = null,
 ): CatchUpKind | null {
   const today = localDayKey(now);
   const trainedToday = history.some(
@@ -121,7 +126,7 @@ export function catchUpKind(
   const recent = inLastDays(history, now, CATCH_UP.ACTIVE_DAYS).some(
     (record) => record.startedAt <= now && trainedIn(record),
   );
-  return recent ? 'catch-up' : null;
+  return recent && !standsIn(profile, history, now, resets) ? 'catch-up' : null;
 }
 
 /**

@@ -6,9 +6,11 @@ import { useAppState, useAppStore } from '../../core/state/useAppStore';
 import {
   readsDeload,
   setsAhead,
+  weekReadAt,
   type WeeklySets,
   type WeeksAheadInput,
 } from '../../engine/planning/weeksAhead';
+import type { UsualWeek } from '../../engine/planning/attendance';
 import { physiqueMuscles, withoutPhysique } from '../../engine/volume/physique';
 
 /**
@@ -26,6 +28,8 @@ export interface PlannedSets {
   done: boolean;
   /** A deload week the lifter planned is among the weeks read. */
   deload: boolean;
+  /** The sessions a week they are read at, of those planned; null with nothing to read. */
+  usual: UsualWeek | null;
 }
 
 /** Past the autosave of an edit, so a choice just made is planned once. */
@@ -129,12 +133,14 @@ export function usePlannedSets(profile: UserProfile, reading: boolean): PlannedS
     // `inputs` is what `log` and `read` say.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [log, read]);
-  if (!wanted) return { withIt: null, without: null, done: true, deload: false };
+  const [first] = inputs;
+  if (!first) return { withIt: null, without: null, done: true, deload: false, usual: null };
   const [withIt, without] = inputs.map(keptFor);
   return {
     withIt: withIt ?? null,
     without: without ?? null,
     done: withIt !== undefined && without !== undefined,
     deload: inputs.some((input) => readsDeload(input)),
+    usual: weekReadAt(first),
   };
 }

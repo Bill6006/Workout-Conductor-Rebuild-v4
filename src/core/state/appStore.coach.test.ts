@@ -56,7 +56,15 @@ describe('coach routes in the store', () => {
 
     await logAndFinish(handle, 185, 5);
     const route = handle.store.getSnapshot().coachRoutes.routes[BENCH];
-    expect(route).toMatchObject({ exerciseId: BENCH, step: 0, applied: [], exhausted: false });
+    // Three sets for the chest a week: the route opens at a set more (`shortOfSets`), the last of
+    // `ROUTE_STEPS`, so an older copy of the app still reads the step.
+    expect(route).toMatchObject({
+      exerciseId: BENCH,
+      step: 3,
+      volumeFirst: true,
+      applied: [],
+      exhausted: false,
+    });
 
     // A change is recorded only once it has landed (`takeCoachChange`), never on the tap itself
     // (Maintenance 24).

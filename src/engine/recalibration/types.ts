@@ -91,7 +91,15 @@ export type RecalibrationTrigger =
   | { type: 'max'; exerciseId: string }
   /** The coach's coverage action: a few sets of an accessory for a muscle with nothing today. */
   | { type: 'add-exercise'; exerciseId: string; muscle: MuscleId; sets: number }
-  | { type: 'sets'; entryId: string; workingDelta: -1 | 1 }
+  | {
+      type: 'sets';
+      entryId: string;
+      workingDelta: -1 | 1;
+      /** A coach's step being tried: the set goes where the lift's next sessions have it (`trialsOf`). */
+      tried?: true;
+      /** From a coach's card, for the day alone: it says nothing of the lifter's own settings (`ownMark`). */
+      card?: true;
+    }
   | { type: 'add-warmup'; entryId: string }
   | {
       type: 'rep-range';
@@ -99,6 +107,13 @@ export type RecalibrationTrigger =
       reps: [number, number];
       /** Fewer reps over more sets: one more working set at the new range (Maintenance 21). */
       workingDelta?: 1;
+      /**
+       * A coach's step being tried: the lift is planned at the range, its weight with it, as its next
+       * sessions are (`trialsOf`). A range the lifter sets by hand keeps the weight they have.
+       */
+      tried?: true;
+      /** From a coach's card, for the day alone, as for a set. */
+      card?: true;
     }
   | { type: 'reorder'; entryId: string; direction: 'up' | 'down' }
   | { type: 'split-superset'; blockId: string }
@@ -294,6 +309,15 @@ export interface SessionConstraints {
    * one back by itself, though the lifter may put one back. Absent on a session saved before.
    */
   swappedAway?: string[];
+  /**
+   * The lifts the lifter left out today (docs/research/adaptive-learning.md, Your own changes):
+   * skipped with others still to come (`skip`), or for comfort (`comfort`). What the saved workout
+   * says of them (`turnedAwayIn`); no plan reads it. Absent on a session saved before.
+   *
+   * `before` is the entries still to come when it was skipped, and `cameFor` the lift it had been
+   * swapped in for.
+   */
+  leftOut?: { exerciseId: string; why: string; before?: string[]; cameFor?: string }[];
   /**
    * The day's own choices while a saved workout loaded stands in for its plan (the twenty-third
    * review of round M): its offer, the full session taken, the plans the lifter emptied. The loaded

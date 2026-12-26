@@ -1,7 +1,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { ensureProfile, sheetGivenBack, skipWarmupIfShown, TABS } from './helpers';
+import { ensureProfile, sheetGivenBack, skipWarmupIfShown, TABS, tickToday } from './helpers';
 
 /**
  * Real screenshots of the working application, used as phase evidence.
@@ -194,6 +194,9 @@ test.describe('screenshots @screenshots', () => {
   test('coach stall route', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== PRIMARY_PROJECT, 'primary project only');
     await ensureProfile(page);
+    // A set more for a stalled lift waits for a day of the plan: today is one here, whatever day it is.
+    await tickToday(page);
+    await page.reload();
     await page.goto('./#/settings/older-exports');
     await page.getByTestId('legacy-file-input').setInputFiles({
       name: 'old-history.json',

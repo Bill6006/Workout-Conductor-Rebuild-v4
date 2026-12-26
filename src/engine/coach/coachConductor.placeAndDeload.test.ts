@@ -588,11 +588,11 @@ describe('a load the coach offers is one the place makes', () => {
       'stall: route',
     );
     expect(card?.action).toMatchObject({
-      label: 'Add a working set',
+      label: 'Add a working set for 2 sessions',
       route: { exerciseId: incline, step: 3 },
     });
     expect(card?.why.at(-1)).toBe(
-      'Step 3, a short deload, needs a lighter weight than this place makes. Step 4: one more working set adds the volume a stalled lift often needs.',
+      "Step 3, a short deload, needs a lighter weight than this place makes. Step 4: one more working set adds the volume a stalled lift often needs. It is in today's plan and the lift's next one with room for it.",
     );
     expect(card?.why[1]).toContain('4 add a set (now)');
     // The weights decide it, not the start: under way, the card still reads the step it can give.
@@ -855,7 +855,7 @@ describe('a load the coach offers is one the place makes', () => {
     // Its sets stand in for the strength range, so the new range is the muscle-building one.
     const [low, high] = requireExercise(bench).repRanges.hypertrophy;
     expect(labels(bySource(signals, 'stall: route'))).toEqual([
-      `Shift to ${low}-${high} reps for two weeks`,
+      `Shift to ${low}-${high} reps for 2 sessions`,
     ]);
   });
 

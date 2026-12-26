@@ -5,6 +5,8 @@ import { checkExerciseFit, isBlocked, type ConflictContext } from '../conflicts/
 import type { LastingSwap } from '../planning/lastingSwaps';
 import { maxFromSet } from '../progression/maxes';
 import { RETURN_AFTER_DAYS } from '../progression/progression';
+import { RULES } from '../rules/ruleTable';
+import { isPlanned } from '../workout/planned';
 
 /**
  * Variety for accessories where it helps (Maintenance 27, the owner's item 49,
@@ -215,4 +217,37 @@ export function goneFlat(
   );
   if (latest === null || earlier === null || latest > earlier) return null;
   return { now: latest, before: earlier };
+}
+
+/**
+ * Whether a lift was going up when it was last done (docs/research/adaptive-learning.md, Which lifts
+ * the plan picks): its estimated max over its last twelve weeks, since its last break, on a line that
+ * rises by more than a lift swings from day to day. It says the lifter got better at the lift and it
+ * agreed with them, not that its muscles grew more than on another.
+ */
+export function goingUp(history: readonly WorkoutRecord[], exerciseId: string): boolean {
+  const sessions = sessionsOf(
+    history.filter((record) => !isPlanned(record)),
+    exerciseId,
+  );
+  const last = sessions.at(-1);
+  if (!last) return false;
+  const since = Date.parse(whenOf(last)) - RULES.upWeeks.value * 7 * DAY_MS;
+  const points = sessions.flatMap((record) => {
+    const at = Date.parse(whenOf(record));
+    const max = at < since ? null : sessionMax(record, exerciseId);
+    return max === null ? [] : [{ x: (at - since) / DAY_MS, y: Math.log(max) }];
+  });
+  const [first] = points;
+  const newest = points.at(-1);
+  if (!first || !newest || points.length < RULES.upSessions.value) return false;
+  if (newest.x - first.x < RULES.upDays.value) return false;
+  const mean = (read: (point: { x: number; y: number }) => number) =>
+    points.reduce((sum, point) => sum + read(point), 0) / points.length;
+  const [x, y] = [mean((point) => point.x), mean((point) => point.y)];
+  const spread = points.reduce((sum, point) => sum + (point.x - x) ** 2, 0);
+  const slope = points.reduce((sum, point) => sum + (point.x - x) * (point.y - y), 0) / spread;
+  const left = points.reduce((sum, point) => sum + (point.y - y - slope * (point.x - x)) ** 2, 0);
+  const error = Math.sqrt(left / (points.length - 2) / spread);
+  return slope > RULES.upErrors.value * error;
 }

@@ -2,9 +2,16 @@ import { getExercise } from '../../catalog/exercises/catalog';
 import { MUSCLE_IDS, type MuscleId } from '../../catalog/muscles/muscles';
 import { addLocalDays, localDayKey, localWeekKey, localWeekday } from '../../core/time/localDate';
 import type { LocationProfile } from '../../core/validation/location';
-import type { UserProfile } from '../../core/validation/profile';
+import { WEEKDAYS, type UserProfile } from '../../core/validation/profile';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import type { LearnedResets } from '../learned/resets';
+import {
+  attendedWeeks,
+  daysToCome,
+  sessionsLikely,
+  standsIn,
+  type AttendedWeek,
+} from './attendance';
 import { focusSatisfiedBy, type CoachFocus } from './focus';
 import type { LastingSwap } from './lastingSwaps';
 import { withoutPhysique } from '../volume/physique';
@@ -15,6 +22,7 @@ import {
   type GeneratedWorkout,
   type SplitOrder,
 } from '../workout/types';
+import { plannedId } from '../workout/planned';
 import { generateWorkout } from '../workoutGenerator/generate';
 import { expectedLength } from './expectedLengths';
 import { keepingOrder } from './orderKept';
@@ -38,7 +46,8 @@ export interface MuscleWeek {
   todayDirect: number;
   /**
    * Sets the week's sessions still to come deliver, each at its expected length (Maintenance 34:
-   * the forecast at real lengths; Round M planned them at the Default), today's at its own.
+   * the forecast at real lengths; Round M planned them at the Default), today's at its own, and each
+   * after today as often as the lifter trains it (`sessionsLikely`).
    */
   planned: number;
   /** Of those, today's own plan's: what the need carried leaves out (Maintenance 34). */
@@ -134,7 +143,7 @@ function credit(
 /** A planned session as the record it would leave: its working sets, done at the bottom of range. */
 export function plannedRecord(date: string, workout: GeneratedWorkout): WorkoutRecord {
   return {
-    id: `planned-${date}`,
+    id: plannedId(date),
     startedAt: date,
     completedAt: date,
     locationId: workout.locationId,
@@ -166,21 +175,33 @@ export function plannedRecord(date: string, workout: GeneratedWorkout): WorkoutR
 }
 
 /**
- * The days still to come this week that hold a session: the ticked days after today, and today
- * when it is ticked and nothing was begun yet. With more days ticked than sessions a week, only as
- * many as the week has left (the sessions a week less the days trained so far).
+ * The days still to come this week that hold a session: those planned (`daysToCome`) after today, and
+ * today when nothing was begun yet and it is ticked, or one of the lifter's own (`standsIn`). With more
+ * days ticked than sessions a week, only as many as the week has left (the sessions a week less the
+ * days trained so far).
  */
-function daysAhead(profile: UserProfile, now: string, trainedDays: number, trainedToday: boolean) {
-  const available = new Set(profile.schedule.availableDays);
+function daysAhead(
+  {
+    profile,
+    history,
+    now,
+    resets = null,
+  }: Pick<Parameters<typeof weekModel>[0], 'profile' | 'history' | 'now' | 'resets'>,
+  trainedDays: number,
+  trainedToday: boolean,
+) {
+  const later = new Set(daysToCome(profile, history, now, resets));
+  const today =
+    profile.schedule.availableDays.includes(localWeekday(now)) ||
+    standsIn(profile, history, now, resets);
   const week = localWeekKey(now);
   const days: string[] = [];
   for (let offset = 0; offset < 7; offset += 1) {
     const date = addLocalDays(now, offset);
     if (localWeekKey(date) !== week) break;
-    if (offset === 0 && trainedToday) continue;
-    if (available.has(localWeekday(date))) days.push(date);
+    if (offset === 0 ? today && !trainedToday : later.has(localWeekday(date))) days.push(date);
   }
-  const capped = available.size > profile.schedule.weeklyFrequency;
+  const capped = profile.schedule.availableDays.length > profile.schedule.weeklyFrequency;
   const left = Math.max(0, profile.schedule.weeklyFrequency - trainedDays);
   return capped ? days.slice(0, left) : days;
 }
@@ -207,6 +228,11 @@ export function weekModel(input: {
   todayLength?: DurationChoice;
   /** The split's order for the week ahead (Maintenance 38): each day planned with its template. */
   order?: SplitOrder | null;
+  /**
+   * The weeks the lifter's attendance is read from; `history`'s own without them. A forecast of
+   * weeks to come gives the real log's: its own days are all trained.
+   */
+  attended?: readonly AttendedWeek[];
 }): WeekModel {
   const { profile, location, history, now } = input;
   const week = localWeekKey(now);
@@ -234,7 +260,13 @@ export function weekModel(input: {
     muscles[muscle].daysBefore = earlier.daysSinceMuscle[muscle] ?? null;
   }
   const trainedToday = trained.has(today);
-  const ahead = daysAhead(profile, now, trained.size, trainedToday);
+  const ahead = daysAhead(input, trained.size, trainedToday);
+  const later = ahead.filter((date) => localDayKey(date) !== today);
+  const likely = sessionsLikely(
+    input.attended ?? attendedWeeks(history, profile, now, input.resets ?? null),
+    later.length,
+    WEEKDAYS.indexOf(localWeekday(now)),
+  );
   // Each session to come, as the plan would build it after the ones before it, at the length the
   // lifter trains that weekday (Maintenance 34), today's at its own.
   let simulated: WorkoutRecord[] = [...history];
@@ -256,9 +288,10 @@ export function weekModel(input: {
         ...(input.order ? { splitOrder: input.order } : {}),
       },
     });
+    const chance = own ? 1 : (likely[later.indexOf(date)] as number);
     for (const entry of allEntries(workout.blocks)) {
       const sets = entry.sets.filter((set) => set.kind === 'working').length;
-      credit(muscles, entry.exerciseId, sets, 'planned');
+      credit(muscles, entry.exerciseId, sets * chance, 'planned');
       if (own) credit(muscles, entry.exerciseId, sets, 'plannedToday');
     }
     // A day of the split's order keeps it, as Plan's week and the workouts trained in it do (the

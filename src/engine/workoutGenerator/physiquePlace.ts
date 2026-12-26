@@ -70,6 +70,10 @@ export interface PlaceContext extends SpareReading {
   closed: boolean;
   /** Lifts of the lifter's own choice (a favourite, a kept swap's): they keep their place. */
   chosen: (entry: WorkoutEntry) => boolean;
+  /** Lifts at a set count of the lifter's own (`ownSettings`): they give no place. */
+  ownCount: (entry: WorkoutEntry) => boolean;
+  /** ... those they keep at the rule's sets or under: they take none of one either. */
+  keptFew: (entry: WorkoutEntry) => boolean;
   /** Lifts that stay through this rebuild as they are: begun, pinned, or swapped in by the lifter. */
   kept: (entry: WorkoutEntry) => boolean;
   /** The workout is begun: the day has the places it was laid out with, and no other. */
@@ -102,7 +106,8 @@ const mayGive = (context: PlaceContext, entry: WorkoutEntry): boolean =>
   !entry.pinned &&
   !entry.manual &&
   entry.push === undefined &&
-  !context.chosen(entry);
+  !context.chosen(entry) &&
+  !context.ownCount(entry);
 
 /**
  * The least a muscle gains for a lift of these sets given up: three sets of one muscle for one of
@@ -177,6 +182,7 @@ function options(
             !entry.manual &&
             !entry.pinned &&
             !entry.locked &&
+            !context.keptFew(entry) &&
             !exerciseOf(entry.exerciseId).primaryMuscles.some(context.held),
         )
         .sort(

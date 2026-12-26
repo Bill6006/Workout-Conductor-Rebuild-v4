@@ -4,6 +4,7 @@ import {
   mergeResets,
   parseResets,
   withReset,
+  withWantedBack,
   type LearnedKind,
   type LearnedResets,
 } from '../../engine/learned/resets';
@@ -139,7 +140,9 @@ import {
   type SplitOrder,
   type WorkoutEntry,
 } from '../../engine/workout/types';
-import { prescribeFor } from '../../engine/progression/roles';
+import { withTrials, withoutOwnBefore } from '../../engine/progression/ownSettings';
+import { ownRest, prescribeFor } from '../../engine/progression/roles';
+import { isShort, restKey, withoutRestTaps } from './ownMarks';
 import {
   backOffLoad,
   backOffLoadAfter,
@@ -270,6 +273,8 @@ import {
   withoutSwap,
   type LastingSwap,
 } from '../../engine/planning/lastingSwaps';
+import { swapsToEnd, swapsToKeep } from '../../engine/planning/turnedAway';
+import { RULES } from '../../engine/rules/ruleTable';
 import { preferredIdsOf } from '../../engine/conflicts/context';
 import { swapBackCovers } from '../../engine/workoutGenerator/loadedVersions';
 import {
@@ -287,7 +292,12 @@ import {
   detectStalls,
   emptyRoutes,
   reconcileRoutes,
+  shortOfSets,
+  trialsOf,
   type CoachRoutes,
+  routeStepTaken,
+  withoutRouteStep,
+  type RouteStepTaken,
 } from '../../engine/strategy/plateau';
 import { WorkoutRecordSchema } from '../validation/workoutRecord';
 import {
@@ -1175,8 +1185,14 @@ export class AppStore {
 
   private setState(patch: Partial<AppState>): void {
     const next = { ...this.state, ...patch };
-    // The log the rules read follows the log and the profile (Maintenance 27, item 43).
-    if ('history' in patch || 'profile' in patch || 'learnedResets' in patch) {
+    // The log the rules read follows the log and the profile (Maintenance 27, item 43), what the
+    // lifter reset, and the coach's steps being tried.
+    if (
+      'history' in patch ||
+      'profile' in patch ||
+      'learnedResets' in patch ||
+      'coachRoutes' in patch
+    ) {
       next.readHistory = this.readHistoryOf(next);
       next.readEstimate = this.reserveReadOf(next);
     }
@@ -1203,10 +1219,41 @@ export class AppStore {
     return status.on && status.estimate.usable ? status.estimate : null;
   }
 
+  private lastRead: {
+    base: readonly WorkoutHistoryRecord[];
+    resets: LearnedResets;
+    routes: CoachRoutes;
+    experience: UserProfile['experience'];
+    day: string;
+    read: readonly WorkoutHistoryRecord[];
+  } | null = null;
+
   private readHistoryOf(
-    state: Pick<AppState, 'history' | 'profile' | 'learnedResets'>,
+    state: Pick<AppState, 'history' | 'profile' | 'learnedResets' | 'coachRoutes'>,
   ): WorkoutHistoryRecord[] {
-    return withReadReserve(state.history, this.reserveReadOf(state)) as WorkoutHistoryRecord[];
+    // The lifter's own changes from before their reset say nothing more, and a coach's step being
+    // tried stays on its lift (docs/research/adaptive-learning.md).
+    const base = withReadReserve(state.history, this.reserveReadOf(state));
+    const resets = state.learnedResets;
+    const routes = state.coachRoutes;
+    const experience = state.profile?.experience ?? 'intermediate';
+    // A step being tried ends in a long break, so the day counts too.
+    const now = this.now();
+    const day = localDayKey(now);
+    const last = this.lastRead;
+    // The same log read the same way is the same list, so nothing that reads it starts again.
+    if (
+      last?.base !== base ||
+      last.resets !== resets ||
+      last.routes !== routes ||
+      last.experience !== experience ||
+      last.day !== day
+    ) {
+      const own = withoutOwnBefore(base, resets.changes ?? null, resets.wantedBack);
+      const read = withTrials(own, trialsOf(routes, own, coachingPolicy(experience), now));
+      this.lastRead = { base, resets, routes, experience, day, read };
+    }
+    return this.lastRead?.read as WorkoutHistoryRecord[];
   }
 
   /** The set today's reserve check is on, if any (Maintenance 27, item 43). */
@@ -1871,7 +1918,7 @@ export class AppStore {
     order: SplitOrder | null,
   ): CatchUpSpec | null {
     const history = this.state.readHistory;
-    const kind = catchUpKind(profile, history, now);
+    const kind = catchUpKind(profile, history, now, this.state.learnedResets);
     if (!kind || (deload && kind === 'catch-up')) return null;
     // The week's sessions ahead as the store will build them: with the coach focus and the lasting
     // swaps every plan reads (the fresh review before shipping), in the split's order (Maintenance
@@ -2311,7 +2358,7 @@ export class AppStore {
     if (!undoAvailable(session)) {
       return Promise.reject(new Error('Sets logged since that change would be lost, so it stays.'));
     }
-    const { swapsBefore, swapsAfter } = session.previous;
+    const { swapsBefore, swapsAfter, step } = session.previous;
     const headline = 'Restored the previous workout.';
     // A hard start's change taken back is the lifter's choice: it does not come straight back on
     // the next set while the start reads the same (the review of item 42).
@@ -2397,15 +2444,21 @@ export class AppStore {
         ...session.log,
       ].slice(0, CALIBRATION_LOG_LIMIT),
     });
-    if (swapsBefore === undefined) return Promise.resolve();
-    const saving = this.changeSwaps((current) =>
-      undoSwaps(current, swapsBefore, swapsAfter ?? []),
-    ).then((change) => {
-      if (change.saved) return;
-      throw new Error(
-        'The swap is undone, but its four weeks could not be taken back. Stop it on the Plan tab.',
-      );
-    });
+    if (!step && swapsBefore === undefined) return Promise.resolve();
+    // A coach's variation is both: its four weeks, and the step they are (`takeCoachSwap`).
+    const saving = (async () => {
+      if (swapsBefore !== undefined) {
+        const change = await this.changeSwaps((current) =>
+          undoSwaps(current, swapsBefore, swapsAfter ?? []),
+        );
+        if (!change.saved) {
+          throw new Error(
+            'The swap is undone, but its four weeks could not be taken back. Stop it on the Plan tab.',
+          );
+        }
+      }
+      if (step) await this.takeStepBack(step);
+    })();
     this.pendingWork = this.pendingWork.then(() => saving.catch(() => undefined));
     return saving;
   }
@@ -2617,7 +2670,7 @@ export class AppStore {
     let rest = session.rest;
     if (!isEdit) {
       const position = this.positionOf(session, entryId, setIndex);
-      const seconds = position ? restAfter(session.workout, position) : 0;
+      const seconds = position ? this.restFor(session, position, next) : 0;
       rest =
         seconds > 0 && next
           ? {
@@ -2824,7 +2877,7 @@ export class AppStore {
     const exercise = getExercise(entry.exerciseId);
     const profile = this.state.profile;
     if (!exercise || !profile) return undefined;
-    const rir = prescribeFor(exercise, entry.role, profile, this.state.history).rir;
+    const rir = prescribeFor(exercise, entry.role, profile, this.state.readHistory).rir;
     return set.tier === 'top' ? topSetRir(rir) : rir;
   }
 
@@ -3043,7 +3096,8 @@ export class AppStore {
   /** Removes the most recently logged set and cancels its rest. */
   undoLastSet(): void {
     const session = this.requireSession();
-    if (session.completed.sets.length === 0) return;
+    const undone = session.completed.sets.at(-1);
+    if (!undone) return;
     const sets = session.completed.sets.slice(0, -1);
     const keys = new Set(sets.map((c) => `${c.entryId}:${c.setIndex}`));
     const isDone = (id: string, index: number) => keys.has(`${id}:${index}`);
@@ -3052,11 +3106,9 @@ export class AppStore {
     const left = { ...session, completed: { ...session.completed, sets } };
     this.setSession({
       ...session,
-      workout: this.underDayFloor(
-        left,
-        this.backOffsAsPlanned(left, session.completed.sets.at(-1), isDone),
-      ),
+      workout: this.underDayFloor(left, this.backOffsAsPlanned(left, undone, isDone)),
       completed: { ...session.completed, sets, currentEntryId: next?.entryId ?? null },
+      ...withoutRestTaps(session, undone),
       rest: null,
       hold: null,
     });
@@ -3083,6 +3135,7 @@ export class AppStore {
         this.backOffsAsPlanned(left, { entryId, setIndex }, isDone),
       ),
       completed: { ...session.completed, sets, currentEntryId: next?.entryId ?? null },
+      ...withoutRestTaps(session, { entryId, setIndex }),
       // A countdown stays only while its set is still the one in front of the lifter.
       hold: hold && next?.entryId === hold.entryId && next.setIndex === hold.setIndex ? hold : null,
     });
@@ -3349,6 +3402,30 @@ export class AppStore {
     };
   }
 
+  /**
+   * The rest a set logged starts: the plan's, and between a lift's own sets the lifter's own seconds
+   * on it or off it, where they keep setting them (`ownRest`). Short of time, the plan's.
+   */
+  private restFor(session: WorkoutSession, at: SetPosition, next: SetPosition | null): number {
+    const seconds = restAfter(session.workout, at);
+    const block = session.workout.blocks.find((one) =>
+      one.entries.some((entry) => entry.id === at.entryId),
+    );
+    const entry = block?.entries.find((one) => one.id === at.entryId);
+    const worked = entry?.sets.find((set) => set.index === at.setIndex)?.kind === 'working';
+    const { profile } = this.state;
+    if (
+      !entry ||
+      block?.kind !== 'straight' ||
+      !worked ||
+      next?.entryId !== entry.id ||
+      (profile && isShort(session, profile))
+    ) {
+      return seconds;
+    }
+    return ownRest(seconds, entry.exerciseId, entry.role, this.state.readHistory);
+  }
+
   setDraft(entryId: string, draft: SetDraft): void {
     const session = this.requireSession();
     this.setSession({ ...session, drafts: { ...session.drafts, [entryId]: draft } });
@@ -3356,8 +3433,16 @@ export class AppStore {
 
   adjustRest(deltaSeconds: number): void {
     const session = this.requireSession();
-    if (!session.rest) return;
-    this.setSession({ ...session, rest: restLongerBy(session.rest, deltaSeconds) });
+    const { rest } = session;
+    if (!rest) return;
+    const next = restLongerBy(rest, deltaSeconds);
+    const key = restKey(rest.entryId, rest.setIndex);
+    const tapped = (session.restTaps?.[key] ?? 0) + next.seconds - rest.seconds;
+    this.setSession({
+      ...session,
+      rest: next,
+      restTaps: { ...session.restTaps, [key]: tapped },
+    });
   }
 
   /**
@@ -3492,25 +3577,31 @@ export class AppStore {
       // As the top set was lifted (the eleventh review of round N); a session saved before it was
       // kept, at the weights the place has now.
       backOffAt: (entry, top) => entry.backOffAt ?? this.backOffLoadOf(entry, top),
+      plannedFrom: { profile, history: this.state.readHistory },
     });
     record.prs = detectPersonalRecords(record, this.state.history, profile.units);
     const db = await this.getDatabase();
     const receipt = await putVerified(db, 'workouts', record, { now: this.now });
-    // The next targets read the log as the rules will, this workout in it (the review of item 47).
-    const completion = buildCompletion(
-      session,
-      record,
-      profile,
-      this.state.history,
-      this.state.learnedResets,
-      this.readHistoryOf({ ...this.state, history: [...this.state.history, record] }),
-    );
+    const { history: before } = this.state;
+    const read = this.readHistoryOf({ ...this.state, history: [...before, record] });
+    const usualSwaps = await this.keepUsualSwaps(read, record);
     this.setState({
-      history: parseWorkoutRecords([...this.state.history, record]),
+      history: parseWorkoutRecords([...before, record]),
       workoutCount: this.state.workoutCount + 1,
       lastReceipt: receipt,
     });
     await this.reconcileCoachRoutes(db, profile, now);
+    // The next targets read the log as the rules will: this workout in it (the review of item 47), and
+    // the coach's step it was the last session of over.
+    const completion = buildCompletion(
+      session,
+      record,
+      profile,
+      before,
+      this.state.learnedResets,
+      this.state.readHistory,
+      usualSwaps,
+    );
     await this.reconcileCoachFocus(db, record);
     // "Longer would help" taken today: whether the lifter trained longer answers it (Maintenance
     // 34). A workout with nothing logged is no workout of the day, and answers nothing.
@@ -3543,6 +3634,29 @@ export class AppStore {
       () => undefined,
     );
     return completion;
+  }
+
+  /**
+   * Keeps the swaps this workout made a habit of (docs/research/adaptive-learning.md, Your own
+   * changes), as one the lifter says to keep: the Plan tab shows each and stops it, and so does
+   * swapping the plan's own lift back in. Gives those saved; one that could not be is found again
+   * with its next swap by hand.
+   */
+  private async keepUsualSwaps(
+    read: readonly WorkoutHistoryRecord[],
+    record: WorkoutHistoryRecord,
+  ): Promise<{ from: string; to: string; times: number }[]> {
+    const usual = swapsToKeep(read, record, this.activeSwaps(), this.favourites());
+    const ended = swapsToEnd(read, record, this.activeSwaps(), this.now());
+    if (usual.length === 0 && ended.length === 0) return [];
+    const { saved } = await this.changeSwaps((current) =>
+      usual.reduce(
+        (swaps, { from, to }) =>
+          withSwap(swaps, from, to, this.now(), { weeks: RULES.ownSwapWeeks.value }),
+        ended.reduce(withoutSwap, [...current]),
+      ),
+    );
+    return saved ? usual : [];
   }
 
   /** Saves today's workout to reuse later; the saved copy is a plain snapshot. */
@@ -5533,12 +5647,21 @@ export class AppStore {
    * now on. Nothing logged is deleted. The plan is built again, its targets read afresh.
    */
   async resetLearned(kind: LearnedKind): Promise<void> {
+    await this.changeResets((resets) => withReset(resets, kind, this.now()));
+    // The swaps kept for the lifter were learned from the same changes; those they chose to keep stay.
+    if (kind === 'changes') {
+      await this.changeSwaps((current) => current.filter((swap) => swap.learned !== true));
+    }
+    await this.regeneratePreview();
+  }
+
+  private async changeResets(change: (resets: LearnedResets) => LearnedResets): Promise<void> {
     // One change at a time, each from the record as saved and as shown: a reset a sync brought,
     // or one made a moment before, is kept (the review of item 47).
     const run = this.resetsQueue.then(async () => {
       const db = await this.getDatabase();
       const saved = parseResets(await db.get<Identified>('meta', LEARNED_RESETS_ID));
-      const next = withReset(mergeResets(saved, this.state.learnedResets), kind, this.now());
+      const next = change(mergeResets(saved, this.state.learnedResets));
       try {
         await putVerified(db, 'meta', next, { now: this.now });
       } catch (error) {
@@ -5555,7 +5678,6 @@ export class AppStore {
     });
     this.resetsQueue = run.catch(() => undefined);
     await run;
-    await this.regeneratePreview();
   }
 
   /**
@@ -6009,10 +6131,24 @@ export class AppStore {
       : undefined;
     const from = entry && session ? planOwnExercise(session.workout.blocks, entry) : undefined;
     const result = await this.swapExercise(action.entryId, action.exerciseId, true);
-    const kept =
-      result?.ok === true &&
+    const isKept = () =>
       this.activeSwaps().some((swap) => swap.from === from && swap.to === action.exerciseId);
-    if (kept) await this.noteCoachAction(action);
+    const { route } = action;
+    if (result?.ok !== true || !isKept()) return;
+    const routes = this.state.coachRoutes;
+    const previous = this.state.session?.previous ?? null;
+    await this.noteCoachAction(action);
+    if (!route || this.state.coachRoutes === routes) return;
+    // Undo takes the step back with the swap, so the coach may offer it again.
+    const step = routeStepTaken(routes, this.state.coachRoutes, route.exerciseId, route.step);
+    if (!step) return;
+    const now = this.state.session;
+    if (now && previous && now.previous === previous) {
+      this.setSession({ ...now, previous: { ...previous, step } });
+    } else if (!isKept()) {
+      // Undone while it was being saved.
+      await this.takeStepBack(step);
+    }
   }
 
   /**
@@ -6022,6 +6158,11 @@ export class AppStore {
   async stopLastingSwap(from: string): Promise<void> {
     const change = await this.changeSwaps((current) => withoutSwap(current, from));
     if (!change.saved) throw new Error('The swap could not be stopped.');
+    // Turned away often before now, it is wanted back. Where that cannot be saved, the swap is still
+    // stopped, and the plan offers the lift again once it is trained.
+    await this.changeResets((resets) => withWantedBack(resets, from, this.now())).catch(
+      () => undefined,
+    );
     // The lift the swap stood in for comes back where the plan has it, as a swap back puts it back:
     // off the day's list of lifts swapped away (the twentieth review of round M).
     await this.regeneratePreview(from);
@@ -6208,9 +6349,12 @@ export class AppStore {
           coachRoutes: withRouteOf(this.state.coachRoutes, before, route.exerciseId),
         });
     };
+    // A card's sets and range are the day's, however often it is tapped: no setting of the lifter's own.
+    const { trigger } = action;
+    const forToday = trigger.type === 'sets' || trigger.type === 'rep-range';
     let result: RecalibrationResult | null;
     try {
-      result = await this.recalibrate(action.trigger);
+      result = await this.recalibrate(forToday ? { ...trigger, card: true } : trigger);
     } catch (error) {
       takeBack();
       throw error;
@@ -6227,6 +6371,11 @@ export class AppStore {
     // Put in place and saved by an earlier tap of the same step.
     if (!stepping && landed === this.state.coachRoutes) return result;
     if (landed !== this.state.coachRoutes) this.setState({ coachRoutes: landed });
+    const step = routeStepTaken(before, landed, route.exerciseId, route.step);
+    const { session } = this.state;
+    if (session?.previous && step) {
+      this.setSession({ ...session, previous: { ...session.previous, step } });
+    }
     try {
       await this.saveRoutes(landed);
     } catch {
@@ -6235,6 +6384,23 @@ export class AppStore {
       );
     }
     return result;
+  }
+
+  /**
+   * Takes a coach's step back with the change it made (`undoRecalibration`): undone alone, the
+   * change came back with the lift's next session, which the step has a set more or its range in.
+   */
+  private async takeStepBack(step: RouteStepTaken): Promise<void> {
+    const next = withoutRouteStep(this.state.coachRoutes, step);
+    if (next === this.state.coachRoutes) return;
+    this.setState({ coachRoutes: next });
+    try {
+      await this.saveRoutes(next);
+    } catch {
+      throw new Error(
+        "The change is undone, but that could not be saved: the lift's next session may have it.",
+      );
+    }
   }
 
   /**
@@ -6256,6 +6422,7 @@ export class AppStore {
       route.step,
       route.baselineE1rm,
       this.now(),
+      { volumeFirst: route.volumeFirst, reps: route.reps },
     );
   }
 
@@ -6278,6 +6445,7 @@ export class AppStore {
       this.state.readHistory,
       policy,
       now,
+      (exerciseId) => shortOfSets(exerciseId, profile, this.state.readHistory, now),
     );
     if (events.length === 0) return;
     await putVerified(db, 'meta', routes, { now: this.now });

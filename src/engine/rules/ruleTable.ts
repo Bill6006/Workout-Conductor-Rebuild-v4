@@ -187,33 +187,71 @@ export const RULES = {
     'The most recent rested sessions a median is read from.',
   ),
 
-  // Learned windows (Maintenance 33): learned silently within bounds, listed on the learned page.
+  // The lifter's own recovery (docs/research/adaptive-learning.md, tuning Maintenance 33's): learned
+  // silently within bounds, listed on the learned page. The numbers were settled on 900 simulated
+  // lifters trained by the app's own plans, whose true recovery was known.
   learnLeast: rule(
-    5,
-    'early and rested sessions each',
+    8,
+    'lifts back early',
     'judgement',
-    'Modelled on Bayesian individualisation (27967274): five of each before a window moves.',
+    "Modelled on Bayesian individualisation (27967274): eight lifts done again inside a window, over all muscles, before the lifter's windows move.",
   ),
-  learnSame: rule(
-    0.02,
-    'of the rested mean',
+  learnLeastDays: rule(
+    3,
+    'days with lifts back early',
     'judgement',
-    'Early sessions within 2% of rested ones: the window can shorten.',
+    'And on three days or more: the lifts of one day share its form, and one poor session of eight moved every window by an eighth.',
   ),
-  learnSlower: rule(
+  learnDip: rule(
+    0.1,
+    'of a lift',
+    'direction research, size judgement',
+    'A lift dips after hard work and comes back over one to three days (28965198, 30036284, 36752989). Smaller than it is in the body: a set stopped at the top of its range hides part of a rested day.',
+  ),
+  learnReturn: rule(
+    2.2,
+    'per window',
+    'direction research, size judgement',
+    'How fast the dip closes: a third of it is left half way through a window, a ninth at its end.',
+  ),
+  learnSpread: rule(
+    0.2,
+    'of the estimate',
+    'direction research, size judgement',
+    'Lifters differ widely in recovery (27116346); a fifth either way until their own sessions say more.',
+  ),
+  learnNoise: rule(
     0.05,
-    'of the rested mean',
-    'judgement',
-    'Early sessions 5% or more under rested ones: the window lengthens.',
+    'of a lift',
+    'direction research, size judgement',
+    'One first set against another: about 4% a session (32681399), and the days on which every lift goes well or badly.',
   ),
-  learnStep: rule(12, 'hours', 'judgement', 'A learned window moves by half a day.'),
+  learnLevel: rule(
+    0.02,
+    'of a lift',
+    'judgement',
+    'A lifter who gains stands over their earlier sessions, rested or not: that level is read apart from recovery.',
+  ),
+  learnFurthest: rule(
+    0.15,
+    'of a lift',
+    'judgement',
+    'A first set read further off than this is a mis-logged one more often than a recovery.',
+  ),
+  learnSteps: rule(8, 'steps to the estimate', 'judgement', 'Six hours in forty-eight.'),
+  learnWeeks: rule(
+    26,
+    'weeks',
+    'judgement',
+    'The last half year of readings, so a lifter whose recovery changes is not held to years of what it was.',
+  ),
   learnLeastHours: rule(12, 'hours', 'judgement', 'No window is learned under half a day.'),
   learnMostHours: rule(96, 'hours', 'judgement', 'No window is learned over four days.'),
   learnLeastShare: rule(
-    0.5,
+    0.75,
     'of the starting estimate',
     'judgement',
-    'No window learned under half its estimate.',
+    'No window learned over a quarter shorter: a lift back to strength is not the whole of recovery.',
   ),
   learnMostShare: rule(
     1.5,
@@ -303,6 +341,144 @@ export const RULES = {
     'sessions',
     'judgement',
     'The median of the latest three on a weekday: a change of length shows from its second week (proposal part 2: "adapts within about two weeks").',
+  ),
+
+  // The lifter's own attendance (docs/research/adaptive-learning.md): how often the sessions a week
+  // still has are trained, for what the week is expected to hold.
+  attendWeeks: rule(
+    8,
+    'weeks',
+    'judgement',
+    'No study says how many weeks show a pattern. In a simulation of ten patterns of attendance, eight weeks read the chance of a session with half the error of the schedule taken as kept (0.15 against 0.32).',
+  ),
+  attendLeast: rule(
+    2,
+    'weeks',
+    'judgement',
+    'Never read from one short week: two whole weeks before the schedule is read as anything but kept.',
+  ),
+  attendHalves: rule(
+    4,
+    'weeks',
+    'judgement',
+    'A week four weeks older counts half, so a change of habit shows within two or three weeks (the same simulation).',
+  ),
+  attendKept: rule(
+    1,
+    'weeks',
+    'judgement',
+    'The schedule counts as one more week with every session made: after eight such weeks, one session missed leaves it at 83% (the same simulation).',
+  ),
+
+  // The lifter's rating of a session (docs/research/adaptive-learning.md, Rating).
+  ratedHardMore: rule(
+    1,
+    'sessions at the load',
+    'direction research, size judgement',
+    'A session rated too hard asks one more at the same weight before it goes up. Loads set by how the last sessions went build as much strength as loads fixed ahead, or a little more (35038063, 40791980); no trial held a step on a rating of the whole session, and one session is the least a hold can be, so a lift always rated so still moves.',
+  ),
+  ratedEasySpare: rule(
+    1,
+    'reps',
+    'judgement',
+    'A session rated too easy moves only a lift with a rep or more to spare over the reserve asked. In 150 simulated logs, moving every clean lift on the rating alone took advanced lifters under their rep floor in 7.3% of sets against 5.8%; with a rep to spare, 6.4%, and fewer sets were too light (37.9% against 39.7%).',
+  ),
+
+  // The lifter's own changes, learned (docs/research/adaptive-learning.md, Your own changes).
+  ownLeast: rule(
+    3,
+    "of a lift's last four sessions",
+    'judgement',
+    "A change by hand is the lifter's own setting once three of the last four sessions of the lift, the newest among them, ask it: as the habit of lifting above the suggested weight is read.",
+  ),
+  ownOf: rule(4, 'sessions', 'judgement', "The sessions a lift's own setting is read from."),
+  ownDays: rule(
+    14,
+    'days',
+    'judgement',
+    'And only where it was first asked a fortnight or more before: a busy week is no habit.',
+  ),
+  ownForgetWeeks: rule(
+    12,
+    'weeks',
+    'judgement',
+    'A setting is read from the last twelve weeks of training, a block or two: one not used for longer is chosen anew.',
+  ),
+  ownSetsMost: rule(
+    2,
+    'sets',
+    'judgement',
+    "The most sets a setting puts on a lift or takes off it. The week's need is still met on the muscle's other lifts.",
+  ),
+  askedOver: rule(
+    5,
+    'minutes',
+    'judgement',
+    'How far over its length the sets a lifter keeps adding, or a coach’s they took, may run a usual day with no room for them: by hand they went in on top of it. An end time, a shorter length and a day short of time hold.',
+  ),
+  ownRestMost: rule(
+    300,
+    'seconds',
+    'judgement',
+    "The longest rest the timer starts at for a setting. A longer rest costs time and neither strength nor growth (Schoenfeld et al. 2016, 26605807); the shortest is the role's own floor.",
+  ),
+
+  leftOutComfort: rule(
+    2,
+    "of a lift's last four turns in the plan",
+    'judgement',
+    'A lift left out for comfort twice in its last four turns gives way to another; one skipped or swapped away does after three (`ownLeast`), over a fortnight (`ownDays`).',
+  ),
+  leftOutWeeks: rule(
+    8,
+    'weeks',
+    'judgement',
+    'How long it gives way for, from the last time: then the plan may offer it again, once.',
+  ),
+  leftOutScore: rule(
+    12,
+    'points in its slot',
+    'judgement',
+    'What a lift left out so often gives away in its slot, where a grade of suitability is ten: another lift up to a grade less suited comes in for it, and none at all where only it fits.',
+  ),
+  upWeeks: rule(
+    12,
+    'weeks',
+    'judgement',
+    'A lift that was going up when it was last done keeps its place in the rotation for twelve weeks, against three for any other: after a break the plan comes back to it. Progress on a lift is performance: it does not show that its muscles grew more (Loenneke et al. 2019, 30902152).',
+  ),
+  upSessions: rule(
+    6,
+    'sessions',
+    'judgement',
+    'The least that say a lift is going up: with fewer, its swing from day to day hides a real rise or makes one up.',
+  ),
+  upDays: rule(28, 'days', 'judgement', 'And over four weeks or more.'),
+  upErrors: rule(
+    2,
+    'standard errors',
+    'judgement',
+    'How far its line must rise above no change: about one-sided 95% with the six to twelve sessions it has.',
+  ),
+  ownSwapWeeks: rule(
+    12,
+    'weeks',
+    'judgement',
+    'How long a swap the lifter keeps making is kept for, against the four weeks of one they say to keep: a block or two of training on the lift they choose, then the plan offers its own again.',
+  ),
+
+  // A stalled lift's route (docs/research/adaptive-learning.md, Stalled lifts).
+  routeShortShare: rule(
+    0.8,
+    "of the lift's muscles' weekly sets",
+    'direction research, size judgement',
+    'A stalled lift whose prime movers had four fifths of their weekly sets or fewer takes a set more before the other steps: more sets build more strength and size, most where there are fewest (41343037). Four fifths is two sets short of ten, more than a week is off by chance.',
+  ),
+  routeTries: rule(
+    3,
+    'times the sessions that judge a step',
+    'judgement',
+    "A step the lift's plans carry is judged by the sessions that had it. Once three times as many have gone by, the days have no room for it, and the route moves on.",
   ),
 
   // The need carried forward (Maintenance 34): a muscle's missing sets this week, filled where the

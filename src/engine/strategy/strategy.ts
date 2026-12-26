@@ -19,6 +19,8 @@ import {
 } from '../progression/backOffs';
 import { amountText, holdById } from '../workout/setText';
 import { MAX_BACK_OFF_DROP } from '../workout/types';
+import type { LastingSwap } from '../planning/lastingSwaps';
+import { leftOutOften } from '../planning/turnedAway';
 import type { FatigueSignal } from '../recovery/fatigue';
 import { inLastDays } from '../volume/lastDays';
 import { physiqueMuscles } from '../volume/physique';
@@ -61,6 +63,8 @@ export interface StrategyInput {
   /** An instant of the day the workout on the screen is of (`workoutDay`); absent, now's. */
   day?: string;
   fatigue: FatigueSignal;
+  /** The kept swaps in force: a lift one stands in for needs no other looked for. */
+  swaps?: readonly LastingSwap[];
 }
 
 const DAY_MS = 86_400_000;
@@ -139,7 +143,8 @@ function exerciseInsights(
     // do instead, and the coach offers it on the day the lift is in the workout (Maintenance 21).
     const noWeight = a.bestWeight === null;
     if (stuck && [a, b, c].filter((point) => point.topAll).length >= 2) {
-      if (noWeight) continue;
+      // Rated too hard, the plan has the load lifted once more first.
+      if (noWeight || a.rated === 'too-hard') continue;
       insights.push({
         kind: 'load',
         recommendation: 'add-weight',
@@ -208,7 +213,7 @@ function exerciseInsights(
   return insights;
 }
 
-function fitInsights(sessions: readonly WorkoutRecord[]): StrategyInsight[] {
+function fitInsights(input: StrategyInput, sessions: readonly WorkoutRecord[]): StrategyInsight[] {
   const appearances = new Map<string, { total: number; swappedOrSkipped: number }>();
   for (const record of sessions.slice(0, 8)) {
     // Each exercise counts once a workout: an exercise stopped and the one that took over its
@@ -234,14 +239,17 @@ function fitInsights(sessions: readonly WorkoutRecord[]): StrategyInsight[] {
   for (const [exerciseId, stat] of appearances) {
     if (stat.total < 3 || stat.swappedOrSkipped < 2) continue;
     const exercise = getExercise(exerciseId);
-    if (!exercise) continue;
+    if (!exercise || input.swaps?.some((swap) => swap.from === exerciseId)) continue;
+    const given = leftOutOften(exerciseId, input.history, input.now) !== null;
     insights.push({
       kind: 'fit',
       recommendation: 'open-alternatives',
       headline: `${exercise.name} keeps getting swapped or skipped`,
       why: [
         `${stat.swappedOrSkipped} of its last ${stat.total} appearances were replaced or skipped.`,
-        'Pick an alternative you will actually do, or mark it disliked in the Library.',
+        given
+          ? 'The plan looks for another lift in its place for now. Mark it disliked in the Library to leave it out for good.'
+          : 'Pick an alternative you will actually do, or mark it disliked in the Library.',
       ],
       exerciseId,
       sessions: stat.swappedOrSkipped,
@@ -362,7 +370,7 @@ export function analyzeStrategy(input: StrategyInput): StrategyInsight[] {
   if (sessions.length < 2) return [];
   return [
     ...exerciseInsights(input, sessions),
-    ...fitInsights(sessions),
+    ...fitInsights(input, sessions),
     ...coverageInsights(input, sessions),
     ...recoveryInsights(input, sessions),
   ].sort((a, b) => b.severity - a.severity || a.headline.localeCompare(b.headline));
@@ -486,9 +494,9 @@ export function sessionFeedback(
   // Pain is said once, in the summary's Next time line, so the feedback keeps to the effort.
   const tone =
     rating?.effort === 'too-hard'
-      ? 'Rated too hard: loads hold until the reps come easier.'
+      ? 'Rated too hard: a weight due to go up is lifted once more first, unless it just was.'
       : rating?.effort === 'too-easy'
-        ? 'Rated too easy: the next targets step up where the reps allow.'
+        ? 'Rated too easy: a lift that had the reps to spare goes up in weight.'
         : '';
   return [summary, ...lines.slice(0, 6), ...(tone ? [tone] : [])];
 }

@@ -1,4 +1,6 @@
 import type { WorkoutSession } from '../../core/state/session';
+import type { Weekday } from '../../core/validation/profile';
+import { dayName } from '../../engine/planning/scheduleFit';
 import { builtCatchUp } from '../../engine/workoutGenerator/generate';
 import { allEntries } from '../../engine/workout/types';
 
@@ -18,18 +20,20 @@ export function dayNoteOf(
   session: WorkoutSession,
   /** Whether the lifter's schedule ticks today. */
   ticked = true,
+  /** Today, where it is not ticked and is one of the lifter's own all the same (`standsIn`). */
+  own: Weekday | null = null,
 ): DayNote | null {
   if (session.status !== 'preview') return null;
   // A saved workout loaded is told as the day's offer only where the day offers its kind, a catch-up
   // only where something is behind; elsewhere the line says the day as it is (the twenty-fourth and
   // twenty-fifth reviews of round M: a catch-up saved on a Wednesday said "Not one of your training
   // days" on a Thursday the schedule ticks, and "for what is behind this week" with nothing behind).
-  const own = session.constraints.catchUp;
+  const made = session.constraints.catchUp;
   const day = session.constraints.dayChoices;
   const offered = day?.catchUp;
   const offers =
     offered && (offered.kind === 'second' || offered.muscles.length > 0) ? offered.kind : null;
-  const stored = day && own && offers !== own.kind ? null : own;
+  const stored = day && made && offers !== made.kind ? null : made;
   // A copy with no lift that is none of the day's offer has nothing to start, and says so (the
   // twenty-fifth review: an empty second workout loaded on another day left a day of the plan with
   // nothing in it and no line). A copy with no lift is no longer loaded (the owner, 2026-10-31);
@@ -41,7 +45,14 @@ export function dayNoteOf(
         : 'Not one of your training days: nothing more for today.',
     };
   }
-  if (!stored) return ticked ? null : { text: 'Not one of your training days.' };
+  if (!stored) {
+    if (ticked) return null;
+    return {
+      text: own
+        ? `You train most ${dayName(own)}s, so today is one of this week’s sessions.`
+        : 'Not one of your training days.',
+    };
+  }
   const full = session.constraints.fullSession === true;
   // Something is behind this week; and whether today's session was built from it, or planned as
   // with nothing behind, each lift for it working a muscle that rests today.

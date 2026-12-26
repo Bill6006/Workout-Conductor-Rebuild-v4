@@ -26,6 +26,7 @@ PROG = "src/engine/progression/progression.ts"
 STORE = "src/core/state/appStore.ts"
 LOGGER = "src/components/SetLogger/SetLogger.tsx"
 PUSH = "src/engine/planning/pushLift.ts"
+ATT = "src/engine/planning/attendance.ts"
 PACE = "src/engine/planning/pushPace.ts"
 GEN = "src/engine/workoutGenerator/generate.ts"
 TYPES = "src/engine/workout/types.ts"
@@ -395,8 +396,8 @@ MUTATIONS = [
      "          this.declinesVersion === declinesSeen\n            ? parseCoachDeclines(declinesRaw)\n            : this.state.coachDeclines,",
      "          parseCoachDeclines(declinesRaw),", [T_LEARNED_PAGE], None),
     ("R47-9c a reset keeps a reset a sync brought", STORE,
-     "      const next = withReset(mergeResets(saved, this.state.learnedResets), kind, this.now());",
-     "      const next = withReset(this.state.learnedResets, kind, this.now());", [T_LEARNED_PAGE], None),
+     "      const next = change(mergeResets(saved, this.state.learnedResets));",
+     "      const next = change(this.state.learnedResets);", [T_LEARNED_PAGE], None),
     ("R43-7 a field this copy does not know is kept", RESETS,
      "  const resets: LearnedResets = { ...(raw as Record<string, unknown>), id: LEARNED_RESETS_ID };",
      "  const resets: LearnedResets = { id: LEARNED_RESETS_ID, ...Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([key]) => ['reserve', 'curves', 'habit', 'pain'].includes(key))) };",
@@ -574,14 +575,10 @@ MUTATIONS = [
      # that applies, so a swap-in that gives way is passed over (`continue`).
      "      if (!next || givesWay.includes(next.id)) continue;",
      "      if (!next) continue;", [T_PUSH_RECHECK], None),
-    ("R44-19 the next session in calendar days", PUSH,
-     "    if (availableDays.includes(localWeekday(addLocalDays(now, ahead)))) return ahead;",
-     "    if (availableDays.includes(localWeekday(new Date(Date.parse(now) + ahead * 86_400_000).toISOString())))\n      return ahead;",
+    ("R44-19 the next session, and those of the days ahead, in calendar days", ATT,
+     "    const date = addLocalDays(now, ahead);", "    const date = new Date(Date.parse(now) + ahead * 86_400_000).toISOString();",
      [T_PUSH], None),
-    ("R44-19b the days ahead in calendar days", PUSH,
-     "    if (availableDays.includes(localWeekday(addLocalDays(now, ahead)))) out.push(ahead);",
-     "    if (availableDays.includes(localWeekday(new Date(Date.parse(now) + ahead * 86_400_000).toISOString())))\n      out.push(ahead);",
-     [T_PUSH], None),
+    # R44-19b went (what the app learns of its lifter): both read the days in one place, `sessionsOn`.
     ("R44-19c a calendar day on keeps the clock time", LOCAL_DATE,
      "  date.setDate(date.getDate() + days);\n  return date.toISOString();",
      "  return new Date(date.getTime() + days * 86_400_000).toISOString();", [T_PUSH], None),
@@ -610,7 +607,7 @@ MUTATIONS = [
     ("R49-r1 never more stress on a flagged joint", VARIETY,
      "      noMoreOnFlagged(candidate) &&\n", "", [T_VARIETY], None),
     ("R49-r2 the route step only once the swap is kept", STORE,
-     "    if (kept) await this.noteCoachAction(action);", "    await this.noteCoachAction(action);",
+     "    if (result?.ok !== true || !isKept()) return;\n", "",
      [T_RECHECK4749], None),
     ("R47-r1 the saved copy wins a field this copy never writes", RESETS,
      "{ ...shown, ...saved, id: LEARNED_RESETS_ID }", "{ ...saved, ...shown, id: LEARNED_RESETS_ID }",

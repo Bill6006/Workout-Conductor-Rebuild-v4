@@ -1,15 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import type { Joint } from '../../catalog/exercises/exerciseSchema';
 import { createDefaultProfile } from '../../core/validation/profile';
-import type { WorkoutRecord } from '../../core/validation/workoutRecord';
+import type { LoggedExercise, WorkoutRecord } from '../../core/validation/workoutRecord';
 import { RECORD_NOW } from '../../test/records';
 import { emptyDeclines, recordDecline } from '../coach/coachConductor';
 import { overrideBias } from '../progression/overrides';
 import { recommendNextTarget } from '../progression/progression';
+import { withoutOwnBefore } from '../progression/ownSettings';
 import { prescribe } from '../progression/roles';
 import { requireExercise } from '../../catalog/exercises/catalog';
 import { declineName, learnedSections, learnedSummary } from './learned';
-import { LEARNED_RESETS_ID, emptyResets, mergeResets, parseResets, withReset } from './resets';
+import { withSwap, type LastingSwap } from '../planning/lastingSwaps';
+import {
+  LEARNED_RESETS_ID,
+  emptyResets,
+  mergeResets,
+  parseResets,
+  withReset,
+  withWantedBack,
+} from './resets';
 
 /**
  * Maintenance 27, the owner's item 47: what the app has learned, each value with what it is read
@@ -175,6 +184,62 @@ describe('the habit after a reset', () => {
   });
 });
 
+describe('a lift wanted back', () => {
+  const wanted = (times: Record<string, unknown>) =>
+    parseResets({ id: LEARNED_RESETS_ID, wantedBack: times }).wantedBack;
+
+  it('keeps when each was, and drops what does not read', () => {
+    expect(withWantedBack(emptyResets(), BENCH, at(1)).wantedBack).toEqual({ [BENCH]: at(1) });
+    const two = withWantedBack(withWantedBack(emptyResets(), BENCH, at(5)), 'chin-up', at(1));
+    expect(two.wantedBack).toEqual({ [BENCH]: at(5), 'chin-up': at(1) });
+    expect(withWantedBack(two, BENCH, at(0)).wantedBack?.[BENCH]).toBe(at(0));
+    expect(wanted({ [BENCH]: at(1), 'chin-up': 'soon', 'cable-fly': 5 })).toEqual({
+      [BENCH]: at(1),
+    });
+    expect(parseResets({ id: LEARNED_RESETS_ID, wantedBack: 'all' })).toEqual(emptyResets());
+    expect(parseResets({ id: LEARNED_RESETS_ID, wantedBack: null })).toEqual(emptyResets());
+  });
+
+  it('is the later of two records’ times, lift by lift', () => {
+    const of = (times: Record<string, string>) => ({ ...emptyResets(), wantedBack: times });
+    const merged = mergeResets(
+      of({ [BENCH]: at(5), 'chin-up': at(1) }),
+      of({ [BENCH]: at(2), 'cable-fly': at(3) }),
+    );
+    expect(merged.wantedBack).toEqual({
+      [BENCH]: at(2),
+      'chin-up': at(1),
+      'cable-fly': at(3),
+    });
+    expect(mergeResets(emptyResets(), of({ [BENCH]: at(2) })).wantedBack).toEqual({
+      [BENCH]: at(2),
+    });
+    expect(mergeResets(of({ [BENCH]: at(2) }), emptyResets()).wantedBack).toEqual({
+      [BENCH]: at(2),
+    });
+  });
+
+  it('was turned away by none of its workouts up to then, and by those after', () => {
+    const away = (days: number): WorkoutRecord => ({
+      ...bench(days, 185),
+      turnedAway: [
+        { exerciseId: 'chin-up', why: 'skip' },
+        { exerciseId: 'cable-fly', why: 'skip' },
+      ],
+    });
+    const log = [away(20), away(10), away(2)];
+    const read = withoutOwnBefore(log, null, { 'chin-up': at(5) });
+    expect(read.map((one) => one.turnedAway?.map(({ exerciseId }) => exerciseId))).toEqual([
+      ['cable-fly'],
+      ['cable-fly'],
+      ['chin-up', 'cable-fly'],
+    ]);
+    // With nothing to take out, the log is the same list, so nothing that read it reads it again.
+    expect(withoutOwnBefore(log, null, { 'chin-up': at(30) })).toBe(log);
+    expect(withoutOwnBefore(log, null)).toBe(log);
+  });
+});
+
 describe('the page', () => {
   const sections = (history: WorkoutRecord[], resets = emptyResets(), declines = emptyDeclines()) =>
     learnedSections({ history, profile, now: RECORD_NOW, resets, declines });
@@ -186,7 +251,9 @@ describe('the page', () => {
     expect(list.map((one) => one.key)).toEqual([
       'pace',
       'recovery',
+      'attendance',
       'habit',
+      'changes',
       'curves',
       'reserve',
       'pain',
@@ -205,17 +272,126 @@ describe('the page', () => {
   it("gives Settings' row every section by name, in the page's order (the owner, 2026-11-02)", () => {
     // Your pace and Your recovery were left out; the names fit the row's two lines at 360 px.
     expect(learnedSummary()).toBe(
-      'Pace, recovery, habit, lift curves, reserve, pain and declined offers',
+      'Pace, recovery, weeks, habit, changes, lift curves, reserve, pain and offers',
     );
     expect(learnedSummary().split(/, | and /)).toHaveLength(sections([]).length);
   });
 
-  it('names a muscle whose own sessions moved its recovery window, and none after its reset', () => {
-    // Maintenance 33: bench sessions a rep short of failure, four rested 72 h apart, then five
-    // rounds of a rested one and one a day after it at the same first set: the chest's window
-    // learned half a day shorter.
+  it('lists the changes the plan makes for the lifter, and none from before their reset', () => {
+    const fly = (days: number, own: NonNullable<LoggedExercise['own']>): WorkoutRecord => {
+      const base = bench(days, 185);
+      return { ...base, entries: base.entries.map((entry) => ({ ...entry, own })) };
+    };
+    const days = [30, 20, 10];
+    const own = { sets: 1, reps: [6, 9], of: [4, 6], rest: -30 } as const;
+    const marked = days.map((day) => fly(day, { ...own, reps: [6, 9], of: [4, 6] }));
+    const away = (day: number, why: string) => ({
+      ...bench(day + 1, 185),
+      id: `away-${day}`,
+      entries: [],
+      turnedAway: [{ exerciseId: why === 'skip' ? 'chin-up' : 'cable-fly', why }],
+    });
+    const history = [
+      ...marked,
+      ...days.map((day) => away(day, 'skip')),
+      ...days.slice(1).map((day) => away(day, 'comfort')),
+    ];
+    const swaps = withSwap(
+      withSwap([], 'lateral-raise', 'cable-lateral-raise', RECORD_NOW, { weeks: 12 }),
+      'ez-bar-curl',
+      'dumbbell-curl',
+      RECORD_NOW,
+    );
+    const page = (resets = emptyResets(), kept: LastingSwap[] = swaps) =>
+      section(
+        learnedSections({
+          history,
+          profile,
+          now: RECORD_NOW,
+          resets,
+          declines: emptyDeclines(),
+          swaps: kept,
+        }),
+        'changes',
+      );
+    expect(page().items).toEqual([
+      // As a main lift it keeps its goal's range, whatever its lifter set.
+      'Barbell Bench Press: 1 set more than the plan’s, where the day has room and up to 30 s less rest between sets.',
+      `Cable Lateral Raise in place of Lateral Raise, until ${shortDay(swaps[0]!.until)}.`,
+      'Chin-Up: left out 3 of its last 3 times, so another lift comes first where one fits.',
+      'Cable Fly: uncomfortable 2 of its last 2 times, so another lift comes first where one fits.',
+    ]);
+    expect(page().status).toBe('The plan now makes 4 changes you kept making by hand.');
+    expect(page().reset).toBe('Forget your changes');
+    // One a kept swap stands for is the swap's; one stopped on the Plan tab since is wanted back.
+    const chin = withSwap([], 'chin-up', 'lat-pulldown', RECORD_NOW);
+    expect(page(emptyResets(), chin).items.join()).not.toContain('Chin-Up');
+    const back = withWantedBack(emptyResets(), 'chin-up', at(5));
+    expect(page(back, []).items.join()).not.toContain('Chin-Up');
+    expect(page(back, []).items).toHaveLength(2);
+    const reset = page(withReset(emptyResets(), 'changes', at(5)), []);
+    expect(reset.items).toEqual([]);
+    expect(reset.status).toBe(`Nothing learned since you reset it on ${shortDay(at(5))}.`);
+    const none = section(sections([bench(3, 185)]), 'changes');
+    expect(none.status).toBe('Nothing learned yet: a change made once or twice stays that day’s.');
+    // What the lifter chooses, never what works best for them.
+    expect(none.evidence).toContain('not a finding of what works best for you');
+  });
+
+  it('says a lift kept at the plan’s own count, and one with fewer', () => {
+    const at0 = (own: NonNullable<LoggedExercise['own']>) =>
+      [30, 20, 10].map((day) => {
+        const base = bench(day, 185);
+        return { ...base, entries: base.entries.map((entry) => ({ ...entry, own })) };
+      });
+    expect(section(sections(at0({ sets: 0 })), 'changes').items).toEqual([
+      'Barbell Bench Press: no sets added for the week.',
+    ]);
+    expect(section(sections(at0({ sets: -2, rest: 45 })), 'changes').items).toEqual([
+      'Barbell Bench Press: 2 sets fewer than the plan’s and up to 45 s more rest between sets.',
+    ]);
+  });
+
+  it('says a range while the plan has it, a hold’s in seconds', () => {
+    const page = (exerciseId: string, to: [number, number], as = profile, role = 'isolation') => {
+      const exercise = requireExercise(exerciseId);
+      const [low, high] = prescribe(exercise, 'isolation', profile).reps;
+      const history = [30, 20, 10].map((day) => {
+        const base = bench(day, 185);
+        const own = { reps: to, of: [low, high] as [number, number] };
+        return {
+          ...base,
+          entries: base.entries.map((entry) => ({ ...entry, exerciseId, role, own })),
+        };
+      });
+      const { items, status } = section(
+        learnedSections({
+          history,
+          profile: as,
+          now: RECORD_NOW,
+          resets: emptyResets(),
+          declines: emptyDeclines(),
+        }),
+        'changes',
+      );
+      return { items, status };
+    };
+    expect(page('cable-fly', [6, 9]).items).toEqual(['Cable Fly: 6–9 reps.']);
+    expect(page('plank', [70, 90]).items).toEqual(['Plank: 70–90 s.']);
+    // The light weights' range stands in its place, or a main lift's goal's.
+    const none = {
+      items: [],
+      status: 'Nothing learned yet: a change made once or twice stays that day’s.',
+    };
+    expect(page('cable-fly', [6, 9], { ...profile, programStyle: 'high-rep' })).toEqual(none);
+    expect(page('cable-fly', [6, 9], profile, 'primary-strength')).toEqual(none);
+  });
+
+  it("says how the lifter's own sessions moved their recovery, and nothing after its reset", () => {
+    // Bench sessions a rep short of failure, four rested 72 h apart, then two dozen rounds of a
+    // rested one and one a day after it at the same first set: every window an eighth shorter.
     const hours: number[] = [0, 72, 144, 216];
-    for (let round = 0; round < 5; round += 1) hours.push(288 + round * 96, 312 + round * 96);
+    for (let round = 0; round < 24; round += 1) hours.push(288 + round * 96, 312 + round * 96);
     const last = hours[hours.length - 1] as number;
     const history = hours.map((hour, index): WorkoutRecord => {
       const when = new Date(Date.parse(RECORD_NOW) - (last - hour + 48) * 3_600_000).toISOString();
@@ -246,13 +422,18 @@ describe('the page', () => {
       };
     });
     const recovery = section(sections(history), 'recovery');
-    // The bench press works the triceps directly too: both windows learned.
-    expect(recovery.status).toBe("Your own sessions moved 2 muscles' windows.");
+    expect(recovery.status).toBe(
+      'Your lifts are back to strength sooner than the estimate: 48 h is 42 h for you.',
+    );
     expect(recovery.items).toEqual([
-      'Chest: 12 h shorter, from 5 sessions back early and 6 sessions rested.',
-      'Triceps: 12 h shorter, from 5 sessions back early and 6 sessions rested.',
+      'From 24 lifts done again inside the window before, and 27 after it.',
     ]);
-    expect(recovery.reset).toBe('Forget your recovery windows');
+    // It says when the lifts perform again, never how the muscles repair.
+    expect(recovery.evidence).toContain('not how your muscles repair');
+    expect(recovery.reset).toBe('Forget your recovery');
+    // Fewer than eight lifts back early: still learning, and how far it has got.
+    const few = section(sections(history.slice(0, 8)), 'recovery');
+    expect(few.status).toBe('Still learning: 2 of the 8 lifts done again early it needs.');
     const reset = section(
       sections(history, withReset(emptyResets(), 'recovery', RECORD_NOW)),
       'recovery',
@@ -261,6 +442,75 @@ describe('the page', () => {
     expect(reset.status).toBe(`Nothing learned since you reset it on ${shortDay(RECORD_NOW)}.`);
     expect(section(sections([]), 'recovery').status).toBe(
       'Nothing learned yet: it reads each session with hard work from this version on.',
+    );
+  });
+
+  it('says how many of the week’s sessions the lifter makes, and the days off it they train', () => {
+    // RECORD_NOW is a Thursday; the profile ticks Monday, Tuesday, Thursday and Friday.
+    const weeksOf = (count: number, days: readonly number[]) =>
+      Array.from({ length: count }, (_, week) =>
+        days.map((day) => bench(7 * (week + 1) + day, 185)),
+      )
+        .flat()
+        .map((record, index) => ({ ...record, id: `w-${index}` }));
+    const told = (history: WorkoutRecord[], resets = emptyResets(), since?: string) => {
+      const schedule = { ...profile.schedule, ...(since ? { since } : {}) };
+      const list = learnedSections({
+        history,
+        profile: { ...profile, schedule },
+        now: RECORD_NOW,
+        resets,
+        declines: emptyDeclines(),
+      });
+      return section(list, 'attendance');
+    };
+    // Days before a Thursday: Monday 3, Tuesday 2, Wednesday 1; Friday and Saturday after it.
+    const all = told(weeksOf(6, [3, 2, 0, -1]));
+    expect(all.status).toBe('You usually make all 4 of your sessions a week.');
+    expect(all.items).toEqual(['From your last 5 whole weeks with training.']);
+    const once = { ...profile, schedule: { ...profile.schedule, weeklyFrequency: 1 } };
+    const [one] = learnedSections({
+      history: weeksOf(6, [3]),
+      profile: once,
+      now: RECORD_NOW,
+      resets: emptyResets(),
+      declines: emptyDeclines(),
+    }).filter(({ key }) => key === 'attendance');
+    expect(one!.status).toBe('You usually make your one session a week.');
+    const three = told(weeksOf(9, [3, 2, 0]));
+    expect(three.status).toBe('You usually make about 3 of your 4 sessions a week.');
+    // A Saturday in place of the Friday, most weeks: the plan is on it.
+    const moved = told(weeksOf(6, [3, 2, 0, -2]));
+    expect(moved.status).toBe('You usually make all 4 of your sessions a week.');
+    expect(moved.items).toEqual([
+      'From your last 5 whole weeks with training.',
+      'Planned on Sat in place of Fri, as you train most weeks.',
+    ]);
+    expect(told(weeksOf(6, [3, 2, 1, -2])).items[1]).toBe(
+      'Planned on Wed and Sat in place of Thu and Fri, as you train most weeks.',
+    );
+    // Beside every day ticked: none gives way to it.
+    const more = told(weeksOf(6, [3, 2, 0, -1, -2]));
+    expect(more.items[1]).toBe(
+      'You also train most Saturdays, not on your schedule: a full session, when the week has one left to do.',
+    );
+    expect(told(weeksOf(6, [3, 2, 1, 0, -1, -2])).items[1]).toMatch(
+      /^You also train most Wednesdays and Saturdays, not on your schedule/,
+    );
+    expect(told([]).status).toBe(
+      'Nothing learned yet: it reads your whole weeks, from the second you train.',
+    );
+    expect(told(weeksOf(2, [3, 2])).status).toBe('Still learning: 1 whole week of the 2 it needs.');
+    // Forgotten, or the schedule set anew: whichever came last is said.
+    const reset = withReset(emptyResets(), 'attendance', at(4));
+    expect(told(weeksOf(6, [3, 2]), reset).status).toBe(
+      `Nothing learned since you reset it on ${shortDay(at(4))}.`,
+    );
+    expect(told(weeksOf(6, [3, 2]), reset, at(1)).status).toBe(
+      `Nothing learned since you set your schedule on ${shortDay(at(1))}.`,
+    );
+    expect(told(weeksOf(6, [3, 2]), reset, at(5)).status).toBe(
+      `Nothing learned since you reset it on ${shortDay(at(4))}.`,
     );
   });
 

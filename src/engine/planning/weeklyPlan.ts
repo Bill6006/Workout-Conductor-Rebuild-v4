@@ -7,14 +7,16 @@ import { addLocalDays, localDayKey, localWeekday } from '../../core/time/localDa
 import type { LearnedResets } from '../learned/resets';
 import {
   hoursSince,
-  learnedWindows,
+  learnedRecovery,
   recoveryWindows,
   tooSoonToday,
   type RecoveryContext,
 } from '../recovery/recovery';
 import { computeExposure } from '../volume/weeklyVolume';
+import { plannedId } from '../workout/planned';
 import { allEntries, pushMarkOf, type DurationChoice, type SplitOrder } from '../workout/types';
 import { generateWorkout } from '../workoutGenerator/generate';
+import { sessionsOn, standsIn } from './attendance';
 import { expectedLength } from './expectedLengths';
 import { keepingOrder } from './orderKept';
 import { focusSatisfiedBy, type CoachFocus } from './focus';
@@ -52,7 +54,7 @@ export function syntheticRecord(
   workout: ReturnType<typeof generateWorkout>,
 ): WorkoutRecord {
   return {
-    id: `planned-${date}`,
+    id: plannedId(date),
     startedAt: date,
     completedAt: date,
     locationId: workout.locationId,
@@ -110,8 +112,9 @@ export interface PlannedOptions {
 }
 
 /**
- * The sessions of the week ahead as the plan would build them (the days ticked from today, up to
- * the sessions a week), each built on the ones before it.
+ * The sessions of the week ahead as the plan would build them (today where it is ticked, or a day of
+ * the lifter's own, `standsIn`; then the days planned, `sessionsOn`, up to the sessions a week), each
+ * built on the ones before it.
  */
 export function plannedWorkouts(
   profile: UserProfile,
@@ -123,7 +126,10 @@ export function plannedWorkouts(
   todayLength: DurationChoice = 'default',
   options: PlannedOptions = {},
 ): PlannedWorkout[] {
-  const available = new Set(profile.schedule.availableDays);
+  const due = sessionsOn(profile, history, now, resets);
+  const today =
+    profile.schedule.availableDays.includes(localWeekday(now)) ||
+    standsIn(profile, history, now, resets);
   // The device's day: a workout counts on the day it began (Maintenance 28, item 1).
   const trainedToday = history.some((record) => localDayKey(record.startedAt) === localDayKey(now));
   const planned: PlannedWorkout[] = [];
@@ -136,8 +142,7 @@ export function plannedWorkouts(
   ) {
     const date = addLocalDays(now, offset);
     const weekday = localWeekday(date);
-    if (!available.has(weekday)) continue;
-    if (offset === 0 && trainedToday) continue;
+    if (offset === 0 ? trainedToday || !today : !due(offset)) continue;
     // At the length the lifter trains that weekday (Maintenance 34, the approved proposal: "the week
     // ahead, and the coach's 'a later session will cover it' check, use your expected length for
     // each day instead of Default"); today's at its own.
@@ -235,7 +240,7 @@ export function tooSoonAhead(
   resets: LearnedResets | null = null,
 ): { weekday: Weekday; muscles: MuscleId[] }[] {
   const found: { weekday: Weekday; muscles: MuscleId[] }[] = [];
-  const learned = learnedWindows(history, resets);
+  const learned = learnedRecovery(history, resets);
   let past: readonly WorkoutRecord[] = history;
   for (const day of planned) {
     const windows = recoveryWindows(past, { now: day.date, learned });

@@ -45,3 +45,12 @@ export function record(
     ...extra,
   };
 }
+
+/**
+ * The same workouts with sets of push-ups in each, so the bench press's muscles have a full week:
+ * stalled there, it is short of nothing, and its route opens at the rep range (`shortOfSets`).
+ */
+export function withFullPressWeeks(history: readonly WorkoutRecord[], sets = 10): WorkoutRecord[] {
+  const [entry] = record(0, 'push-up', Array<SetSpec>(sets).fill([12, null, 2]), [8, 15]).entries;
+  return history.map((one) => ({ ...one, entries: [...one.entries, { ...entry! }] }));
+}

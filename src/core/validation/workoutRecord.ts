@@ -81,6 +81,24 @@ export const LoggedSetSchema = z.looseObject({
   tier: z.enum(SET_TIERS).optional().catch(undefined),
 });
 
+const RepRangeSchema = z.tuple([
+  z.number().int().min(1).max(600),
+  z.number().int().min(1).max(600),
+]);
+
+/**
+ * What the lifter's own changes ask of a lift against the plan's rule (`ownMark`,
+ * docs/research/adaptive-learning.md): working sets more or fewer (0, no more than the rule's), a rep
+ * range in place of the rule's (`of`), and seconds more or less on its rest timer. Each part this copy
+ * cannot read is dropped alone.
+ */
+export const OwnMarkSchema = z.looseObject({
+  sets: z.number().int().min(-8).max(8).optional().catch(undefined),
+  reps: RepRangeSchema.optional().catch(undefined),
+  of: RepRangeSchema.optional().catch(undefined),
+  rest: z.number().int().min(-600).max(600).optional().catch(undefined),
+});
+
 export const LoggedExerciseSchema = z.looseObject({
   exerciseId: z.string().min(1),
   sets: z.array(LoggedSetSchema),
@@ -113,6 +131,13 @@ export const LoggedExerciseSchema = z.looseObject({
    * dropped, never the exercise.
    */
   atBackOffs: z.literal(true).optional().catch(undefined),
+  /** The lifter's own changes to it (`OwnMarkSchema`). An unreadable one is dropped, never the exercise. */
+  own: OwnMarkSchema.optional().catch(undefined),
+  /**
+   * A coach's step for a stalled lift was in this session's plan and trained: the set more done, or its
+   * sets at the step's range (`stepTried`). Those sessions judge it (`strategy/plateau.ts`).
+   */
+  tried: z.literal(true).optional().catch(undefined),
 });
 
 export const SessionRatingSchema = z.looseObject({
@@ -130,6 +155,13 @@ export const PersonalRecordSchema = z.looseObject({
   value: z.number(),
   previous: z.number().nullable().default(null),
   detail: z.string(),
+});
+
+const TurnedAwaySchema = z.looseObject({
+  exerciseId: z.string().min(1),
+  why: z.string().min(1),
+  /** What was trained in its place, where anything was. */
+  for: z.string().min(1).optional().catch(undefined),
 });
 
 export const WorkoutRecordSchema = z.looseObject({
@@ -210,6 +242,18 @@ export const WorkoutRecordSchema = z.looseObject({
    * before has none, as one this copy cannot read.
    */
   splitOrder: SplitOrderSchema.optional().catch(undefined),
+  /**
+   * The lifts of its plan the lifter turned away, none of them trained: swapped by hand (`swap`) for
+   * the one named, skipped with others still to come (`skip`), or left out for comfort (`comfort`).
+   * What the app reads as a habit once it is one (`planning/turnedAway.ts`). `why` is a plain string,
+   * so a copy of the app from before a new one still reads the record; one that fails to read is
+   * dropped alone. Absent where nothing was, as in a record saved before.
+   */
+  turnedAway: z
+    .array(TurnedAwaySchema.nullable().catch(null))
+    .transform((lifts) => lifts.filter((lift) => lift !== null))
+    .optional()
+    .catch(undefined),
   /** Personal records set by this session, detected when it was saved. */
   prs: z.array(PersonalRecordSchema).default([]),
 });

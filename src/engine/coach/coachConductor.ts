@@ -66,6 +66,12 @@ import {
   describeRoute,
   detectStalls,
   emptyRoutes,
+  openedRoute,
+  shortOfSets,
+  stepAfter,
+  stepNumber,
+  waitedOut,
+  wentPast,
   type CoachRoute,
   type CoachRoutes,
   type StallDiagnosis,
@@ -93,6 +99,11 @@ import {
   stepUp,
 } from '../progression/progression';
 import {
+  coachSetWaits,
+  isShorterToday,
+  setsSettled,
+  withCoachSet,
+  type CoachSetRequest,
   MAX_WORKING_SETS,
   catchUpRefusal,
   keepsShortOfFailure,
@@ -147,6 +158,10 @@ export interface RouteRef {
   exerciseId: string;
   step: number;
   baselineE1rm: number;
+  /** The route takes its set more first (`CoachRoute.volumeFirst`): one opened by the tap does too. */
+  volumeFirst?: true;
+  /** The range a new rep range shifts the lift to, for as long as the step is tried (`trialsOf`). */
+  reps?: [number, number];
 }
 
 type CoachActionBase =
@@ -663,6 +678,10 @@ function sheetAction(
   if (sheetOf(input, entry).candidates.length === 0) return null;
   return { kind: 'alternatives', entryId: entry.id, label, ...(route ? { route } : {}) };
 }
+
+/** The sheet of a lift whose route has no step left. */
+const otherLift = (input: CoachInput, entry: WorkoutEntry, route?: RouteRef): CoachAction | null =>
+  sheetAction(input, entry, 'Pick a different exercise', route);
 
 /** A safety card's line where its lift's sheet has nothing to swap in. */
 const NO_SWAP_HERE = 'Nothing here swaps in for it today: skip it, or stop the set if it bites.';
@@ -2052,9 +2071,7 @@ function tipSignals(input: CoachInput): CoachSignal[] {
 
 /** Whether a route passed over a step it could not give (Maintenance 24). */
 function passedOver(route: CoachRoute): boolean {
-  return ROUTE_STEPS.some(
-    (_, index) => index < route.step && !route.applied.some((entry) => entry.step === index),
-  );
+  return ROUTE_STEPS.some((_, step) => wentPast(route, step));
 }
 
 /**
@@ -2152,29 +2169,40 @@ function routeAction(
   input: CoachInput,
   entry: WorkoutEntry | undefined,
   route: CoachRoute,
-): { action: CoachAction | null; explain: string; blocked?: boolean; taken?: boolean } {
+): {
+  action: CoachAction | null;
+  explain: string;
+  /** The step cannot be taken here: it is passed over, and the next is offered. */
+  blocked?: boolean;
+  /** The plan took it itself, or the day takes none: nothing to say today. */
+  taken?: boolean;
+} {
   const exercise = requireExercise(route.exerciseId);
   const units = input.profile.units;
-  const ref = { exerciseId: route.exerciseId, step: route.step, baselineE1rm: route.baselineE1rm };
+  const ref: RouteRef = {
+    exerciseId: route.exerciseId,
+    step: route.step,
+    baselineE1rm: route.baselineE1rm,
+    ...(route.volumeFirst ? { volumeFirst: true } : {}),
+  };
+  const number = stepNumber(route);
+  const policy = input.policy ?? coachingPolicy(input.profile.experience);
+  const tries = policy.exposuresPerRouteStep;
   // A finished workout cannot take a route step: the tap would record a step never applied.
   const usable = entry !== undefined && !started(input, entry) && input.status !== 'completed';
   const first = entry ? workingSets(entry).find((set) => set.kind === 'working') : undefined;
   const applied = route.applied.find((entry) => entry.step === route.step);
   if (applied && !route.exhausted) {
-    const policy = input.policy ?? coachingPolicy(input.profile.experience);
     return {
       action: null,
-      explain: `Step ${route.step + 1} is in place since ${new Date(applied.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}; the next ${policy.exposuresPerRouteStep} exposures decide whether it moved the max.`,
+      explain: `Step ${number} is in place since ${new Date(applied.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}; the next ${policy.exposuresPerRouteStep} exposures decide whether it moved the max.`,
     };
   }
   // An accessory's change is one alternative, named, for four weeks (Maintenance 27, item 49).
   const variety = entry && usable ? varietyOffer(input, exercise, entry, ref) : null;
   if (route.exhausted) {
     return {
-      action:
-        entry && usable
-          ? (variety ?? sheetAction(input, entry, 'Pick a different exercise', ref))
-          : null,
+      action: entry && usable ? (variety ?? otherLift(input, entry, ref)) : null,
       explain: passedOver(route)
         ? 'The steps taken did not move the max, and the others were passed over where the weights could not give them: change the exercise for this pattern for a block.'
         : 'Every step was tried without the max moving: change the exercise for this pattern for a block.',
@@ -2192,7 +2220,7 @@ function routeAction(
       ) {
         return {
           action: null,
-          explain: 'Step 1, a new rep range, needs weights this place does not make.',
+          explain: `Step ${number}, a new rep range, needs weights this place does not make.`,
           blocked: true,
         };
       }
@@ -2210,12 +2238,12 @@ function routeAction(
           entry && usable
             ? {
                 kind: 'recalibrate',
-                trigger: { type: 'rep-range', entryId: entry.id, reps },
-                label: `Shift to ${reps[0]}-${reps[1]} reps for two weeks`,
-                route: ref,
+                trigger: { type: 'rep-range', entryId: entry.id, reps, tried: true },
+                label: `Shift to ${reps[0]}-${reps[1]} reps for ${tries} sessions`,
+                route: { ...ref, reps },
               }
             : null,
-        explain: `Step 1: a different rep range gives the lift a new stimulus at the same effort.`,
+        explain: `Step ${number}: a different rep range gives the lift a new stimulus at the same effort.`,
       };
     }
     case 'variation':
@@ -2231,7 +2259,7 @@ function routeAction(
       ) {
         return {
           action: null,
-          explain: 'Step 2, a variation of the same pattern, has none that fits here.',
+          explain: `Step ${number}, a variation of the same pattern, has none that fits here.`,
           blocked: true,
         };
       }
@@ -2246,8 +2274,8 @@ function routeAction(
               })
             : null,
         explain: variety
-          ? 'Step 2: another exercise for the same muscle, at least as good for it, for four weeks; the plan looks again after.'
-          : 'Step 2: a variation of the same pattern moves the weak point without losing the lift.',
+          ? `Step ${number}: another exercise for the same muscle, at least as good for it, for four weeks; the plan looks again after.`
+          : `Step ${number}: a variation of the same pattern moves the weak point without losing the lift.`,
       };
     case 'deload': {
       const current = first?.targetWeight ?? null;
@@ -2257,7 +2285,7 @@ function routeAction(
       if (current !== null && lighter === null) {
         return {
           action: null,
-          explain: 'Step 3, a short deload, needs a lighter weight than this place makes.',
+          explain: `Step ${number}, a short deload, needs a lighter weight than this place makes.`,
           blocked: true,
         };
       }
@@ -2278,25 +2306,74 @@ function routeAction(
                 route: ref,
               }
             : null,
-        explain: 'Step 3: a short deload sheds fatigue that hides progress.',
+        explain: `Step ${number}: a short deload sheds fatigue that hides progress.`,
       };
     }
     case 'volume':
-    default:
+    default: {
+      const trigger = entry && usable ? setToTry(entry.id) : null;
+      const today = coachSetRequest(input);
+      const silent = { action: null, explain: '', taken: true };
+      if (trigger && setsSettled(today, trigger.entryId)) return silent;
+      // Where the day has no room for it without another muscle going short, the lift has as many as a
+      // plan gives, or its muscles hold at a push's sets, it is passed over: the days after have no more
+      // room. A day made easier, of an illness, shorter than its weekday usually is, or with the lift's
+      // muscles still resting takes no set more, and the step waits for one that does, but not for ever:
+      // a time to end by leaves nothing in the log, and who always ends early had a coach with no step.
+      const waits = trigger !== null && coachSetWaits(today, trigger.entryId);
+      const pushed = trigger !== null && !waits && addsToPush(input, trigger);
+      if (trigger && (waits || pushed || !withCoachSet(today, trigger.entryId))) {
+        const another = waits || (!pushed && isShorterToday(today));
+        const without = another ? waitedOut(route, input.history, policy) : null;
+        if (another && without === null) return silent;
+        const why = another
+          ? `today takes no set more, and ${without} sessions have gone by without it`
+          : pushed
+            ? 'its muscles hold at their sets while a lift is pushed'
+            : 'it has as many here as the day has room for with no muscle going short';
+        return {
+          action: null,
+          explain: `Step ${number}, a set more, is no step: ${why}.`,
+          blocked: true,
+        };
+      }
       return {
-        action:
-          entry && usable
-            ? {
-                kind: 'recalibrate',
-                trigger: { type: 'sets', entryId: entry.id, workingDelta: 1 },
-                label: 'Add a working set',
-                route: ref,
-              }
-            : null,
-        explain: 'Step 4: one more working set adds the volume a stalled lift often needs.',
+        action: trigger
+          ? {
+              kind: 'recalibrate',
+              trigger,
+              label: `Add a working set for ${tries} sessions`,
+              route: ref,
+            }
+          : null,
+        explain: `${
+          route.volumeFirst
+            ? `Step ${number}: one more working set. The muscles it trains have been well short of their weekly sets, where a set more does most.`
+            : `Step ${number}: one more working set adds the volume a stalled lift often needs.`
+        }${trigger ? " It is in today's plan and the lift's next one with room for it." : ''}`,
       };
+    }
   }
 }
+
+/** The change a coach's set more makes to today's plan. */
+const setToTry = (entryId: string) =>
+  ({ type: 'sets', entryId, workingDelta: 1, tried: true }) as const;
+
+/** What today's plan reads to say whether it has room for a coach's set more. */
+const coachSetRequest = (input: CoachInput): CoachSetRequest => ({
+  workout: input.workout,
+  completed: {
+    ...input.completed,
+    elapsedSeconds: input.elapsedSeconds ?? input.completed.elapsedSeconds,
+  },
+  constraints: input.constraints,
+  duration: input.duration,
+  history: input.history,
+  profile: input.profile,
+  resets: input.resets ?? null,
+  timestamp: input.now,
+});
 
 function plateauSignals(input: CoachInput, policy: CoachingPolicy): CoachSignal[] {
   const stalls = input.stalls ?? detectStalls(input.history, input.profile, policy);
@@ -2332,27 +2409,40 @@ function plateauSignals(input: CoachInput, policy: CoachingPolicy): CoachSignal[
       });
       continue;
     }
-    const route: CoachRoute = routes.routes[stall.exerciseId] ?? {
-      exerciseId: stall.exerciseId,
-      step: 0,
-      startedAt: input.now,
-      baselineE1rm: stall.latestE1rm,
-      applied: [],
-      exhausted: false,
-    };
+    const route: CoachRoute =
+      routes.routes[stall.exerciseId] ??
+      openedRoute(
+        stall.exerciseId,
+        stall.latestE1rm,
+        input.now,
+        shortOfSets(stall.exerciseId, input.profile, input.history, input.now),
+      );
     // A step the weights here cannot give (a new rep range or a deload), or a variation the place
     // has none of, is passed over: the next step is offered, and taking it moves the route on
     // (Maintenance 24; the review of the fix, 2026-10-31: each step passed over in turn).
     let shown = route;
     let offer = routeAction(input, entry, route);
     const passed: string[] = [];
-    while (offer.blocked && shown.step + 1 < ROUTE_STEPS.length) {
+    for (let next = stepAfter(shown); offer.blocked && next !== null; next = stepAfter(shown)) {
       passed.push(offer.explain);
-      shown = { ...shown, step: shown.step + 1 };
+      shown = { ...shown, step: next };
       offer = routeAction(input, entry, shown);
     }
+    // With the last one passed over too the route is at its end for the day: another lift, as after
+    // every step was tried, and no step marked as taken.
+    const ended = offer.blocked === true;
+    // The lift to push is not one to leave: its push has offers of its own.
+    if (ended && activePush(input.profile)?.exercise.id === stall.exerciseId) continue;
+    if (ended) {
+      passed.push(offer.explain);
+      const open = entry !== undefined && !started(input, entry) && input.status !== 'completed';
+      offer = {
+        action: open ? (varietyOffer(input, exercise, entry) ?? otherLift(input, entry)) : null,
+        explain: 'No step is left for it here: change the exercise for this pattern for a block.',
+      };
+    }
     if (passed.length > 0) {
-      offer = { action: offer.action, explain: [...passed, offer.explain].join(' ') };
+      offer = { ...offer, explain: [...passed, offer.explain].join(' ') };
     }
     if (offer.taken) continue;
     signals.push({
@@ -2364,7 +2454,11 @@ function plateauSignals(input: CoachInput, policy: CoachingPolicy): CoachSignal[
         : `${exercise.name} has stalled for ${stall.exposures} exposures${
             stall.effortUnknown < stall.exposures ? ' at the prescribed effort' : ''
           }`,
-      why: [stall.why[0] as string, `Route: ${describeRoute(shown)}.`, offer.explain],
+      why: [
+        stall.why[0] as string,
+        `Route: ${describeRoute(ended ? { ...shown, exhausted: true } : shown)}.`,
+        offer.explain,
+      ],
       action: offer.action,
       confidence: stall.effortUnknown === 0 ? 'high' : 'medium',
       severity: route.exhausted ? 3 : 2,
@@ -2440,9 +2534,12 @@ function styleSignals(input: CoachInput): CoachSignal[] {
  * included, whose sets the push sets.
  */
 export function addsToPushedMuscles(input: CoachInput, signal: CoachSignal): boolean {
+  return signal.action?.kind === 'recalibrate' && addsToPush(input, signal.action.trigger);
+}
+
+function addsToPush(input: CoachInput, trigger: RecalibrationTrigger): boolean {
   const active = activePush(input.profile);
-  const trigger = signal.action?.kind === 'recalibrate' ? signal.action.trigger : null;
-  if (!active || !trigger) return false;
+  if (!active) return false;
   const muscles = new Set<MuscleId>(active.exercise.primaryMuscles);
   const trains = (exerciseId: string | undefined) =>
     exerciseId !== undefined &&

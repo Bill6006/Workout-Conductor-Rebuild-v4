@@ -9,6 +9,7 @@ import type { StrengthMaxes } from '../progression/maxes';
 import { INDIRECT_SET_WEIGHT } from '../volume/weeklyVolume';
 import { allEntries, pushMarkOf, type GeneratedWorkout } from '../workout/types';
 import { generateWorkout } from '../workoutGenerator/generate';
+import { attendedWeeks, daysPlanned, sessionsAWeek, usualWeek, type UsualWeek } from './attendance';
 import { deloadInWeek, inDeloadWindow, type DeloadWindow } from './deload';
 import { focusSatisfiedBy, type CoachFocus } from './focus';
 import { swapIsPast, type LastingSwap } from './lastingSwaps';
@@ -58,6 +59,19 @@ export function readsDeload(
   return days.some((at) => read.includes(localWeekKey(at)) && inDeloadWindow(deload, at));
 }
 
+/**
+ * The sessions a week the numbers are read at: what the lifter's weeks usually hold
+ * (docs/research/adaptive-learning.md), or every one planned while those say so.
+ */
+export function weekReadAt({
+  profile,
+  history,
+  now,
+  resets,
+}: Pick<WeeksAheadInput, 'profile' | 'history' | 'now' | 'resets'>): UsualWeek {
+  return usualWeek(attendedWeeks(history, profile, now, resets ?? null), sessionsAWeek(profile));
+}
+
 function add(sets: WeeklySets, workout: GeneratedWorkout): void {
   for (const entry of allEntries(workout.blocks)) {
     const exercise = getExercise(entry.exerciseId);
@@ -86,18 +100,23 @@ function trained(at: string, workout: GeneratedWorkout): WorkoutRecord {
 
 /**
  * Each muscle's sets a week, averaged over `weeks` whole weeks from next Monday, the rest of this
- * one trained first; null where the schedule holds no day. It stops between the readings a day's
- * plan takes, so the screen that asks goes on between them.
+ * one trained first; null where the schedule holds no day. Each week holds the sessions the lifter's
+ * weeks usually do (`weekReadAt`), the last of them left out where they make fewer than planned: a
+ * session never trained gives nothing, and the split goes on from the last one that was. It stops
+ * between the readings a day's plan takes, so the screen that asks goes on between them.
  */
 export function* setsAhead(
   input: WeeksAheadInput,
   weeks = WEEKS_READ,
 ): Generator<undefined, WeeklySets | null, undefined> {
   const { profile, location, now } = input;
-  const { availableDays, weeklyFrequency } = profile.schedule;
-  if (availableDays.length === 0) return null;
-  const days = new Set(availableDays);
+  if (profile.schedule.availableDays.length === 0) return null;
   const read = { profile, location, resets: input.resets ?? null };
+  const days = new Set(daysPlanned(profile, input.history, now, read.resets));
+  const attended = attendedWeeks(input.history, profile, now, read.resets);
+  // A half a week, three sessions and four by turns, is each of them in turn.
+  const { made } = weekReadAt(input);
+  const held = (whole: number) => Math.round(made * (whole + 1)) - Math.round(made * whole);
   const total = Object.fromEntries(MUSCLE_IDS.map((muscle) => [muscle, 0])) as WeeklySets;
   let past: readonly WorkoutRecord[] = input.history;
   let focus = input.focus ?? null;
@@ -109,13 +128,15 @@ export function* setsAhead(
     if (week !== thisWeek && !seen.includes(week)) seen.push(week);
     if (seen.length > weeks) break;
     if (!days.has(localWeekday(at))) continue;
-    // With more days ticked than sessions a week, the first ones left, as the week ahead reads them.
+    // With more days ticked than sessions a week holds, the first ones left, as the week ahead reads
+    // them.
     const trainedOn = new Set(
       past
         .filter((record) => localWeekKey(record.startedAt) === week)
         .map((record) => localDayKey(record.startedAt)),
     );
-    if (trainedOn.has(localDayKey(at)) || trainedOn.size >= weeklyFrequency) continue;
+    const most = week === thisWeek ? Math.round(made) : held(seen.length - 1);
+    if (trainedOn.has(localDayKey(at)) || trainedOn.size >= most) continue;
     const swaps = (input.swaps ?? []).filter((swap) => !swapIsPast(swap, at));
     const deload = inDeloadWindow(input.deload, at) ? input.deload : null;
     yield;
@@ -125,7 +146,7 @@ export function* setsAhead(
     yield;
     const carry = deload
       ? null
-      : owedToday(weekModel({ ...read, history: past, now: at, focus, swaps, order }));
+      : owedToday(weekModel({ ...read, history: past, now: at, focus, swaps, order, attended }));
     yield;
     const workout = generateWorkout({
       ...read,

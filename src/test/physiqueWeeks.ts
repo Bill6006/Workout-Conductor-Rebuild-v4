@@ -215,7 +215,8 @@ export interface PlannedDay {
  * its target asks (`liftedAsPlanned`) and as long as planned, so the recovery windows read real sets
  * and real hours. A lifter who changes
  * physique runs this twice: the weeks before on one profile, the log they leave as the next start.
- * Each session starts at the minute of its day `minuteOf` gives: nine every morning, unless told.
+ * Each session starts at the minute of its day `minuteOf` gives: nine every morning, unless told. A day
+ * the lifter does not make (`makes`, Monday 0) leaves nothing.
  */
 export function plannedWeeks(
   profile: UserProfile,
@@ -224,12 +225,14 @@ export function plannedWeeks(
   from = 0,
   place: LocationProfile = GYM,
   minuteOf: () => number = () => 9 * 60,
+  makes: (day: number, week: number) => boolean = () => true,
 ): { days: PlannedDay[]; history: WorkoutRecord[] } {
   let history = [...start];
   const days: PlannedDay[] = [];
   for (let week = from; week < from + weeks; week += 1) {
     for (let day = 0; day < 7; day += 1) {
       if (!profile.schedule.availableDays.includes(WEEKDAYS[day]!)) continue;
+      if (!makes(day, week)) continue;
       const now = new Date(2026, 8, FIRST_MONDAY + week * 7 + day, 0, minuteOf()).toISOString();
       const order = splitOrder({ profile, location: place, history, now });
       const owed = owedToday(weekModel({ profile, location: place, history, now, order }));

@@ -18,10 +18,10 @@ import {
   PHYSIQUE_OPTIONS,
   PHYSIQUE_PLAN_DELOAD,
   PHYSIQUE_PLAN_NONE,
-  PHYSIQUE_PLAN_READ,
   PHYSIQUE_PLAN_WORKING,
   PHYSIQUE_RESEARCH,
   physiquePlanLine,
+  physiquePlanRead,
   physiqueRows,
 } from '../physiqueText';
 import type { PlannedSets } from '../usePlannedSets';
@@ -62,7 +62,11 @@ function PhysiqueSets({ profile, planned }: { profile: UserProfile; planned: Pla
         </tbody>
       </table>
       <p className={styles.summary} data-testid="physique-plan-read" aria-live="polite">
-        {read ? PHYSIQUE_PLAN_READ : planned.done ? PHYSIQUE_PLAN_NONE : PHYSIQUE_PLAN_WORKING}
+        {read
+          ? physiquePlanRead(planned.usual)
+          : planned.done
+            ? PHYSIQUE_PLAN_NONE
+            : PHYSIQUE_PLAN_WORKING}
         {read && planned.deload ? ` ${PHYSIQUE_PLAN_DELOAD}` : null}
       </p>
       {short ? (

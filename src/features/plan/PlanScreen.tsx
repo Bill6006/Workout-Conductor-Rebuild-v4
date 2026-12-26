@@ -8,6 +8,7 @@ import { useLook } from '../../core/look/useLook';
 import { useNow } from '../../core/time/clock';
 import { localDayKey } from '../../core/time/localDate';
 import { durationLabel } from '../../engine/duration/duration';
+import { attendedWeeks, ownDays, ownDaysText } from '../../engine/planning/attendance';
 import { formatWindow, inDeloadWindow, recommendDeload } from '../../engine/planning/deload';
 import { swapIsPast } from '../../engine/planning/lastingSwaps';
 import { describeFocus, planWeek, recoveryBalance } from '../../engine/planning/weeklyPlan';
@@ -79,14 +80,28 @@ export function PlanScreen() {
   const week = useMemo(
     () =>
       profile
-        ? planWeek(profile, location, state.history, nowIso, state.learnedResets, todayLength, {
+        ? planWeek(profile, location, state.readHistory, nowIso, state.learnedResets, todayLength, {
             order,
             carry,
           })
         : [],
-    [profile, location, state.history, nowIso, state.learnedResets, todayLength, order, carry],
+    [profile, location, state.readHistory, nowIso, state.learnedResets, todayLength, order, carry],
   );
   const orderLine = order ? splitOrderLine(order, week) : null;
+  // A day the lifter trains most weeks without having ticked it stands in the list for the ticked one
+  // it took over: the line says so, beside where the days are changed.
+  const movedDays = useMemo(
+    () =>
+      profile
+        ? ownDaysText(
+            ownDays(
+              attendedWeeks(state.readHistory, profile, nowIso, state.learnedResets),
+              profile,
+            ),
+          )
+        : null,
+    [profile, state.readHistory, nowIso, state.learnedResets],
+  );
   const coverage = useMemo(
     () =>
       profile
@@ -115,8 +130,8 @@ export function PlanScreen() {
     if (!profile) return null;
     // Fatigue reads logged reserve as the rules do (Maintenance 27, item 43).
     const fatigue = interpretFatigue(state.readHistory, nowIso);
-    return recommendDeload(state.readHistory, fatigue, profile, nowIso);
-  }, [profile, state.readHistory, nowIso]);
+    return recommendDeload(state.readHistory, fatigue, profile, nowIso, resets);
+  }, [profile, state.readHistory, nowIso, resets]);
   const [savedName, setSavedName] = useState('');
   // "#/plan/places" brings the places card into view: Settings links to it.
   const section = useHashSection();
@@ -144,6 +159,11 @@ export function PlanScreen() {
             >
               Change days ›
             </a>
+          </p>
+        ) : null}
+        {movedDays ? (
+          <p className={styles.status} data-testid="plan-moved-days">
+            {movedDays}
           </p>
         ) : null}
         {week.length === 0 ? (
@@ -268,7 +288,7 @@ export function PlanScreen() {
               <strong>
                 {to.name} in place of {from.name}
               </strong>
-              : your swap until{' '}
+              : {swap.learned ? 'the swap you keep making, for you until' : 'your swap until'}{' '}
               {new Date(swap.until).toLocaleDateString('en-US', {
                 weekday: 'short',
                 month: 'short',

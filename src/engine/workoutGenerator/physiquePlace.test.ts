@@ -166,6 +166,8 @@ function given(
       held: () => false,
       closed: false,
       chosen: () => false,
+      ownCount: () => false,
+      keptFew: () => false,
       kept: () => false,
       begun: false,
       tooSoon: () => new Set(),
@@ -203,6 +205,26 @@ const pushdownFor = (muscle: MuscleId, sets: number, to?: number): PlaceGiven =>
   for: muscle,
   sets,
   ...(to === undefined ? {} : { to }),
+});
+
+describe('a lift at a set count of the lifter’s own', () => {
+  const at = (id: string) => ({ ownCount: (entry: WorkoutEntry) => entry.exerciseId === id });
+  const few = (id: string) => ({ ...at(id), keptFew: at(id).ownCount });
+
+  it('gives no place: the next that may give it does', () => {
+    const day = given(upperDay(), { 'side-delts': 3 }, at(PUSHDOWN));
+    expect(day.lifts[PUSHDOWN]).toBe(3);
+    expect(day.places.map((place) => place.from)).not.toContain(PUSHDOWN);
+  });
+
+  it('takes the sets of one where they keep adding to it, and none where they keep it at fewer', () => {
+    const before = given(withRaise(), { 'side-delts': 6 });
+    expect(before.lifts['cable-lateral-raise']).toBeGreaterThan(3);
+    const adding = given(withRaise(), { 'side-delts': 6 }, at('cable-lateral-raise'));
+    expect(adding.lifts).toEqual(before.lifts);
+    const keeping = given(withRaise(), { 'side-delts': 6 }, few('cable-lateral-raise'));
+    expect(keeping.lifts['cable-lateral-raise']).toBe(3);
+  });
 });
 
 describe('a place given to a muscle the physique names', () => {

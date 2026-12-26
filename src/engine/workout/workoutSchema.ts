@@ -77,6 +77,31 @@ const EntryProgressionSchema = z.looseObject({
 // dropped rather than refused, the sets then the lift's own.
 const CarriedSchema = z.number().int().min(1).optional().catch(undefined);
 const CarriedForSchema = z.array(z.enum(MUSCLE_IDS)).optional().catch(undefined);
+/** What some of them are for, where not the week (`givenOn`): unreadable, they are the week's. */
+const AsksSchema = z
+  .looseObject({
+    own: z.number().int().min(1).optional().catch(undefined),
+    coach: z.literal(true).optional().catch(undefined),
+  })
+  .optional()
+  .catch(undefined);
+const GivenSetSchema = z.number().int().min(0);
+
+/** What a lift showed before its lifter changed it (`ManualEdits.from`): dropped alone when unreadable. */
+const ShownBeforeSchema = z
+  .looseObject({
+    sets: z.number().int().min(0).max(20).optional().catch(undefined),
+    given: z
+      .looseObject({ own: GivenSetSchema, coach: GivenSetSchema, week: GivenSetSchema })
+      .optional()
+      .catch(undefined),
+    reps: z
+      .tuple([z.number().int().min(0), z.number().int().min(0)])
+      .optional()
+      .catch(undefined),
+  })
+  .optional()
+  .catch(undefined);
 
 // The lift as the plan had it under an ease (a hard start's, Maintenance 26, the sixth pass of
 // item 42; the lighter option's, Maintenance 33): dropped when unreadable.
@@ -99,6 +124,7 @@ const EasedRecordSchema = z.looseObject({
           reps: z.boolean().optional(),
           sets: z.boolean().optional(),
           rest: z.boolean().optional(),
+          from: ShownBeforeSchema,
         })
         .optional(),
       blockRest: z.number().min(0).optional(),
@@ -108,6 +134,7 @@ const EasedRecordSchema = z.looseObject({
   // The week's sets among them, as on the lift.
   carried: CarriedSchema,
   carriedFor: CarriedForSchema,
+  asks: AsksSchema,
   // Under way: kept for good (the eighth pass).
   kept: z.boolean().optional().catch(undefined),
   // The lighter option's (Maintenance 33, the fifth review): a record before has none.
@@ -143,12 +170,18 @@ export const WorkoutEntrySchema = z.looseObject({
   // The sets the week's need gave the lift (Maintenance 34).
   carried: CarriedSchema,
   carriedFor: CarriedForSchema,
+  // Those of them its lifter or a coach's step asks for (docs/research/adaptive-learning.md).
+  asks: AsksSchema,
   // A set moved for the Physique Goal: on the lift that took it, the lifts that gave; on the lift
   // that gave, where it went. Optional, each dropped alone rather than refused: the next change
   // then settles the two lifts (`settleGiven`), the set staying where it is or going back.
   carriedFrom: z.array(z.string().min(1)).optional().catch(undefined),
   gave: z
-    .looseObject({ to: z.string().min(1), for: z.enum(MUSCLE_IDS) })
+    .looseObject({
+      to: z.string().min(1),
+      for: z.enum(MUSCLE_IDS),
+      by: z.enum(['own', 'coach']).optional().catch(undefined),
+    })
     .optional()
     .catch(undefined),
   progression: EntryProgressionSchema.optional().catch(undefined),
@@ -161,6 +194,7 @@ export const WorkoutEntrySchema = z.looseObject({
       reps: z.boolean().optional(),
       sets: z.boolean().optional(),
       rest: z.boolean().optional(),
+      from: ShownBeforeSchema,
     })
     .optional(),
   // Stopped at its logged sets where the place could not equip it, and the working sets it

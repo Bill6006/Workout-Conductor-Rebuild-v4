@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MUSCLE_IDS, type MuscleId } from '../../catalog/muscles/muscles';
+import { addLocalDays } from '../../core/time/localDate';
 import type { UserProfile, Weekday } from '../../core/validation/profile';
 import {
   GYM,
@@ -9,7 +10,19 @@ import {
   plannedWeeks,
   withPhysiqueGoal,
 } from '../../test/physiqueWeeks';
-import { WEEKS_READ, setsAhead, type WeeksAheadInput, type WeeklySets } from './weeksAhead';
+import { attendedWeeks } from './attendance';
+import {
+  WEEKS_READ,
+  setsAhead,
+  weekReadAt,
+  type WeeksAheadInput,
+  type WeeklySets,
+} from './weeksAhead';
+
+vi.mock('./attendance', async (original) => {
+  const real = await original<typeof import('./attendance')>();
+  return { ...real, attendedWeeks: vi.fn(real.attendedWeeks) };
+});
 
 /**
  * What the lifter's own plan gives each muscle a week (docs/research/physique-delivery.md): the next
@@ -36,6 +49,13 @@ function read(input: WeeksAheadInput, weeks?: number) {
 }
 /** It stops three times for each session it plans: after the order, the need, and the one before. */
 const sessionsIn = (input: WeeksAheadInput, weeks?: number) => read(input, weeks).stops / 3;
+
+/** Weeks of a lifter who makes only some of their days, Monday 0, and the Monday after them. */
+function weeksMade(count: number, makes: (day: number, week: number) => boolean) {
+  const made = plannedWeeks(taper, count, [], 0, GYM, undefined, makes);
+  const [first] = made.days;
+  return { ...made, next: addLocalDays(first!.now, 7 * count) };
+}
 
 describe('the sets a week the lifter’s own plan gives', () => {
   it('are the next three whole weeks’ average, each day planned and trained as the app plans it', () => {
@@ -84,6 +104,39 @@ describe('the sets a week the lifter’s own plan gives', () => {
     expect(sessionsIn(from(taper, tuesday!.before, monday!.now))).toBe(15);
     // On the week's last day, all of it trained, the three weeks alone are left.
     expect(sessionsIn(from(taper, history, days[days.length - 1]!.now))).toBe(12);
+  });
+
+  it('hold the sessions the lifter’s weeks usually do, the split going on from the last one made', () => {
+    // Monday, Tuesday and Thursday trained and Friday never, for nine weeks: three a week.
+    const seldom = weeksMade(9, (day) => day !== 4);
+    const { sets, stops } = read(from(taper, seldom.history, seldom.next));
+    expect(weekReadAt(from(taper, seldom.history, seldom.next))).toEqual({ made: 3, of: 4 });
+    // This week's three and three weeks of three; and as those nine weeks went on giving.
+    expect(stops / 3).toBe(12);
+    const made = weeksMade(13, (day) => day !== 4);
+    const ahead = made.days.filter((day) => day.week >= 10);
+    for (const muscle of MUSCLE_IDS)
+      expect(sets![muscle], muscle).toBeCloseTo(averageSets(ahead, muscle), 10);
+    // Every session of it, for a lifter who makes them all.
+    const kept = weeksMade(4, () => true);
+    expect(weekReadAt(from(taper, kept.history, kept.next))).toEqual({ made: 4, of: 4 });
+    expect(sessionsIn(from(taper, kept.history, kept.next))).toBe(16);
+  });
+
+  it('read how often the lifter trains from their log alone, never from the weeks they plan', () => {
+    const seldom = weeksMade(4, (day) => day !== 4);
+    vi.mocked(attendedWeeks).mockClear();
+    read(from(taper, seldom.history, seldom.next));
+    const logs = vi.mocked(attendedWeeks).mock.calls.map(([history]) => history.length);
+    expect(new Set(logs)).toEqual(new Set([seldom.history.length]));
+  });
+
+  it('hold three sessions and four by turns for a lifter who makes a half more than three', () => {
+    // The last session made every other week.
+    const by = weeksMade(9, (day, week) => day !== 4 || week % 2 === 0);
+    expect(weekReadAt(from(taper, by.history, by.next))).toEqual({ made: 3.5, of: 4 });
+    // This week's four, then four, three and four.
+    expect(sessionsIn(from(taper, by.history, by.next))).toBe(15);
   });
 
   it('train no more sessions a week than the lifter means to, however many days are ticked', () => {

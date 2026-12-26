@@ -65,6 +65,8 @@ async function lifter(now: () => string = () => TEST_NOW) {
     );
   return { store, profile, hook };
 }
+/** Every session of the week, for a lifter with no log to say otherwise. */
+const usual = { made: 4, of: 4 };
 const later = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 describe('the plan’s own sets for the card', () => {
@@ -79,7 +81,13 @@ describe('the plan’s own sets for the card', () => {
   it('are worked out once the row is open a moment: with the physique first, then without', async () => {
     const { hook } = await lifter();
     const { result } = hook();
-    expect(result.current).toEqual({ withIt: null, without: null, done: false, deload: false });
+    expect(result.current).toEqual({
+      withIt: null,
+      without: null,
+      done: false,
+      deload: false,
+      usual,
+    });
     // An edit is saved within this time: a choice just made is planned once.
     await later(500);
     expect(run.asked).toEqual([]);
@@ -90,6 +98,7 @@ describe('the plan’s own sets for the card', () => {
       without: each(8),
       done: true,
       deload: false,
+      usual,
     });
   });
 
@@ -113,6 +122,7 @@ describe('the plan’s own sets for the card', () => {
       without: null,
       done: true,
       deload: false,
+      usual: null,
     });
     const balanced = hook({ profile: { ...profile, physique: undefined }, open: true });
     await later(3_000);
@@ -182,7 +192,13 @@ describe('the plan’s own sets for the card', () => {
     const { result, rerender } = hook();
     await later(3_000);
     rerender({ profile: { ...profile, physique: { goal: 'upper-body' } }, open: true });
-    expect(result.current).toEqual({ withIt: null, without: each(8), done: false, deload: false });
+    expect(result.current).toEqual({
+      withIt: null,
+      without: each(8),
+      done: false,
+      deload: false,
+      usual,
+    });
     await later(3_000);
     expect(run.asked).toEqual(['with it', 'without', 'with it']);
     expect(result.current.done).toBe(true);
@@ -197,14 +213,27 @@ describe('the plan’s own sets for the card', () => {
       without: each(8),
       done: true,
       deload: false,
+      usual,
     });
     // From next Monday: the first of the weeks read.
     const window = { startsAt: addLocalDays(TEST_NOW, 7), endsAt: addLocalDays(TEST_NOW, 14) };
     await act(() => store.planDeloadWeek({ recommended: true, window, reasons: [] }));
-    expect(result.current).toEqual({ withIt: null, without: null, done: false, deload: true });
+    expect(result.current).toEqual({
+      withIt: null,
+      without: null,
+      done: false,
+      deload: true,
+      usual,
+    });
     await later(3_000);
     expect(run.asked).toHaveLength(4);
-    expect(result.current).toEqual({ withIt: each(9), without: each(8), done: true, deload: true });
+    expect(result.current).toEqual({
+      withIt: each(9),
+      without: each(8),
+      done: true,
+      deload: true,
+      usual,
+    });
   });
 
   it('say so where no plan can be read, and leave the screen standing', async () => {
@@ -212,6 +241,12 @@ describe('the plan’s own sets for the card', () => {
     const { hook } = await lifter();
     const { result } = hook();
     await later(4_000);
-    expect(result.current).toEqual({ withIt: null, without: null, done: true, deload: false });
+    expect(result.current).toEqual({
+      withIt: null,
+      without: null,
+      done: true,
+      deload: false,
+      usual,
+    });
   });
 });

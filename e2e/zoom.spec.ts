@@ -96,7 +96,7 @@ test.describe("Settings' learned row (the owner, 2026-11-02)", () => {
     await page.goto('./#/settings');
     const summary = page
       .getByTestId('row-learned')
-      .getByText('Pace, recovery, habit, lift curves, reserve, pain and declined offers', {
+      .getByText('Pace, recovery, weeks, habit, changes, lift curves, reserve, pain and offers', {
         exact: true,
       });
     await expect(summary).toBeVisible();

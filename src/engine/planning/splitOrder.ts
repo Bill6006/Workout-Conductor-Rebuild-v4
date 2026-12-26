@@ -6,7 +6,7 @@ import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import { addLocalDays, localDayKey, localWeekday } from '../../core/time/localDate';
 import type { LearnedResets } from '../learned/resets';
 import {
-  learnedWindows,
+  learnedRecovery,
   recoveryWindows,
   tooSoonToday,
   windowsOfEach,
@@ -270,7 +270,8 @@ const legsOf = (day: PlannedWorkout, sessionOf: SessionLegs): LegDay =>
  * days trained no lower day in six weeks). It holds while the split's latest session was trained in
  * it, the schedule is the one it was read for (the re-check: saved on Tuesday for other days, an order
  * held its Thursday upper day and the week had no lower day), and each of its days after that session
- * is still a day the plan has, with the split's session: a day of it gone by untrained is none. Else
+ * is still a day the plan has, with the split's session: a day of it gone by untrained is none, and nor
+ * is one read before today was one of the lifter's own days (`standsIn`): it has no session for it. Else
  * none, and the next order is read afresh.
  */
 function heldOrder(
@@ -294,6 +295,7 @@ function heldOrder(
   const ahead = order.days.filter((day) => day.day > trained);
   if (ahead.length === 0) return null;
   const days = new Set(planned.map((day) => localDayKey(day.date)));
+  if (planned[0]?.offset === 0 && !ahead.some((day) => day.day === localDayKey(now))) return null;
   const split = new Set(splitFor(profile).map((template) => template.id));
   if (ahead.some((day) => !days.has(day.day) || !split.has(day.templateId))) return null;
   return copyOrder(order);
@@ -303,7 +305,7 @@ function heldOrder(
 export function readWeek(
   planned: readonly PlannedWorkout[],
   history: readonly WorkoutRecord[],
-  learned: ReturnType<typeof learnedWindows>,
+  learned: ReturnType<typeof learnedRecovery>,
   next: DayAfter,
 ): OrderRead {
   const own = windowsOfEach(
@@ -351,7 +353,7 @@ export function splitOrder(input: SplitOrderInput): SplitOrder | null {
   if (held) return held;
   const templates = planned.map((day) => day.workout.templateId);
   if (planned.length < 2) return null;
-  const learned = learnedWindows(history, resets);
+  const learned = learnedRecovery(history, resets);
   const own = windowsOfEach(
     history,
     planned.map((day) => liftedAsPlanned(day.date, day.workout)),

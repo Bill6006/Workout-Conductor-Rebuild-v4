@@ -6,7 +6,8 @@ import type { WorkoutRecord } from '../../core/validation/workoutRecord';
 import { RECORD_NOW } from '../../test/records';
 import { buildConflictContext } from '../conflicts/context';
 import { sessionConflictContext } from '../workoutGenerator/generate';
-import { changedRecently, goneFlat, isAccessory, varietyFor } from './variety';
+import { plannedId } from '../workout/planned';
+import { changedRecently, goingUp, goneFlat, isAccessory, varietyFor } from './variety';
 
 /**
  * Maintenance 27, the owner's item 49: variety for accessories where it helps. One alternative for
@@ -209,5 +210,49 @@ describe('a recent change', () => {
         RECORD_NOW,
       ),
     ).toBe(true);
+  });
+});
+
+describe('a lift going up when it was last done', () => {
+  const lift = 'ez-bar-curl';
+  /** A session every `apart` days, the last `ago` days back, at these weights. */
+  const run = (weights: readonly number[], ago = 0, apart = 7) =>
+    weights.map((weight, index) =>
+      session(ago + (weights.length - 1 - index) * apart, lift, weight),
+    );
+
+  it('is one whose line rises by more than it swings from day to day', () => {
+    expect(goingUp(run([50, 50, 52.5, 52.5, 55, 55]), lift)).toBe(true);
+    expect(goingUp(run([50, 50, 50, 50, 50, 50]), lift)).toBe(false);
+    expect(goingUp(run([60, 57.5, 57.5, 55, 55, 52.5]), lift)).toBe(false);
+    // Up and down by a tenth a session: the last a little higher says nothing yet.
+    expect(goingUp(run([50, 55, 47.5, 55, 47.5, 55]), lift)).toBe(false);
+    expect(goingUp(run([50, 50, 52.5, 52.5, 55, 55]), 'cable-curl')).toBe(false);
+    expect(goingUp([], lift)).toBe(false);
+  });
+
+  it('takes six sessions over four weeks', () => {
+    expect(goingUp(run([50, 51, 52, 53, 54]), lift)).toBe(false);
+    expect(goingUp(run([50, 51, 52, 53, 54, 55], 0, 4), lift)).toBe(false);
+    expect(goingUp(run([50, 51, 52, 53, 54, 55], 0, 6), lift)).toBe(true);
+  });
+
+  it('is read at its last session, however long ago, from the twelve weeks up to it', () => {
+    expect(goingUp(run([50, 50, 52.5, 52.5, 55, 55], 60), lift)).toBe(true);
+    // Went up last spring and has stood still since: it is not going up.
+    const still = [...run([40, 42.5, 45, 47.5, 50, 52.5], 91), ...run(Array(12).fill(55), 0)];
+    expect(goingUp(still, lift)).toBe(false);
+  });
+
+  it('starts again after a break, whose way back up is no gain', () => {
+    const before = run([50, 52.5, 55, 57.5, 60, 62.5], 70);
+    expect(goingUp(before, lift)).toBe(true);
+    expect(goingUp([...before, ...run([50, 55, 60], 0)], lift)).toBe(false);
+  });
+
+  it('reads no plan made ahead', () => {
+    const trained = run([50, 50, 50, 50, 50, 50]);
+    const ahead = run([60, 70, 80], -21).map((one) => ({ ...one, id: plannedId(one.startedAt) }));
+    expect(goingUp([...trained, ...ahead], lift)).toBe(false);
   });
 });

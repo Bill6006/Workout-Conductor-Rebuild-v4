@@ -42,9 +42,19 @@ export const RECOVERY = {
 /** What a learned window rests on and how far it may move (`RULES`). */
 export const LEARNING = {
   LEAST: RULES.learnLeast.value,
-  SAME: RULES.learnSame.value,
-  SLOWER: RULES.learnSlower.value,
-  STEP_HOURS: RULES.learnStep.value,
+  LEAST_DAYS: RULES.learnLeastDays.value,
+  /** How far performance falls right after the work, and how fast it comes back over a window. */
+  DIP: RULES.learnDip.value,
+  RETURN: RULES.learnReturn.value,
+  /** How far lifters differ, and how far a reading and the level all of them share vary. */
+  SPREAD: RULES.learnSpread.value,
+  NOISE: RULES.learnNoise.value,
+  LEVEL: RULES.learnLevel.value,
+  /** The furthest one reading counts from its level, either way. */
+  FURTHEST: RULES.learnFurthest.value,
+  STEPS: RULES.learnSteps.value,
+  /** Weeks of readings, back from the newest. */
+  WEEKS: RULES.learnWeeks.value,
   LEAST_HOURS: RULES.learnLeastHours.value,
   MOST_HOURS: RULES.learnMostHours.value,
   LEAST_SHARE: RULES.learnLeastShare.value,
@@ -92,14 +102,15 @@ export interface RecoveryWindow {
   reasons: string[];
 }
 
-/** What a muscle's own sessions taught of its window (`learnedWindows`). */
-export interface LearnedWindow {
-  muscle: MuscleId;
-  /** Hours the window moves: half a day shorter, longer, or none yet. */
-  shift: number;
-  /** Sessions read: hard work back inside the window before, and after it. */
+/** What the lifter's own sessions taught of their recovery (`learnedRecovery`). */
+export interface LearnedRecovery {
+  /** Every window's length against its estimate: under 1 is sooner, over 1 later. */
+  factor: number;
+  /** The lifts it was read from: done again inside the window before, and after it. */
   early: number;
   rested: number;
+  /** Whether those done again early are enough, on days enough, to move a window by. */
+  enough: boolean;
 }
 
 /** What else the windows read. */
@@ -113,7 +124,7 @@ export interface RecoveryContext {
   /** What the lifter reset: the learned windows read only what was logged after. */
   resets?: Pick<LearnedResets, 'recovery'> | null;
   /** What the lifter's sessions taught, read once by a caller that reads the windows often. */
-  learned?: ReadonlyMap<MuscleId, LearnedWindow>;
+  learned?: LearnedRecovery;
 }
 
 /**
@@ -193,7 +204,7 @@ export function recoveryWindows(
   context: RecoveryContext = {},
 ): Map<MuscleId, RecoveryWindow> {
   const index = exposureIndex(history);
-  const learned = context.learned ?? learnedWindows(history, context.resets ?? null);
+  const learned = context.learned ?? learnedRecovery(history, context.resets ?? null);
   const layer = wholeBodyLayer(history, context);
   const windows = new Map<MuscleId, RecoveryWindow>();
   for (const muscle of MUSCLE_IDS) {
@@ -212,21 +223,15 @@ export function recoveryWindows(
   return windows;
 }
 
-/** A window moved by what the muscle's own sessions taught, a copy: the estimate stays as it was. */
-function shifted(
-  estimate: RecoveryWindow,
-  learned: ReadonlyMap<MuscleId, LearnedWindow>,
-): RecoveryWindow {
+/** A window moved by what the lifter's own sessions taught, a copy: the estimate stays as it was. */
+function shifted(estimate: RecoveryWindow, learned: LearnedRecovery): RecoveryWindow {
   const window = { ...estimate, reasons: [...estimate.reasons] };
-  const shift = learned.get(window.muscle)?.shift ?? 0;
-  if (shift !== 0) {
-    const hours = withinBounds(window.prior + shift, window.prior);
-    if (hours !== window.hours) {
-      window.reasons.push(
-        `your own sessions: ${Math.abs(hours - window.hours)} h ${hours < window.hours ? 'less' : 'more'}`,
-      );
-      window.hours = hours;
-    }
+  const hours = withinBounds(Math.round(window.prior * learned.factor), window.prior);
+  if (hours !== window.hours) {
+    window.reasons.push(
+      `your own sessions: ${Math.abs(hours - window.hours)} h ${hours < window.hours ? 'less' : 'more'}`,
+    );
+    window.hours = hours;
   }
   return window;
 }
@@ -244,7 +249,7 @@ export function windowsOfEach(
   context: Pick<RecoveryContext, 'learned' | 'resets'> = {},
 ): Map<MuscleId, RecoveryWindow>[] {
   const lifts = liftTimesOf([...history, ...sessions]);
-  const learned = context.learned ?? learnedWindows(history, context.resets ?? null);
+  const learned = context.learned ?? learnedRecovery(history, context.resets ?? null);
   return sessions.map((record) => {
     const windows = new Map<MuscleId, RecoveryWindow>();
     for (const muscle of MUSCLE_IDS) {
@@ -517,8 +522,8 @@ interface ExposureIndex {
   firsts: Map<string, FirstRead[]>;
   /** The rested sessions' first sets read, by lift and time. */
   rested: Map<string, readonly AskedRead[]>;
-  /** What each muscle's sessions taught, by the reset read after (`learnedWindows`). */
-  learned: Map<string, ReadonlyMap<MuscleId, LearnedWindow>>;
+  /** What the sessions taught, by the reset read after (`learnedRecovery`). */
+  learned: Map<string, LearnedRecovery>;
   /** What the history held when read: an array grown in place is read again. */
   signature: string;
 }
@@ -566,19 +571,31 @@ function exposureIndex(history: readonly WorkoutRecord[]): ExposureIndex {
 }
 
 /**
- * Whether each of a lift's prime movers was outside its window when a session began: the windows
- * the sessions before it set, as estimated then.
+ * How much of its prime movers' windows had run when a session began, as a share: 1 at the end of the
+ * one with the most still to run, of all those the sessions before it set, as estimated then. Null
+ * where none was set. Any earlier window still running counts, not only the newest one (the fresh
+ * review before shipping Maintenance 33).
  */
-function restedAt(exercise: CatalogExercise, record: WorkoutRecord, index: ExposureIndex): boolean {
-  const start = Date.parse(record.startedAt);
+function windowRunAt(
+  exercise: CatalogExercise,
+  start: number,
+  index: ExposureIndex,
+): number | null {
+  let least: number | null = null;
   for (const muscle of exercise.primaryMuscles) {
     for (const item of index.windows.get(muscle) ?? []) {
       if (item.time >= start) break;
-      // Inside any earlier window still running, not only the newest one (the fresh review).
-      if ((start - item.time) / HOUR_MS < item.window.prior) return false;
+      const run = (start - item.time) / HOUR_MS / item.window.prior;
+      if (least === null || run < least) least = run;
     }
   }
-  return true;
+  return least;
+}
+
+/** Whether each of a lift's prime movers was outside its window when a session began. */
+function restedAt(exercise: CatalogExercise, record: WorkoutRecord, index: ExposureIndex): boolean {
+  const run = windowRunAt(exercise, Date.parse(record.startedAt), index);
+  return run === null || run >= 1;
 }
 
 /**
@@ -624,13 +641,8 @@ export function againstRested(
 ): number | null {
   const shares = restedReads(exerciseId, history, before)
     .map((earlier) => againstEarlier(read, earlier))
-    .filter((share): share is number => share !== null)
-    .sort((a, b) => a - b);
-  if (shares.length < FIRST_SET.RESTED_LEAST) return null;
-  const middle = Math.floor(shares.length / 2);
-  return shares.length % 2 === 1
-    ? (shares[middle] as number)
-    : ((shares[middle - 1] as number) + (shares[middle] as number)) / 2;
+    .filter((share): share is number => share !== null);
+  return shares.length < FIRST_SET.RESTED_LEAST ? null : middleOf(shares);
 }
 
 /**
@@ -696,61 +708,136 @@ function easierDaysBefore(
 }
 
 /**
- * What each muscle's own sessions teach of its window (recovery-time-course.md, "Learning R",
- * modelled on Bayesian individualisation, 27967274): each session with hard work for it as a prime
- * mover is early (back inside the window the session before set) or rested, and its lifts' first
- * sets are read against each lift's rested sessions (`againstRested`), each against what it asked,
- * so a day the plan asked less (a deload, a lift later in the session) lifted as asked teaches
- * nothing slower. After five of each: early sessions within 2% of the rested ones, half a day
- * shorter; 5% or more under them, half a day longer. Days ill or after a short night are left out,
- * and so is what came before a reset of the learned windows.
+ * A first set against the lift's last rested sessions that asked the same of it, load, reps and
+ * reserve: the middle of its shares of them, as lifted; null where none did. What the learning reads.
+ * A set the plan asked less of (a deload, a lift later in the session) reads as met or as missed,
+ * which hides a tired day the plan had already made lighter: on lifters simulated on the app's own
+ * plans, reading those too had every one of them back a fifth sooner than they were.
  */
-export function learnedWindows(
+function againstSameAsk(
+  read: AskedRead,
+  exerciseId: string,
+  history: readonly WorkoutRecord[],
+  before: string,
+): number | null {
+  return middleOf(
+    restedReads(exerciseId, history, before)
+      .filter((earlier) => earlier.ask === read.ask)
+      .map((earlier) => read.lifted / earlier.lifted),
+  );
+}
+
+/** The middle of some numbers, the mean of the two in the middle for an even count; null for none. */
+function middleOf(values: readonly number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1
+    ? (sorted[middle] as number)
+    : ((sorted[middle - 1] as number) + (sorted[middle] as number)) / 2;
+}
+
+/**
+ * What the lifter's own sessions teach of their recovery (recovery-time-course.md, "Learning R",
+ * modelled on Bayesian individualisation, 27967274): each lift whose prime movers had worked hard
+ * before, its first set, one done hard, read against the lift's rested sessions that asked the same
+ * (`againstSameAsk`), by how much of the window had run. Every lift's readings of the last half year
+ * are read together, as one number for the lifter (`recoveryFactor`). Days ill or after a short night
+ * are left out, and so is what came before a reset.
+ *
+ * Until docs/research/adaptive-learning.md each muscle moved its own window half a day either way
+ * after five sessions of each kind. On simulated lifters that was no nearer the truth than the
+ * estimate alone, in two months or in ten: five readings of each are mostly the days' own ups and
+ * downs. A muscle's own recovery hardly repeats from one time to the next (17194226: 20 to 70% of
+ * lifters), where all of them together do (80%).
+ */
+export function learnedRecovery(
   history: readonly WorkoutRecord[],
   resets: Pick<LearnedResets, 'recovery'> | null = null,
-): ReadonlyMap<MuscleId, LearnedWindow> {
-  const from = resets?.recovery ? Date.parse(resets.recovery) : -Infinity;
+): LearnedRecovery {
   const index = exposureIndex(history);
   const kept = index.learned.get(resets?.recovery ?? '');
   if (kept) return kept;
-  const learned = new Map<MuscleId, LearnedWindow>();
-  for (const muscle of MUSCLE_IDS) {
-    const early: number[] = [];
-    const rested: number[] = [];
-    const before: RecoveryWindow[] = [];
-    for (const { record, window } of index.windows.get(muscle) ?? []) {
-      const earlier = [...before];
-      before.push(window);
-      if (earlier.length === 0 || Date.parse(record.startedAt) < from || offDay(record)) continue;
-      const ratios = record.entries.flatMap((entry) => {
-        const exercise = getExercise(entry.exerciseId);
-        if (!exercise?.primaryMuscles.includes(muscle) || !entry.sets.some(isHard)) return [];
-        const read = firstSetReadIn(record, entry.exerciseId);
-        const share =
-          read === null ? null : againstRested(read, entry.exerciseId, history, record.startedAt);
-        return share === null ? [] : [share];
-      });
-      if (ratios.length === 0) continue;
-      const ratio = ratios.reduce((sum, value) => sum + value, 0) / ratios.length;
-      // Early inside any earlier window still running, not only the last one (the fresh review).
-      const start = Date.parse(record.startedAt);
-      const inside = earlier.some((last) => (start - Date.parse(last.at)) / HOUR_MS < last.prior);
-      (inside ? early : rested).push(ratio);
-    }
-    const mean = (values: number[]) =>
-      values.reduce((sum, value) => sum + value, 0) / values.length;
-    let shift = 0;
-    if (early.length >= LEARNING.LEAST && rested.length >= LEARNING.LEAST) {
-      const fell = (mean(rested) - mean(early)) / mean(rested);
-      if (fell <= LEARNING.SAME) shift = -LEARNING.STEP_HOURS;
-      else if (fell >= LEARNING.SLOWER) shift = LEARNING.STEP_HOURS;
-    }
-    if (early.length > 0 || rested.length > 0) {
-      learned.set(muscle, { muscle, shift, early: early.length, rested: rested.length });
+  let from = resets?.recovery ? Date.parse(resets.recovery) : -Infinity;
+  const readings: RecoveryReading[] = [];
+  const earlyDays = new Set<string>();
+  for (const record of [...index.records].reverse()) {
+    const start = Date.parse(record.startedAt);
+    // Not `start < from`: a time that does not parse reads nothing.
+    if (!(start >= from) || offDay(record)) continue;
+    for (const exerciseId of new Set(record.entries.map((entry) => entry.exerciseId))) {
+      const exercise = getExercise(exerciseId);
+      const run = exercise ? windowRunAt(exercise, start, index) : null;
+      const read = run === null ? null : firstSetReadIn(record, exerciseId);
+      if (run === null || read === null) continue;
+      const share = againstSameAsk(read, exerciseId, history, record.startedAt);
+      if (share === null) continue;
+      if (readings.length === 0) from = Math.max(from, start - LEARNING.WEEKS * 7 * DAY_MS);
+      readings.push({ run, share });
+      if (run < 1) earlyDays.add(localDayKey(record.startedAt));
     }
   }
+  const early = readings.filter((reading) => reading.run < 1).length;
+  const enough = early >= LEARNING.LEAST && earlyDays.size >= LEARNING.LEAST_DAYS;
+  const learned: LearnedRecovery = {
+    factor: enough ? recoveryFactor(readings) : 1,
+    enough,
+    early,
+    rested: readings.length - early,
+  };
   index.learned.set(resets?.recovery ?? '', learned);
   return learned;
+}
+
+/** A lift done after hard work for its muscles: how much of their window had run, and how it went. */
+export interface RecoveryReading {
+  /** Hours since the work before, against that window's estimate: 1 at its end. */
+  run: number;
+  /** The lift's first set against the same ask rested: 0.95 is 5% under. */
+  share: number;
+}
+
+/** The factors weighed: from half the estimate to over half again. */
+const FACTORS = Array.from({ length: 45 }, (_, at) => 0.5 + at * 0.025);
+
+/**
+ * How long this lifter's windows run against the estimate, from all their readings: how likely each
+ * factor is, given how the readings fell. A lift is expected to dip after hard work and come back as
+ * the window runs; a factor stretches that way back. Lifters differ by about a fifth, so few readings
+ * move it little. The level all the readings share is read with it: a lifter who gains stands over
+ * their earlier sessions on every day, rested or not. Rounded to an eighth, six hours in forty-eight.
+ */
+export function recoveryFactor(readings: readonly RecoveryReading[]): number {
+  const { DIP, RETURN, SPREAD, NOISE, LEVEL, FURTHEST, STEPS } = LEARNING;
+  const fits = FACTORS.map((factor) => {
+    // Sums for the level that suits these readings best, itself drawn toward 1 (a normal prior).
+    const own = (NOISE / LEVEL) ** 2;
+    let expected = own;
+    let both = own;
+    let seen = own;
+    for (const reading of readings) {
+      const back = 1 - DIP * Math.exp((-RETURN * reading.run) / factor);
+      const share = Math.min(1 + FURTHEST, Math.max(1 - FURTHEST, reading.share));
+      expected += back * back;
+      both += back * share;
+      seen += share * share;
+    }
+    return (
+      (seen - (both * both) / expected) / NOISE ** 2 +
+      Math.log(expected) +
+      (Math.log(factor) / SPREAD) ** 2
+    );
+  });
+  const best = Math.min(...fits);
+  let all = 0;
+  let sum = 0;
+  fits.forEach((fit, at) => {
+    const weight = Math.exp((best - fit) / 2);
+    all += weight;
+    sum += weight * Math.log(FACTORS[at] as number);
+  });
+  const factor = Math.round(Math.exp(sum / all) * STEPS) / STEPS;
+  return Math.min(LEARNING.MOST_SHARE, Math.max(LEARNING.LEAST_SHARE, factor));
 }
 
 /** Of a window's own share still to run: "well inside" it is under three quarters (`RULES`). */

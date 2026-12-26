@@ -13,6 +13,7 @@ import { useAppState, useAppSelector, useAppStore } from '../../core/state/useAp
 import { formatDayLabel, useNow } from '../../core/time/clock';
 import { localWeekday } from '../../core/time/localDate';
 import { entryAlternatives } from '../../engine/alternatives/entryAlternatives';
+import { standsIn } from '../../engine/planning/attendance';
 import { REST_TODAY, illnessOf } from '../../engine/readiness/checkIn';
 import type { RecalibrationTrigger } from '../../engine/recalibration/types';
 import {
@@ -223,10 +224,11 @@ export function TodayScreen() {
   // A fever or aches all over (Maintenance 33): a rest day, nothing to start; the plan is kept, so
   // a check-in changed back gives it again.
   const resting = session.status === 'preview' && illnessOf(readiness) === 'body';
-  const note = dayNoteOf(
-    session,
-    profile.schedule.availableDays.includes(localWeekday(new Date(now).toISOString())),
-  );
+  const nowIso = new Date(now).toISOString();
+  const weekday = localWeekday(nowIso);
+  const ticked = profile.schedule.availableDays.includes(weekday);
+  const own = !ticked && standsIn(profile, state.readHistory, nowIso, state.learnedResets);
+  const note = dayNoteOf(session, ticked, own ? weekday : null);
 
   const coachCard = coach ? (
     <AdaptiveCoachCard

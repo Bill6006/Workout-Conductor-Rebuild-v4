@@ -27,8 +27,10 @@ import {
 } from '../../engine/volume/weeklyVolume';
 import type { LoggedExercise, SessionRating, WorkoutRecord } from '../validation/workoutRecord';
 import { checkInDayOf, type CompletionSummary, type WorkoutSession } from './session';
+import { ownChangesOf, type PlannedFrom } from './ownMarks';
 import { keepingOrder } from '../../engine/planning/orderKept';
 import { painNextLine } from '../../engine/recovery/painReport';
+import { RULES } from '../../engine/rules/ruleTable';
 import { dayRecovery, recoveryWindows } from '../../engine/recovery/recovery';
 import {
   estimateDoneSeconds,
@@ -49,6 +51,8 @@ export interface RecordOptions {
   endedEarly: boolean;
   /** The load the drop in force gives a lift's back-offs off its top set as lifted, at the place. */
   backOffAt?: (entry: WorkoutEntry, top: number) => number | null;
+  /** What the day was planned from: with it, the record keeps what its lifter changed (`ownChangesOf`). */
+  plannedFrom?: PlannedFrom;
 }
 
 function loggedFor(session: WorkoutSession, entryId: string): Map<number, CompletedSet> {
@@ -93,6 +97,9 @@ function backOffAtOf(
 
 export function buildWorkoutRecord(session: WorkoutSession, options: RecordOptions): WorkoutRecord {
   const { workout } = session;
+  const said = options.plannedFrom
+    ? ownChangesOf(session, options.plannedFrom, options.now, options.endedEarly)
+    : null;
   const entries: LoggedExercise[] = workout.blocks.flatMap((block) =>
     block.entries.map((entry) => {
       const logged = loggedFor(session, entry.id);
@@ -108,6 +115,8 @@ export function buildWorkoutRecord(session: WorkoutSession, options: RecordOptio
         ...(entry.backOffDrop !== undefined ? { backOffDrop: entry.backOffDrop } : {}),
         ...backOffAtOf(entry, logged, options),
         ...(entry.atBackOffs ? { atBackOffs: true as const } : {}),
+        ...(said?.marks.has(entry.id) ? { own: said.marks.get(entry.id) } : {}),
+        ...(said?.tried.has(entry.id) ? { tried: true as const } : {}),
         sets: entry.sets
           .filter((set) => logged.has(set.index))
           .map((set) => {
@@ -199,6 +208,8 @@ export function buildWorkoutRecord(session: WorkoutSession, options: RecordOptio
     ...(workout.fitCut && workout.fitCut.length > 0 ? { fitCut: [...workout.fitCut] } : {}),
     // What the Physique Goal changed of the plan: the sessions after it are chosen as if it had not.
     ...(workout.physiqueShift ? { physiqueShift: { ...workout.physiqueShift } } : {}),
+    // The lifts the lifter turned away: a habit of it is learned (`planning/turnedAway.ts`).
+    ...(said && said.turnedAway.length > 0 ? { turnedAway: said.turnedAway } : {}),
     prs: [],
   };
   // The split's order it was trained in, where it trained the day the order gave it: the order holds
@@ -212,11 +223,11 @@ function nextImplication(record: WorkoutRecord, muscles: readonly MuscleId[]): s
   if (pain) return pain;
   switch (rating?.effort) {
     case 'too-easy':
-      return 'Felt easy: expect a small load step on the main lift next time.';
+      return 'Felt easy: a lift that had the reps to spare goes up in weight next time.';
     case 'too-hard':
-      return 'Felt hard: the next session trims a set or lightens the main lift.';
+      return 'Felt hard: a weight due to go up is lifted once more first, unless it just was.';
     case 'right':
-      return 'Right on target: same loads next time, aim for the top of each range.';
+      return 'Right on target: each weight goes up as its sets earn it.';
     default:
       return muscles.length > 0
         ? `Weekly volume for ${muscles
@@ -261,6 +272,8 @@ export function buildCompletion(
    * as the next plan will. Without it, the history and this workout as logged.
    */
   read: readonly WorkoutRecord[] | null = null,
+  /** The swaps the lifter keeps making that the plan makes from now on (`swapsToKeep`). */
+  swapsKept: readonly { from: string; to: string; times: number }[] = [],
 ): CompletionSummary {
   const entries = allEntries(session.workout.blocks);
   const completedWorking = (entry: LoggedExercise) =>
@@ -442,7 +455,13 @@ export function buildCompletion(
     substitutions,
     highlights,
     endedEarly: record.endedEarly,
-    nextImplication: nextImplication(record, muscles),
+    nextImplication: [
+      nextImplication(record, muscles),
+      ...swapsKept.map(
+        ({ from, to, times }) =>
+          `You swapped ${requireExercise(from).name} for ${requireExercise(to).name} ${times} times in a row, so the plan does it for you for the next ${RULES.ownSwapWeeks.value} weeks. The Plan tab can stop it.`,
+      ),
+    ].join(' '),
     feedback: sessionFeedback(record, history, profile),
     prs: record.prs ?? [],
     recoveryNote,

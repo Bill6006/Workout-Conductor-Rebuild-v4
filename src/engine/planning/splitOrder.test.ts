@@ -12,7 +12,7 @@ import { requireExercise } from '../../catalog/exercises/catalog';
 import { MUSCLE_IDS } from '../../catalog/muscles/muscles';
 import { legWeekSoFar } from '../volume/legWeek';
 import { INDIRECT_SET_WEIGHT, weeklyTargets } from '../volume/weeklyVolume';
-import { learnedWindows } from '../recovery/recovery';
+import { learnedRecovery } from '../recovery/recovery';
 import { generateWorkout, sessionLegs } from '../workoutGenerator/generate';
 import { createFocus } from './focus';
 import { keepingOrder, scheduleOf } from './orderKept';
@@ -198,7 +198,7 @@ describe('the split’s order across the days (Maintenance 38)', () => {
       const history = followed(profile, now);
       const planned = plannedWorkouts(profile, gym, history, now);
       expect(
-        readWeek(planned, history, learnedWindows(history, null), dayAfterOf(planned)).week,
+        readWeek(planned, history, learnedRecovery(history, null), dayAfterOf(planned)).week,
       ).toEqual(perMuscle(tooSoonAhead(planned, history)));
     }
   });
@@ -242,7 +242,7 @@ describe('the split’s order across the days (Maintenance 38)', () => {
     const found = perMuscle(tooSoonAhead(planned, history));
     expect(found.get('chest')).toBe(2);
     expect(
-      readWeek(planned, history, learnedWindows(history, null), dayAfterOf(planned)).week,
+      readWeek(planned, history, learnedRecovery(history, null), dayAfterOf(planned)).week,
     ).toEqual(found);
   });
 

@@ -1,6 +1,7 @@
 import type { LoggedExercise, WorkoutRecord } from '../../core/validation/workoutRecord';
 import {
   allEntries,
+  fewerGiven,
   type GeneratedWorkout,
   type LiftShift,
   type PhysiqueShift,
@@ -168,11 +169,9 @@ export function keptByTheGoals<T extends { entry: WorkoutEntry }>(
       entry.sets = entry.sets.filter((set) => !gone.has(set));
     }
     const carried = entry.sets.filter((set) => set.kind === 'working').length - its;
-    if (carried > 0) entry.carried = carried;
-    else {
-      delete entry.carried;
-      delete entry.carriedFor;
-    }
+    const was = entry.carried ?? 0;
+    if (carried > was) entry.carried = carried;
+    else fewerGiven(entry, was - Math.max(0, carried));
     out.unshift({ ...one, entry });
   }
   return out;

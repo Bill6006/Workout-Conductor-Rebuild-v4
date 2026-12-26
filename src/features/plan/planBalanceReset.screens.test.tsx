@@ -4,7 +4,7 @@ import { App } from '../../app/App';
 import { createDefaultLocations } from '../../core/validation/location';
 import { createDefaultProfile } from '../../core/validation/profile';
 import type { WorkoutRecord } from '../../core/validation/workoutRecord';
-import { learnedWindows, recoveryWindows } from '../../engine/recovery/recovery';
+import { learnedRecovery, recoveryWindows } from '../../engine/recovery/recovery';
 import { Providers, TEST_NOW, createTestStore } from '../../test/testStore';
 
 vi.mock('../library/useCustomMedia', () => ({ useCustomMedia: () => null }));
@@ -15,25 +15,15 @@ vi.mock('../../core/time/clock', async (original) => ({
 }));
 
 /**
- * The first adversarial review of Maintenance 33: the Plan screen's recovery balance ignores the
- * lifter's reset of the learned recovery windows.
+ * The first adversarial review of Maintenance 33: the Plan screen's recovery balance ignored the
+ * lifter's reset of what the app learned of their recovery.
  *
- * Steps: a synthetic log of bench press sessions a rep short of failure (a 36 h window for the
- * chest and the triceps) whose sessions back early held as well as the rested ones, so the chest's
- * window is learned half a day shorter (24 h); the last session 20 h before now. The lifter taps
- * "Forget your recovery windows" on the learned page (`resetLearned('recovery')`), then opens Plan.
- *
- * The rule: the learned page's reset reads "Forget your recovery windows", and the windows "read
- * only what was logged after it of what sessions teach" (`RecoveryContext.resets`); the report says
- * "The learned page shows each muscle its sessions moved, with a reset", and the Plan screen's
- * balance is one of the readers that must agree ("The windows are read where recovery is said: the
- * Plan screen's balance ..., the 'too soon' card ..."). The coach, the completion and the schedule
- * card all pass the resets.
- *
- * What happens: `PlanScreen` calls `recoveryBalance(state.readHistory, nowIso, { readiness,
- * lowEnergy })` with no `resets`, so `recoveryWindows` learns from the whole log. After the reset
- * the Plan screen still says "Chest (4 h left)" (the forgotten 24 h window), while the coach's own
- * windows (with the reset) say 16 h left of 36 h.
+ * A synthetic log of bench press sessions a rep short of failure (a 36 h window for the chest) whose
+ * sessions back early held as well as the rested ones, so the lifter's windows are learned an eighth
+ * shorter (32 h); the last session 20 h before now. The lifter taps "Forget your recovery" on the
+ * learned page (`resetLearned('recovery')`), then opens Plan: its balance reads the windows as the
+ * coach, the completion and the schedule card do, without what was forgotten. It said "Chest (12 h
+ * left)" of the forgotten window where the coach's own read 16 h.
  *
  * Synthetic data only.
  */
@@ -76,9 +66,9 @@ function bench(hoursAgo: number, weight: number): WorkoutRecord {
 }
 
 /**
- * Four rested sessions 72 h apart, then five rounds of a rested session and one a day after it,
- * every first set at 200 lb: the sessions back early hold as well as rested ones, so the chest
- * learns half a day shorter. The last (early) session ends 20 h before the Plan screen's clock.
+ * Four rested sessions 72 h apart, then two dozen rounds of a rested session and one a day after it,
+ * every first set at 200 lb: the sessions back early hold as well as rested ones, so every window is
+ * an eighth shorter. The last (early) session ends 20 h before the Plan screen's clock.
  */
 function learnedShorter(): WorkoutRecord[] {
   const plan: number[] = [];
@@ -87,7 +77,7 @@ function learnedShorter(): WorkoutRecord[] {
     plan.push(t);
     t += 72;
   }
-  for (let i = 0; i < 5; i += 1) {
+  for (let i = 0; i < 24; i += 1) {
     plan.push(t, t + 24);
     t += 24 + 72;
   }
@@ -95,11 +85,64 @@ function learnedShorter(): WorkoutRecord[] {
   return plan.map((at) => bench(last - at + 20, 200));
 }
 
-describe('the Plan screen after "Forget your recovery windows"', () => {
+/** A log on the Plan screen: hydrated, what the app learned of `forget` forgotten, and Plan open. */
+async function openPlan(history: WorkoutRecord[], forget?: 'attendance') {
+  const { store } = createTestStore();
+  await store.hydrate();
+  await store.completeOnboarding(
+    { ...createDefaultProfile(TEST_NOW), bodyweight: 185 },
+    createDefaultLocations({ gymAccess: true }, TEST_NOW),
+  );
+  const db = await store.getDatabase();
+  for (const record of history) await db.put('workouts', record);
+  await store.hydrate();
+  if (forget) await store.resetLearned(forget);
+  act(() => {
+    window.location.hash = '#/plan';
+  });
+  return render(
+    <Providers store={store}>
+      <App />
+    </Providers>,
+  );
+}
+
+describe('the deload the Plan screen suggests', () => {
+  it('starts on the day the lifter trains next, and on the ticked one once that is forgotten', async () => {
+    // Mon, Tue, Thu, Fri ticked, Wednesday trained in Thursday's place: today, and next is Friday.
+    const days = (ago: number, weekdays: number[]) =>
+      weekdays.map((day) => bench(168 * ago + 24 * (2 - day), 200));
+    const tired = days(0, [0, 1]).map((record) => ({
+      ...record,
+      rating: { effort: 'too-hard' as const, pain: false, energyAfter: 2, note: '' },
+      entries: record.entries.map((entry) => ({
+        ...entry,
+        sets: entry.sets.map((set) => ({ ...set, rir: 0 })),
+      })),
+    }));
+    const history = [
+      ...days(5, [0, 1, 3, 4]),
+      ...[4, 3, 2, 1].flatMap((ago) => days(ago, [0, 1, 2, 4])),
+      ...tired,
+    ];
+    const { unmount } = await openPlan(history);
+    expect((await screen.findByText(/A deload week is suggested/)).parentElement).toHaveTextContent(
+      'from Fri, Sep 4 to Thu, Sep 10',
+    );
+    unmount();
+    await openPlan(history, 'attendance');
+    expect((await screen.findByText(/A deload week is suggested/)).parentElement).toHaveTextContent(
+      'from Thu, Sep 3 to Wed, Sep 9',
+    );
+  });
+});
+
+describe('the Plan screen after "Forget your recovery"', () => {
   it('reads the windows as the coach does, without what was forgotten', async () => {
     const history = learnedShorter();
-    // As built: the chest learned 12 h shorter from the whole log, and nothing after a reset.
-    expect(learnedWindows(history).get('chest')?.shift).toBe(-12);
+    // As built: 4 h shorter from the whole log, and nothing after a reset.
+    expect(learnedRecovery(history).factor).toBe(0.875);
+    expect(recoveryWindows(history).get('chest')?.hours).toBe(32);
     expect(recoveryWindows(history, { resets: { recovery: TEST_NOW } }).get('chest')?.hours).toBe(
       36,
     );
@@ -133,6 +176,6 @@ describe('the Plan screen after "Forget your recovery windows"', () => {
     );
     const balance = await screen.findByTestId('recovery-balance');
     expect(balance.textContent).toContain('Chest (16 h left)');
-    expect(balance.textContent).not.toContain('Chest (4 h left)');
+    expect(balance.textContent).not.toContain('Chest (12 h left)');
   });
 });
