@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { installFakeTurso } from './fakeTurso';
-import { ensureProfile } from './helpers';
+import { ensureProfile, sheetGivenBack } from './helpers';
 
 /**
  * Maintenance 25, the owner's report: a saved gym barcode had to be added again before workouts,
@@ -70,6 +70,7 @@ test.describe('a phone whose database the browser cleared', () => {
       .getByRole('img', { name: 'Gym barcode picture' })
       .getAttribute('src');
     await sheet.getByRole('button', { name: 'Done' }).click();
+    await sheetGivenBack(page);
     // The cloud card says what the copy never holds, and that the barcode is kept twice.
     await page.goto('./#/settings/cloud');
     await expect(page.getByText('Gym barcode, with a second copy on this phone')).toBeVisible();
