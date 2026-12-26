@@ -5,7 +5,7 @@ owner has already passed: Phases 0 to 7, and Maintenance 1 to 3, 6, 7, 12, 13, 1
 and 26, all GREEN. Only the owner marks a gate GREEN; until then every round below stays YELLOW.
 
 - **Live app:** https://bill6006.github.io/Workout-Conductor-Rebuild-v4/
-- **The release to check:** build `268ad2c` (Settings, **About this app**).
+- **The release to check:** build `73f8406` (Settings, **About this app**).
 - **Never clear Chrome's site data or storage:** one clear wipes every app at bill6006.github.io.
 
 It comes in three parts:
@@ -424,12 +424,22 @@ drag to it on the slider.
 6. Tap **Classic**: the app is as it was before Knurl, on every tab, and the workout is still under
    way with your sets in it. Tap **Knurl**: your accent is back.
 
+### 1Q. What the app learns of you
+
+Learning needs weeks of your own log, so here only its start shows.
+
+1. **Settings**, **Learned from your log**: **The weeks you really train** says "Nothing learned yet: it
+   reads your whole weeks, from the second you train.", and **Changes you keep making** says "Nothing
+   learned yet: a change made once or twice stays that day's."
+2. **Today**, **Start Workout**, log a few sets as filled in, finish, and rate it **Too hard**. The words
+   after it say "a weight due to go up is lifted once more first, unless it just was."
+
 ## Part 2: on your installed app, now
 
 ### 2A. The update and the launcher icon
 
 1. Open Workout Conductor from its home-screen icon. If "New version available" shows, tap Reload.
-   Settings, About this app shows the build under Verification: `268ad2c`.
+   Settings, About this app shows the build under Verification: `73f8406`.
 2. Close the app and open it again. Chrome reads the manifest as the app opens and finds the new
    icon. If it asks about the new icon (a dialog, or "Review app update" in Chrome's menu), accept
    it.
@@ -542,6 +552,17 @@ Look only. Change no setting, place, weight or schedule, and never touch the tok
    Where a row is short of its **Target**, the lines under the table say why. Only look: changing nothing
    here changes nothing.
 
+### 2J. What the app has learned from your own log
+
+1. **Settings**, **Learned from your log**: **The weeks you really train** says how many of your sessions a
+   week you usually make, from your last whole weeks. **Your recovery** says whether your lifts are back
+   sooner or later than the estimate, or how many more it needs. **Changes you keep making** lists what the
+   plan now does for you, if anything. Read them: do they sound like you? Each has a **Forget** button;
+   leave it unless one is wrong.
+2. **Plan**: if you train most weeks on a day you never ticked, and not on one you did, it says so:
+   "Planned on Wed in place of Tue, as you train most weeks.", with your days. If your days are as ticked,
+   there is no such line, and the week is as before.
+
 ## Part 3: as it comes up in your training
 
 ### 3A. On a day your schedule ticks
@@ -641,10 +662,25 @@ Before you train (the app chooses the day's workout, and Maintenance 31):
 2. Shorten or ease such a day, or leave a lift out of it: the physique's sets go home first. No other lift
    loses more than it would have without a physique, and the rest of the day keeps its order.
 
+### 3I. When you change the same thing again and again
+
+Do these only if you would anyway: each needs three of a lift's last four sessions, over two weeks.
+
+1. A set more of a lift: from then on its plan has it on days with room, and its reasons say "You keep adding
+   a set here, so its plan has it. Take it off once and that ends." A set fewer, another rep range or another
+   rest works the same way.
+2. The same swap, three times running: the finish says the plan now does it for you for 12 weeks. **Plan**
+   lists it, "the swap you keep making", with **Stop**.
+3. A lift you keep skipping, or twice call uncomfortable: another comes in its place for eight weeks, where
+   one fits.
+4. A lift that has stalled while its muscles are short of their week: the coach offers one more set, and
+   keeps it for the two sessions that judge it. **Undo** takes it back.
+
 ## What closes each gate
 
 | Gate | Closed by |
 |---|---|
+| What the app learns of its lifter | 1Q, 2J, 3I |
 | The Knurl look, its accents and the way back to Classic | 1P, 2H |
 | The sets of a lift that comes in part way (the sore-joint swap) | 1O |
 | The planning limits | 2G, 3G |

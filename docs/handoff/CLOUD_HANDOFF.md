@@ -68,6 +68,11 @@ first:
   plan has spare, and no muscle gives below its own weekly target. The card shows the plan's own sets beside
   the targets. Deploy Pages run 51853283445; the live marker reads `268ad2c`. Live suite from the owner's machine:
   530 passed + 41 skipped by design, each test given 90 s.
+- **Live: `73f8406`, what the app learns of its lifter** (`docs/reports/adaptive-learning.md`), on the owner's word
+  of 2026-12-25, "Improve the app's adaptive intelligence across the following five areas": attendance, the
+  response to training, recovery, the lifts picked, and the changes made by hand, each read from the lifter's
+  own log, with a page that says what was learned and forgets it on a tap. Deploy Pages run 51937764427; the live
+  marker reads `73f8406`. Live suite from the owner's machine: 530 passed + 41 skipped by design, each test given 90 s.
 - **Live: `f87cc7b`, the plate drawing** (`docs/reports/plate-drawing.md`): the plates and the
   bar drawn as the owner's reference draws them. Deploy Pages run 45111300899; the live marker
   reads `f87cc7b`. Live suite from the owner's machine: 431 passed + 14 skipped by design; 5 failed and the PWA projects (10) were held back by them. Two failures timed out loading the live page. The third, a coach test on all three widths, ran in the last hour of a Sunday: it seeds its sessions 7 to 28 days back in 24-hour days, and across the 1 November clock change the oldest fell on a Monday, in the same week as the next, leaving three weeks of training where the card needs four (the app read the dates rightly; a test-clock fault, outside this change). After midnight both specs passed, 27 of 27, and the PWA projects 5 passed + 5 skipped by design.
