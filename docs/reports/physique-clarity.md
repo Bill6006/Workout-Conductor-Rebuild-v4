@@ -110,7 +110,14 @@ found, all fixed:
 
 ## Verification
 
-VERIFY
+On the code that is live, `1f8c7be`:
+
+- Unit: 5,522 passed + 5 skipped by design (737 files), the day rules in two more zones, and the screens' tests again
+  in Knurl, 935 passed; here and in CI.
+- Browser: 538 passed + 36 skipped by design, here, in CI and in the deploy (Deploy Pages run 52043338555).
+- Live: the marker reads `1f8c7be`; against the live app 533 passed + 41 skipped by design, each test given 90 s. A
+  fresh install walked through every goal on it at 384 x 754, in both looks: every row as in the steps below, and no
+  error.
 
 ## Review on the phone
 

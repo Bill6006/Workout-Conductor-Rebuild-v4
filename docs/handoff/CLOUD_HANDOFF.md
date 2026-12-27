@@ -68,6 +68,12 @@ first:
   plan has spare, and no muscle gives below its own weekly target. The card shows the plan's own sets beside
   the targets. Deploy Pages run 51853283445; the live marker reads `268ad2c`. Live suite from the owner's machine:
   530 passed + 41 skipped by design, each test given 90 s.
+- **Live: `1f8c7be`, what a Physique Goal changes, said plainly** (`docs/reports/physique-clarity.md`), on the
+  owner's word of 2026-12-26, "Implement all three fixes": Today, Plan and the setting say what the goal changed
+  today, or why nothing, and where it is likely to next; the muscle labels move only on a day it changed; and the
+  weekly table is read at how the lifter really trains. The plans stay as they were, but for a goal chosen under
+  way. Deploy Pages run 52043338555; the live marker reads `1f8c7be`. Live suite from the owner's machine: 533
+  passed + 41 skipped by design, each test given 90 s.
 - **Live: `73f8406`, what the app learns of its lifter** (`docs/reports/adaptive-learning.md`), on the owner's word
   of 2026-12-25, "Improve the app's adaptive intelligence across the following five areas": attendance, the
   response to training, recovery, the lifts picked, and the changes made by hand, each read from the lifter's
