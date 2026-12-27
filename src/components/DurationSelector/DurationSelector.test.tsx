@@ -131,6 +131,29 @@ describe("Knurl's slider", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('keeps a drag along it from the page, which Chrome would fling, and leaves the rest to it', () => {
+    const { surface } = shown();
+    /** Whether the page may have the finger, as the browser asks. */
+    const mayScroll = (...touches: { clientX: number; clientY: number }[]) => {
+      const event = new Event('touchmove', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'touches', { value: touches });
+      surface.dispatchEvent(event);
+      return !event.defaultPrevented;
+    };
+    const at = (clientX: number, clientY: number) => ({ clientX, clientY });
+    fireEvent.pointerDown(surface, { ...finger, ...at(350, 40) });
+    fireEvent.pointerMove(surface, { ...finger, ...at(346, 40) });
+    // It may still be a tap.
+    expect(mayScroll(at(346, 40))).toBe(true);
+    fireEvent.pointerMove(surface, { ...finger, ...at(340, 60) });
+    expect(mayScroll(at(340, 60))).toBe(true);
+    fireEvent.pointerMove(surface, { ...finger, ...at(300, 60) });
+    expect(mayScroll(at(300, 60))).toBe(false);
+    expect(mayScroll(at(300, 60), at(200, 60))).toBe(true);
+    fireEvent.pointerUp(surface, { ...finger, ...at(300, 60) });
+    expect(mayScroll(at(300, 60))).toBe(true);
+  });
+
   it('waits on the new stop until the session has its new length, then shows the session’s own', async () => {
     let settle = () => {};
     const onChange = vi.fn(

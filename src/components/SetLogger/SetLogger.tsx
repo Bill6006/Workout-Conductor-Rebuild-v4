@@ -3,13 +3,17 @@ import { useLook } from '../../core/look/useLook';
 import { nudge, snapDown } from '../../engine/loading/loading';
 import type { SlipQuestion } from '../../engine/progression/slips';
 import type { SetKind } from '../../engine/workout/types';
+import { digitsOf, shownAs } from './digits';
 import styles from './SetLogger.module.css';
+import type { Next } from './spin';
+import { Wheel, type WheelHandle } from './Wheel';
 
 /**
  * The reusable set-logging surface. Three large value dials (weight, reps,
  * RIR) prefilled from the last set or the target, each nudged with one large
  * chevron or typed directly on the Android numeric keyboard, and one dominant
- * thumb-reach button that logs the set. A normal set is one tap; a small
+ * thumb-reach button that logs the set. In Knurl they are wheels a finger
+ * turns as well (Wheel). A normal set is one tap; a small
  * change is two. The same surface edits a completed set in place, so there is
  * never a separate edit page or a keypad grid. A hold logs seconds instead of
  * reps and asks no reps in reserve; its countdown sits above the button.
@@ -154,6 +158,9 @@ export function SetLogger({
   // asked again within the wait was ready early).
   const keepTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(keepTimer.current), []);
+  /** What the dials say this instant: a wheel may stop, or two at once, between two renders. */
+  const latest = useRef({ values, total });
+  const wheels = useRef(new Map<Field, WheelHandle>());
 
   // The field opened for typing takes the focus, so the numeric keyboard comes up on it.
   useEffect(() => {
@@ -171,7 +178,9 @@ export function SetLogger({
     if (knurl) changeRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [asking, knurl]);
 
-  const update = (next: SetLoggerValues) => {
+  const update = (change: Partial<SetLoggerValues>) => {
+    const next = { ...latest.current.values, ...change };
+    latest.current.values = next;
     setAsking(null);
     setValues(next);
     onChange?.(next);
@@ -197,60 +206,76 @@ export function SetLogger({
     setTyping(null);
     // The question was about the seconds before: Keep would log those, not the dial's (the review).
     setAsking(null);
-    setValues((current) => ({ ...current, reps: clampReps(fillReps) }));
+    const next = { ...latest.current.values, reps: clampReps(fillReps) };
+    latest.current.values = next;
+    setValues(next);
   }, [fillNonce, fillReps]);
 
-  const nudgedWeight = (direction: 1 | -1) =>
-    roundWeight(nudge(values.weight ?? target.weight ?? 0, direction, available, weightStep));
-  const nudgeWeight = (direction: 1 | -1) => {
-    setTouchedWeight(true);
-    update({ ...values, weight: nudgedWeight(direction) });
+  /** One step on a dial: what its arrows do, what its wheel shows beside the window and turns by. */
+  const step: Record<Field, Next> = {
+    weight: (from, by) => roundWeight(nudge(from ?? target.weight ?? 0, by, available, weightStep)),
+    reps: (from, by) => clampReps((from ?? 0) + by),
+    rir: (from, by) => clampRir((from ?? target.rir) + by),
+    total: (from, by) => clampReps((from ?? 0) + by),
   };
-  const nudgeReps = (direction: 1 | -1) =>
-    update({ ...values, reps: clampReps(values.reps + direction) });
-  const nudgeRir = (direction: 1 | -1) =>
-    update({ ...values, rir: clampRir((values.rir ?? target.rir) + direction) });
-  const nudgeTotal = (direction: 1 | -1) => {
-    setAsking(null);
-    setTotal((current) => clampReps(current + direction));
+
+  const changeTotal = (next: number) => {
+    latest.current.total = next;
+    setTotal(next);
   };
+
+  /** A dial comes to a number: an arrow's, or the one its wheel stopped at. */
+  const turnTo = (field: Field, to: number | null) => {
+    if (field === 'weight') setTouchedWeight(true);
+    if (field !== 'total') update({ [field]: to });
+    else {
+      setAsking(null);
+      changeTotal(to ?? 0);
+    }
+  };
+
+  /** The number on a dial now: a wheel that still turns stops at the one in its window. */
+  const numberOn = (field: Field): number | null => {
+    wheels.current.get(field)?.stop();
+    const { values: now, total: all } = latest.current;
+    return field === 'total' ? all : now[field];
+  };
+
+  /** Every wheel stops at the number in its window. Says whether one of them was news. */
+  const stopWheels = (): boolean =>
+    [...wheels.current.values()].map((wheel) => wheel.stop()).includes(true);
+
+  const press = (field: Field, by: 1 | -1) => turnTo(field, step[field](numberOn(field), by));
 
   const beginTyping = (field: Field) => {
     setAsking(null);
     if (field === 'weight') setTouchedWeight(true);
-    const current =
-      field === 'weight'
-        ? values.weight
-        : field === 'reps'
-          ? values.reps
-          : field === 'total'
-            ? total
-            : values.rir;
+    const current = numberOn(field);
     setTyped(current === null ? '' : String(current));
     setTyping(field);
   };
 
-  const typedValues = (): SetLoggerValues => {
-    if (!typing) return values;
+  const typedValues = (now: SetLoggerValues): SetLoggerValues => {
+    if (!typing) return now;
     const parsed = typed.trim() === '' ? null : Number(typed);
     const valid = parsed !== null && Number.isFinite(parsed);
-    if (typing === 'weight') return { ...values, weight: valid ? roundWeight(parsed) : null };
-    if (typing === 'reps') return { ...values, reps: valid ? clampReps(parsed) : values.reps };
-    if (typing === 'total') return values;
-    return { ...values, rir: valid ? clampRir(parsed) : values.rir };
+    if (typing === 'weight') return { ...now, weight: valid ? roundWeight(parsed) : null };
+    if (typing === 'reps') return { ...now, reps: valid ? clampReps(parsed) : now.reps };
+    if (typing === 'total') return now;
+    return { ...now, rir: valid ? clampRir(parsed) : now.rir };
   };
 
   /** The reps in all as typed, while the total dial is open for typing. */
-  const typedTotal = (): number => {
-    if (typing !== 'total') return total;
+  const typedTotal = (now: number): number => {
+    if (typing !== 'total') return now;
     const parsed = typed.trim() === '' ? null : Number(typed);
-    return parsed !== null && Number.isFinite(parsed) ? clampReps(parsed) : total;
+    return parsed !== null && Number.isFinite(parsed) ? clampReps(parsed) : now;
   };
 
   const endTyping = () => {
     if (!typing) return;
-    if (typing === 'total') setTotal(typedTotal());
-    else update(typedValues());
+    if (typing === 'total') changeTotal(typedTotal(latest.current.total));
+    else update(typedValues(latest.current.values));
     setTyping(null);
   };
 
@@ -286,12 +311,17 @@ export function SetLogger({
 
   const commit = () => {
     if (disabled || cooling) return;
-    const typedAll = typedTotal();
+    stopWheels();
+    const typedAll = typedTotal(latest.current.total);
+    const typedNow = typedValues(latest.current.values);
+    // A wheel still turning has come to no reps, or from them, since the button last said what a tap
+    // does: it says so first, and the next tap does it.
+    if (skips(typedNow.reps, typedAll) !== skipping) return;
     const final: SetLoggerValues = checking
-      ? { ...typedValues(), reserveCheck: { total: typedAll } }
-      : typedValues();
+      ? { ...typedNow, reserveCheck: { total: typedAll } }
+      : typedNow;
     if (typing) {
-      if (typing === 'total') setTotal(typedAll);
+      if (typing === 'total') changeTotal(typedAll);
       else update(final);
       setTyping(null);
     }
@@ -313,6 +343,8 @@ export function SetLogger({
   /** The lifter keeps the values asked about: they are logged as they are. */
   const keep = () => {
     if (!asking || disabled || cooling || !keepReady) return;
+    // A wheel that has left the numbers asked about has a new one to look at first.
+    if (stopWheels()) return;
     const final = asking.values;
     setAsking(null);
     send(final);
@@ -331,9 +363,8 @@ export function SetLogger({
   const inRange = values.reps >= low && (hold || values.reps <= high);
   // Zero reps is a skip, and the button says so before the tap rather than after it.
   // A check that stalled early commits its reps in all: those are what a skip reads (the re-check).
-  const shownReps =
-    checking && failedEarly ? typedTotal() : typing === 'reps' ? typedValues().reps : values.reps;
-  const skipping = shownReps === 0;
+  const skips = (reps: number, all: number) => (checking && failedEarly ? all : reps) === 0;
+  const skipping = skips(typedValues(values).reps, typedTotal(total));
   const buttonLabel =
     mode === 'edit'
       ? skipping
@@ -384,123 +415,135 @@ export function SetLogger({
         ? `Aim ${low}-${high}`
         : `Target ${low}-${high}`;
 
-  /** The numbers the two arrows go to, which Knurl's wheel shows; none past either end. */
-  const either = (
-    current: number | null,
-    to: (direction: 1 | -1) => number,
-  ): { above: string; below: string } => {
-    const above = to(1);
-    const below = to(-1);
-    return {
-      above: above === current ? '' : String(above),
-      below: below === current ? '' : String(below),
-    };
-  };
-
   const dial = (
     field: Field,
     label: string,
     short: string,
-    display: string,
     unit: string,
-    onUp: () => void,
-    onDown: () => void,
     hint: string,
     tone: 'normal' | 'warn' = 'normal',
-    extra: {
-      pulse?: boolean;
-      onTap?: () => void;
-      wheel?: { above: string; below: string };
-    } = {},
-  ) => (
-    <div className={styles.dial} data-field={field} data-tone={tone}>
-      {knurl ? <i className={styles.drum} aria-hidden="true" /> : null}
-      <button
-        type="button"
-        className={styles.nudge}
-        onClick={onUp}
-        aria-label={`Increase ${short}`}
-        disabled={disabled}
-      >
-        <span className={styles.arrow} aria-hidden="true">
-          ▲
+    extra: { pulse?: boolean; onTap?: () => void } = {},
+  ) => {
+    const current = field === 'total' ? total : values[field];
+    const display = shownAs(current);
+    /** The number an arrow goes to, which Knurl's wheel shows beside it; none past either end. */
+    const beside = (by: 1 | -1) => {
+      if (!knurl || typing === field) return null;
+      const to = step[field](current, by);
+      return (
+        <span
+          className={styles.neighbour}
+          data-wheel={by > 0 ? 'over' : 'under'}
+          aria-hidden="true"
+        >
+          {to === current ? '' : shownAs(to)}
         </span>
-        {knurl && typing !== field ? (
-          <span className={styles.neighbour} aria-hidden="true">
-            {extra.wheel?.above}
-          </span>
-        ) : null}
-      </button>
-      {typing === field ? (
-        <input
-          ref={inputRef}
-          className={styles.input}
-          type="number"
-          inputMode={field === 'weight' ? 'decimal' : 'numeric'}
-          value={typed}
-          aria-label={label}
-          onChange={(event) => setTyped(event.target.value)}
-          onBlur={endTyping}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              endTyping();
-            }
-          }}
-        />
-      ) : (
+      );
+    };
+    const parts = (
+      <>
         <button
           type="button"
-          className={styles.value}
-          onClick={() => beginTyping(field)}
-          aria-label={`${label}, ${display}. Tap to type`}
-          data-testid={`logger-${field}`}
+          className={styles.nudge}
+          onClick={() => press(field, 1)}
+          aria-label={`Increase ${short}`}
           disabled={disabled}
         >
-          <span className={styles.number} style={knurl ? digits(display) : undefined}>
-            {display}
+          <span className={styles.arrow} aria-hidden="true">
+            ▲
           </span>
-          <span className={styles.unit}>{unit}</span>
+          {beside(1)}
         </button>
-      )}
-      <button
-        type="button"
-        className={styles.nudge}
-        onClick={onDown}
-        aria-label={`Decrease ${short}`}
-        disabled={disabled}
-      >
-        {knurl && typing !== field ? (
-          <span className={styles.neighbour} aria-hidden="true">
-            {extra.wheel?.below}
-          </span>
-        ) : null}
-        <span className={styles.arrow} aria-hidden="true">
-          ▼
-        </span>
-      </button>
-      {knurl ? <i className={styles.shade} aria-hidden="true" /> : null}
-      {extra.onTap ? (
+        {typing === field ? (
+          <input
+            ref={inputRef}
+            className={styles.input}
+            type="number"
+            inputMode={field === 'weight' ? 'decimal' : 'numeric'}
+            value={typed}
+            aria-label={label}
+            onChange={(event) => setTyped(event.target.value)}
+            onBlur={endTyping}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                endTyping();
+              }
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            className={styles.value}
+            onClick={() => beginTyping(field)}
+            aria-label={`${label}, ${display}. Tap to type`}
+            data-testid={`logger-${field}`}
+            disabled={disabled}
+          >
+            <span
+              className={styles.number}
+              data-wheel={knurl ? 'number' : undefined}
+              style={knurl ? digits(display) : undefined}
+            >
+              {display}
+            </span>
+            <span className={styles.unit}>{unit}</span>
+          </button>
+        )}
         <button
           type="button"
-          className={`${styles.hint} ${styles.hintButton}`}
-          onClick={extra.onTap}
-          data-pulse={extra.pulse ? 'true' : undefined}
-          data-testid={`${field}-hint`}
+          className={styles.nudge}
+          onClick={() => press(field, -1)}
+          aria-label={`Decrease ${short}`}
+          disabled={disabled}
         >
-          {hint}
+          {beside(-1)}
+          <span className={styles.arrow} aria-hidden="true">
+            ▼
+          </span>
         </button>
-      ) : (
-        <span
-          className={styles.hint}
-          data-pulse={extra.pulse ? 'true' : undefined}
-          data-testid={`${field}-hint`}
-        >
-          {hint}
-        </span>
-      )}
-    </div>
-  );
+      </>
+    );
+    return (
+      <div className={styles.dial} data-field={field} data-tone={tone}>
+        {knurl ? (
+          <Wheel
+            ref={(wheel) => {
+              if (wheel) wheels.current.set(field, wheel);
+              else wheels.current.delete(field);
+            }}
+            value={current}
+            next={step[field]}
+            turns={!disabled && typing !== field}
+            onTurn={(to) => turnTo(field, to)}
+          >
+            {parts}
+          </Wheel>
+        ) : (
+          parts
+        )}
+        {extra.onTap ? (
+          <button
+            type="button"
+            className={`${styles.hint} ${styles.hintButton}`}
+            onClick={extra.onTap}
+            data-pulse={extra.pulse ? 'true' : undefined}
+            data-testid={`${field}-hint`}
+          >
+            {hint}
+          </button>
+        ) : (
+          <span
+            className={styles.hint}
+            data-pulse={extra.pulse ? 'true' : undefined}
+            data-testid={`${field}-hint`}
+          >
+            {hint}
+          </span>
+        )}
+      </div>
+    );
+  };
 
   return (
     <section
@@ -525,17 +568,10 @@ export function SetLogger({
           'weight',
           'Weight',
           `weight by ${weightStep} ${units}`,
-          values.weight === null ? '—' : String(values.weight),
           units,
-          () => nudgeWeight(1),
-          () => nudgeWeight(-1),
           weightHintText,
           'normal',
-          {
-            pulse: wantsMore,
-            onTap: onWeightHintTap,
-            wheel: either(values.weight, nudgedWeight),
-          },
+          { pulse: wantsMore, onTap: onWeightHintTap },
         )}
         {checking && failedEarly
           ? null
@@ -543,13 +579,9 @@ export function SetLogger({
               'reps',
               hold ? 'Seconds' : checking ? 'Reps at your stop' : 'Reps',
               hold ? 'seconds' : 'reps',
-              String(values.reps),
               hold ? 'seconds' : 'reps',
-              () => nudgeReps(1),
-              () => nudgeReps(-1),
               checking ? 'At your usual stop' : repsHint,
               inRange || target.kind !== 'working' || checking ? 'normal' : 'warn',
-              { wheel: either(values.reps, (by) => clampReps(values.reps + by)) },
             )}
         {hold || (checking && failedEarly)
           ? null
@@ -557,10 +589,7 @@ export function SetLogger({
               'rir',
               'RIR',
               'RIR',
-              values.rir === null ? '—' : String(values.rir),
               'in reserve',
-              () => nudgeRir(1),
-              () => nudgeRir(-1),
               checking
                 ? 'Judged at the stop'
                 : easyWarmup
@@ -570,23 +599,17 @@ export function SetLogger({
                     : target.kind === 'drop'
                       ? 'Last clean rep'
                       : `Target RIR ${target.rir}`,
-              'normal',
-              { wheel: either(values.rir, (by) => clampRir((values.rir ?? target.rir) + by)) },
             )}
         {checking
           ? dial(
               'total',
               'Reps in all',
               'reps in all',
-              String(typing === 'total' ? typedTotal() : total),
               'in all',
-              () => nudgeTotal(1),
-              () => nudgeTotal(-1),
               failedEarly || stopped || total >= values.reps
                 ? 'Every good rep, in all'
                 : 'At least the reps at your stop',
               failedEarly || stopped || total >= values.reps ? 'normal' : 'warn',
-              { wheel: either(total, (by) => clampReps(total + by)) },
             )
           : null}
       </div>
@@ -698,11 +721,8 @@ export function SetLogger({
   );
 }
 
-/** How many digits wide a number is, so a long weight is drawn small enough for its wheel. */
-function digits(display: string): CSSProperties {
-  const wide = [...display].reduce((sum, char) => sum + (char === '.' ? 0.5 : 1), 0);
-  return { '--digits': Math.max(1, wide) } as CSSProperties;
-}
+/** A long weight is drawn small enough for its wheel. */
+const digits = (display: string) => ({ '--digits': digitsOf(display) }) as CSSProperties;
 
 /** The button that keeps values asked about names them: "Log 1850 lb × 5". */
 function keepLabel(

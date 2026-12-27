@@ -1,0 +1,123 @@
+# Knurl's number wheels turn under a finger (2026-12-26)
+
+Status: YELLOW until the owner's phone review. What phones do, the rules and every measured number are in
+`docs/research/knurl-dials.md`. This page is the round's report.
+
+## The ask
+
+The owner: "Make the Knurl weight, reps and RIR dials support vertical swipe gestures with velocity-based momentum,
+natural deceleration and snapping to valid increments. Preserve their existing metallic appearance, value limits and
+logging behavior. Make slow adjustments precise and fast flicks fluid. Retain arrows as an optional fallback. Test
+on mobile touchscreens and deploy live."
+
+This takes the place of what was settled when Knurl was built, that a swipe over the wheels scrolls the page
+(`docs/reports/knurl-look.md`).
+
+## The build
+
+**A wheel goes with the finger.** Down raises, as the number over the window comes into it, and up lowers. A number
+is as far as it is drawn, about 32 px, so a slow finger moves one at a time and lets go on the nearest.
+
+**A flick runs on.** It leaves at the finger's own speed, slows as steel does, and stops exactly on a number, in
+under a second even at its hardest. At an end it stops with a small nudge.
+
+**The same numbers as the arrows.** The step, the limits and the weights the place has are one rule for the arrows,
+the numbers beside the window and the wheel (`step` in `SetLogger.tsx`). The seconds of a hold turn too, the reps in
+all of a reserve check, and a set that is being corrected.
+
+**What is in the window is what is logged.** Log stops a wheel that still turns, and takes the number seen. If that
+is 0 reps where the button said "Log set", the button changes to "Skip set" first and nothing is logged. A question
+about a slip is asked again once a wheel has left the number it was about.
+
+**The arrows are as they were,** and so is tapping a number to type it. Nothing needs a swipe. A press that shakes
+by a few pixels is still a press.
+
+**A tap on a wheel that turns only stops it.** Two fingers on a wheel still zoom the page. A page that is still moving
+is stopped by a finger, wherever that lands, and no number changes.
+
+**The steel is untouched.** Standing still, every pixel is as before, in both looks. Turning, the same numbers roll
+past in the same type, under the same shade, and the brushed steel turns with them. The arrows, the pointers and the
+knurling stay where they are.
+
+**Classic is as it was:** arrows and typing.
+
+**Stored:** nothing new. Nothing under `src/engine` changed.
+
+## What is different for the owner
+
+- **A swipe that starts on a wheel no longer scrolls the page.** It turns the wheel. A scroll can start anywhere else.
+- **The length slider on Today.** Right after a drag along it, Chrome lost the next tap, wherever it was. That had
+  been so since the slider shipped, was found by testing this, and is cured with it. The research page says how.
+
+## Measured
+
+On an Android 16 phone with Chrome 133, a virtual one of 384 x 754 pixels, by touches sent through Android itself:
+
+- 36 px slowly: one number, up and down, on each wheel. The page never moved.
+- 80 px in 80 ms: 45 to 90 lb. 160 px in 50 ms: 90 to 260, and back.
+- Log pressed as the weight ran past 200: "200 lb × 6 @ RIR 2".
+- 16.7 ms from frame to frame, with none to four late in a turn.
+
+On five screens from 320 to 844 pixels wide, one of them on its side, against the app as it was live: the wheels at
+rest, being typed in and after an arrow are the same to the pixel in Knurl, and in Classic the page is the same element
+by element. The long numbers were turned as well: 1002.5 lb, the four wheels of a reserve check, dumbbells in uneven
+steps.
+
+## The review
+
+What an adversarial reading and the phone found, all fixed:
+
+- The next tap after a flick was lost, Log's too. Chrome was flinging the page by a swipe that had never moved it.
+- A mouse press that shook by 5 to 9 px on an arrow was lost.
+- Half way between two numbers, neither was marked as the one in the window.
+- A wheel pulled past its end and let go could jump to it.
+- Log, tapped as the reps ran down to 0, would have logged a skip under a button that said "Log set".
+- Two wheels let go in the same instant: the second one's number took the first one's away.
+- A finger the phone takes for itself, for a pinch or a call, left the wheel where it had been drawn to. It goes back.
+- "Keep" on a question about a slip would have logged the number asked about, with another one in the window.
+
+## Tests
+
+- New: `spin` (the numbers, the speed of a finger, a run and its end), `SetLogger.turn` (a finger on the wheels, on a
+  clock of the test's own) and `e2e/knurlDials.spec.ts` (real touches in the browser at two sizes of phone, a mouse on
+  the desktop). More in `DurationSelector` and `e2e/knurlLook.spec.ts`.
+- `e2e/knurlLook.spec.ts` held the old rule for the wheels. That half of the test is gone, the length's half stays.
+- The undo table (`tools/reverts/table_knurl_dials.txt`): 89 of this round's rules undone one at a time,
+  every one caught. Nine are run in a browser. Five were caught only once a test was written or sharpened for them.
+- The 33 entries of older tables on lines this round changed: every one caught.
+
+## Limits
+
+- It was tried on a virtual phone and in Chromium on a computer, not on the owner's own phone.
+- How far a flick should run is a matter of feel. The numbers are in one place (`spin.ts`) and easy to change.
+- The rest are on the research page.
+
+## Verification
+
+Before the push, on this code:
+
+- Unit: 5,570 passed + 5 skipped by design (739 files), the day rules in two more zones, and the screens' tests again
+  in Knurl, 968 passed.
+- Browser: 554 passed + 41 skipped by design.
+
+## Review on the phone
+
+The same steps, with the rest of the review, are in `docs/reports/consolidated-phone-review.md` (1R and 2K).
+
+In a Chrome Incognito tab at the live URL, **Use defaults and skip setup**, then **Start Workout**:
+
+1. Put a finger on the weight and draw it down slowly: the number above comes into the window, 5 lb at a time. Draw it
+   up: lower. Let go between two numbers: it goes to the nearer one.
+2. Flick the weight down, quickly: it runs on, slows, and stops on a number. Flick it up, hard, once or twice: it stops
+   at 45 with a small nudge. **Reps** and **In reserve** turn the same way, and In reserve ends at 0 and at 10.
+3. Flick the weight and put a finger on it while it runs: it stops there, and nothing else is pressed.
+4. Flick the weight and tap **Log set** at once, while it still runs: the set logged has the number that was in the
+   window as you tapped.
+5. After **Skip**, tap an arrow: one step. Tap a number: you can type it.
+6. **Today**: drag along **Workout length** and back to where it was, and tap **Plan** at once: it opens at the first tap.
+
+On the installed app, in your next workout:
+
+1. Set your weights by swiping. Say if a slow finger is ever off by one, and if a flick runs too far or not far
+   enough.
+2. Say if a number ever changed when you meant to scroll. A swipe that starts on a wheel turns it now.

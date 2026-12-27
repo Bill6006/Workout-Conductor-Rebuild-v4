@@ -419,9 +419,8 @@ drag to it on the slider.
 1. **Today**: dark steel with one orange, and the session drawn as a loaded bar, a plate for each
    exercise. Tap **30** under Workout length: the session changes once, and what changed is said right
    under it, with **Undo**. Undo it.
-2. **Start Workout**. The sets to come are a line above the number wheels. Swipe up with your finger
-   starting on a wheel: the page moves and the weight stays. Tap an arrow: one step. Tap the number:
-   you can type it.
+2. **Start Workout**. The sets to come are a line above the number wheels. Tap an arrow: one step. Tap the
+   number: you can type it. (The wheels turn under a finger too: 1R.)
 3. **Log set**: the rest runs, large. Tap the set you just logged: its numbers come up to be corrected,
    and the rest runs on in one line under them. **Cancel**, then let the rest run out: the next set is
    at the bottom again, with **Go** and **Continue** under the button, and **How to**, **Notes**,
@@ -446,6 +445,22 @@ Learning needs weeks of your own log, so here only its start shows.
    learned yet: a change made once or twice stays that day's."
 2. **Today**, **Start Workout**, log a few sets as filled in, finish, and rate it **Too hard**. The words
    after it say "a weight due to go up is lifted once more first, unless it just was."
+
+### 1R. The wheels turn under a finger
+
+In Knurl. Tap **Start Workout** first.
+
+1. Put a finger on the weight and draw it down slowly: the number above comes into the window, 5 lb at a
+   time. Draw it up: lower. Let go between two numbers: it goes to the nearer one.
+2. Flick the weight down, quickly: it runs on, slows, and stops on a number. Flick it up, hard, once or
+   twice: it stops at 45 with a small nudge. **Reps** and **In reserve** turn the same way, and In reserve
+   ends at 0 and at 10.
+3. Flick the weight and put a finger on it while it runs: it stops there, and nothing else is pressed.
+4. Flick the weight and tap **Log set** at once, while it still runs: the set logged has the number that was
+   in the window as you tapped.
+5. After **Skip**, tap an arrow: one step. Tap a number: you can type it.
+6. **Today**: drag along **Workout length** and back to where it was, and tap **Plan** at once: it opens at the
+   first tap.
 
 ## Part 2: on your installed app, now
 
@@ -580,6 +595,13 @@ Look only. Change no setting, place, weight or schedule, and never touch the tok
    "Planned on Wed in place of Tue, as you train most weeks.", with your days. If your days are as ticked,
    there is no such line, and the week is as before.
 
+### 2K. The wheels under your own thumb
+
+1. In your next workout, set your weights by swiping. Say if a slow finger is ever off by one, and if a
+   flick runs too far or not far enough.
+2. Say if a number ever changed when you meant to scroll. A swipe that starts on a wheel turns it now; a
+   scroll can start anywhere else.
+
 ## Part 3: as it comes up in your training
 
 ### 3A. On a day your schedule ticks
@@ -700,6 +722,7 @@ Do these only if you would anyway: each needs three of a lift's last four sessio
 
 | Gate | Closed by |
 |---|---|
+| Knurl's number wheels turn under a finger | 1R, 2K |
 | What a Physique Goal changes, said plainly | 1N, 2I, 3H |
 | What the app learns of its lifter | 1Q, 2J, 3I |
 | The Knurl look, its accents and the way back to Classic | 1P, 2H |

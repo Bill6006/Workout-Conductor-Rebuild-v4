@@ -190,7 +190,7 @@ test.describe('the Knurl look', () => {
     await expect.poll(async () => (await storedSession(page)).completed.sets.length).toBe(2);
   });
 
-  test('a swipe that starts on a wheel or on the length scrolls the page, and changes nothing', async ({
+  test('a swipe up or down that starts on the length scrolls the page, and changes nothing', async ({
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name === 'desktop', 'there is no finger on a desktop');
@@ -207,22 +207,22 @@ test.describe('the Knurl look', () => {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(60);
     await expect(page.getByTestId('calibration-overlay')).toBeHidden();
     expect(await length.inputValue()).toBe(before);
+  });
 
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.getByTestId('start-workout').click();
-    await expect(page.getByTestId('workout-stats')).toBeVisible();
-    await skipWarmupIfShown(page);
-    const weight = page.getByTestId('logger-weight');
-    const shown = await said(weight);
-    const wheel = (await weight.boundingBox())!;
-    const from = await page.evaluate(() => window.scrollY);
-    await swipe(
-      page,
-      { x: wheel.x + wheel.width / 2, y: wheel.y + wheel.height / 2 },
-      { x: 0, y: -180 },
-    );
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(from + 60);
-    expect(await said(weight)).toBe(shown);
+  test('the tap after a drag along the length counts', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === 'desktop', 'there is no finger on a desktop');
+    await ensureProfile(page);
+    await pick(page, 'Look', 'Knurl');
+    await page.goto('./#/today');
+    const surface = page.getByTestId('length-slider');
+    await expect(surface).toBeVisible();
+    const box = (await surface.boundingBox())!;
+    // Out and back to its own stop, let go on the move: Chrome flings the page by it, unseen.
+    const y = box.y + 30;
+    await swipe(page, { x: box.x + box.width * 0.8, y }, { x: box.width * 0.15, y: 0 });
+    const plan = (await page.getByRole('link', { name: 'Plan' }).boundingBox())!;
+    await page.touchscreen.tap(plan.x + plan.width / 2, plan.y + plan.height / 2);
+    await expect(page).toHaveURL(/#\/plan/);
   });
 
   test('the length is picked by a tap on its stop, or by dragging the puck', async ({
