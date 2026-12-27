@@ -274,6 +274,12 @@ export interface SessionConstraints {
    */
   carry?: Partial<Record<MuscleId, number>>;
   /**
+   * What the Physique Goal that need was read for asks of it, once another is chosen under way: the need
+   * stays as it was read, and the one chosen has asked nothing of it (docs/research/physique-clarity.md).
+   * Absent on a plan not begun, whose need is read again.
+   */
+  carryAsked?: Partial<Record<MuscleId, number>>;
+  /**
    * The split's order for the week ahead (Maintenance 38, `splitOrder`), read at today's length:
    * every rebuild plans the day in it, and one of a plan not begun reads it again at the length it
    * builds (`WeekAgain`). Absent on a session saved before, and where the rotation's order stands.

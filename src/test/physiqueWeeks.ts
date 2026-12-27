@@ -216,7 +216,8 @@ export interface PlannedDay {
  * and real hours. A lifter who changes
  * physique runs this twice: the weeks before on one profile, the log they leave as the next start.
  * Each session starts at the minute of its day `minuteOf` gives: nine every morning, unless told. A day
- * the lifter does not make (`makes`, Monday 0) leaves nothing.
+ * the lifter does not make (`makes`, Monday 0) leaves nothing, and one they train shorter is planned at
+ * the length they give it (`lengthOf`).
  */
 export function plannedWeeks(
   profile: UserProfile,
@@ -226,6 +227,7 @@ export function plannedWeeks(
   place: LocationProfile = GYM,
   minuteOf: () => number = () => 9 * 60,
   makes: (day: number, week: number) => boolean = () => true,
+  lengthOf: (day: number) => DurationChoice = () => 'default',
 ): { days: PlannedDay[]; history: WorkoutRecord[] } {
   let history = [...start];
   const days: PlannedDay[] = [];
@@ -234,7 +236,14 @@ export function plannedWeeks(
       if (!profile.schedule.availableDays.includes(WEEKDAYS[day]!)) continue;
       if (!makes(day, week)) continue;
       const now = new Date(2026, 8, FIRST_MONDAY + week * 7 + day, 0, minuteOf()).toISOString();
-      const order = splitOrder({ profile, location: place, history, now });
+      const duration = lengthOf(day);
+      const order = splitOrder({
+        profile,
+        location: place,
+        history,
+        now,
+        ...(duration === 'default' ? {} : { todayLength: duration }),
+      });
       const owed = owedToday(weekModel({ profile, location: place, history, now, order }));
       const constraints = {
         ...(owed ? { carry: owed } : {}),
@@ -245,7 +254,7 @@ export function plannedWeeks(
         location: place,
         history,
         now,
-        duration: 'default',
+        duration,
         constraints,
       });
       const tooSoon = tooSoonToday(workout, recoveryWindows(history, { now }), now).map(
@@ -257,6 +266,7 @@ export function plannedWeeks(
         ...history,
         {
           ...liftedAsPlanned(now, workout),
+          ...(duration === 'default' ? {} : { durationChoice: duration }),
           completedAt: endOf(now, workout),
           ...(order && own?.templateId === workout.templateId ? { splitOrder: order } : {}),
         },

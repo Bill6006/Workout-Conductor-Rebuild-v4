@@ -1,0 +1,53 @@
+/* The Physique Goal on a day: a name and a line to each row, small, under the day's muscles. */
+.rows {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.38;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.row dt {
+  color: var(--color-text-subtle);
+}
+
+.row dd {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.row[data-testid='physique-today'] dd {
+  color: var(--color-text);
+}
+
+/* The two lines it mostly comes to, held while it is worked out: the lifts below stay where they are. */
+.row[data-working] dd {
+  min-height: calc(2 * 1.38em);
+}
+
+/* Knurl (docs/reports/knurl-look.md). Classic matches nothing below. */
+:global(:where(:root[data-look='knurl'])) {
+  .rows {
+    gap: 4px;
+    font-size: 0.90625rem;
+  }
+
+  .row {
+    grid-template-columns: 46px minmax(0, 1fr);
+  }
+
+  .row dt,
+  .row dd {
+    color: var(--k-dim);
+  }
+
+  .row[data-testid='physique-today'] dd {
+    color: var(--k-ink);
+  }
+}

@@ -23,6 +23,7 @@ import {
   setsPlacedOn,
   withPhysiqueLines,
   type PlaceContext,
+  type Refusal,
 } from './physiquePlace';
 
 /**
@@ -627,14 +628,37 @@ describe('the finished day, read before a place is given', () => {
     expect(past.places).toEqual([pushdownFor('side-delts', 3)]);
   });
 
+  const soon = (before: string[], after: string[]) => ({
+    ...but((lifts) => lifts),
+    tooSoon: (plan: Plan) => new Set(plan.places ? after : before),
+  });
   it('works nothing too soon that the day did not already', () => {
-    const soon = (before: string[], after: string[]) => ({
-      ...but((lifts) => lifts),
-      tooSoon: (plan: Plan) => new Set(plan.places ? after : before),
-    });
     expect(placesOf(soon([], ['1:side-delts']))).toEqual([]);
     expect(placesOf(soon(['0:chest'], ['0:chest']))).toHaveLength(1);
     expect(placesOf(soon(['0:chest'], []))).toHaveLength(1);
+  });
+
+  it('tells what stopped each change it built, and for which muscle', () => {
+    const told = (overrides: Partial<PlaceContext>, day = pushdownOnly(), need: Need = owed) => {
+      const refused: [Refusal, MuscleId][] = [];
+      given(day, need, {
+        ...overrides,
+        refused: (why, { for: muscle }) => refused.push([why, muscle]),
+      });
+      return [...new Set(refused.map((one) => one.join(' ')))];
+    };
+    expect(told(but((lifts) => lifts))).toEqual([]);
+    const noLift = (places: readonly PlaceGiven[]) => {
+      const { lifts, standing } = laid(pushdownOnly(), places, {});
+      return planOf(lifts, standing);
+    };
+    expect(told({ build: noLift })).toEqual(['lift side-delts']);
+    expect(told(but(shorter('barbell-bench-press')))).toEqual(['time side-delts']);
+    const weeks = [weekWith({ chest: 3 })];
+    expect(told({ ...but(shorter('cable-fly')), weeks })).toEqual(['short side-delts']);
+    const pulls = [lift(0, 'pull-up', 5), lift(1, 'lat-pulldown', 5), lift(3, PUSHDOWN, 3)];
+    expect(told({}, pulls, { lats: 13 })).toContain('full lats');
+    expect(told(soon([], ['1:side-delts']))).toEqual(['soon side-delts']);
   });
 });
 

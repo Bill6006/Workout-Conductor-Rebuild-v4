@@ -7,6 +7,8 @@ import {
   placeLines,
   placesAsTheyStand,
   setsPlacedOn,
+  type PlaceContext,
+  type Refusal,
 } from './physiquePlace';
 import {
   coveredBy,
@@ -17,6 +19,7 @@ import {
   takesOnlySpare,
   type SpareReading,
 } from './physiqueSpare';
+import { stillPlain, whyStill } from './physiqueStill';
 import { giveAsked, takesAsked, type GiveContext } from './setGiven';
 import {
   DELOAD_LOAD_SCALE,
@@ -99,7 +102,8 @@ import {
   type OutgrownBy,
 } from './loadedVersions';
 import { keepingOrder } from '../planning/orderKept';
-import { priorityLine } from '../workout/todaysPriorities';
+import { bringsMore, labelsToday } from '../workout/physiqueDay';
+import { priorityLine, withPriorityLine } from '../workout/todaysPriorities';
 import { styleInfo } from '../planning/styles';
 import { fitWeight, loadingFor, type Loading, type SessionLoading } from '../loading/loading';
 import {
@@ -139,8 +143,19 @@ import {
   type SessionLegs,
 } from '../volume/legWeek';
 import { inLastDays } from '../volume/lastDays';
-import { asTheGoalsHadIt, keptByTheGoals, liftOf, shiftBetween } from '../volume/physiqueShift';
-import { physiqueEmphasis, withoutPhysique, type PhysiqueEmphasis } from '../volume/physique';
+import {
+  asTheGoalsHadIt,
+  keptByTheGoals,
+  liftOf,
+  shiftBetween,
+  toldBetween,
+} from '../volume/physiqueShift';
+import {
+  emphasisKey,
+  physiqueEmphasis,
+  withoutPhysique,
+  type PhysiqueEmphasis,
+} from '../volume/physique';
 import {
   INDIRECT_SET_WEIGHT,
   computeExposure,
@@ -172,6 +187,7 @@ import {
   type GeneratedWorkout,
   type MusclePriority,
   type PhysiqueShift,
+  type PhysiqueStill,
   type PlaceGiven,
   type SetPrescription,
   type SplitOrder,
@@ -187,6 +203,7 @@ import { leftOutOften } from '../planning/turnedAway';
 import { goingUp } from '../strategy/variety';
 import {
   CATCH_UP,
+  catchUpKind,
   offPlanFloor,
   restingMuscles,
   trainedIn,
@@ -516,6 +533,11 @@ export interface GenerationConstraints {
    * one, where the length leaves room.
    */
   carry?: Partial<Record<MuscleId, number>>;
+  /**
+   * What of it the Physique Goal it was read for asked, where the lifter has chosen another under way
+   * (`SessionConstraints.carryAsked`).
+   */
+  carryAsked?: Partial<Record<MuscleId, number>>;
   /**
    * Muscles the lifter chose to go lighter on today (Maintenance 33, the "too soon" card): no lift
    * that works one directly takes or keeps a set the week's need gave (the review of Maintenance 34).
@@ -2499,14 +2521,46 @@ export function generateWorkout(input: GenerationInput): GeneratedWorkout {
     const keep = keptByTheGoals(constraints.keep ?? [], constraints.shift, constraints.places);
     return shiftedFrom(buildWorkout({ ...input, constraints: { ...constraints, keep } }), plan);
   }
-  if (offThePlan(constraints.catchUp ?? null)) return buildWorkout(input, { picks: false });
+  if (offThePlan(constraints.catchUp ?? null)) {
+    const plan = buildWorkout(input, { picks: false });
+    // A catch-up with no lift to give is the full session, planned with what the physique did of it.
+    return plan.physiqueToday || plan.physiqueStill
+      ? plan
+      : { ...plan, physiqueStill: stillPlain('besides') };
+  }
   // The day as the goals alone plan it comes first: the physique's plan has its session and its lifts,
   // and keeps what it changed of them.
   const goals = goalsPlan(input);
   const day = withPlaces(input, emphasis, goals);
   const { physiqueShift } = shiftedFrom(goals.plan, day.plan);
   const plan = asksOn(allEntries(day.plan.blocks), input.history) ? day.withAsks() : day.plan;
-  return physiqueShift ? { ...plan, physiqueShift } : plan;
+  // The lifter is told of it beside the day their goals alone give the log as it was trained, the one a
+  // switch to Balanced gives. Read beside the goals' plan above, whose days before are as they would have
+  // been with no physique, a V-taper after a leg day of another goal's "took a set" from the quads. One
+  // chosen under way is told beside the same switch: what the goal before had begun is none of it.
+  const since = chosenSince(input);
+  const own = since
+    ? generateWorkout({ ...input, profile: withoutPhysique(input.profile) })
+    : input.history.some((record) => record.physiqueShift) ||
+        (constraints.keep ?? []).some(({ entry }) => entry.manual?.sets === true)
+      ? goalsPlan(input, true).plan
+      : goals.plan;
+  const physiqueToday = toldBetween(own, day.plan);
+  const told: GeneratedWorkout = {
+    ...plan,
+    ...(physiqueShift ? { physiqueShift } : {}),
+    ...(physiqueToday ? { physiqueToday } : {}),
+  };
+  if (!bringsMore(day.plan, physiqueToday, emphasis)) {
+    const why = since ? 'begun' : bringsMore(day.plan, physiqueShift, emphasis) ? 'same' : null;
+    return { ...told, physiqueStill: why ? stillPlain(why) : day.still() };
+  }
+  // The labels name what it brought its muscles.
+  const reasons = withPriorityLine(
+    plan.explanation.reasons,
+    priorityLine(labelsToday(told, emphasis), plan.blocks),
+  );
+  return { ...told, explanation: { ...plan.explanation, reasons } };
 }
 
 /**
@@ -2518,7 +2572,12 @@ function withPlaces(
   input: GenerationInput,
   emphasis: PhysiqueEmphasis,
   goals: GoalsPlan,
-): { plan: GeneratedWorkout; withAsks: () => GeneratedWorkout } {
+): {
+  plan: GeneratedWorkout;
+  withAsks: () => GeneratedWorkout;
+  /** Why the physique added nothing to it, where it did not (`whyStill`). */
+  still: () => PhysiqueStill;
+} {
   const { profile, history, now } = input;
   const places = placesAsTheyStand(
     input.constraints?.places ?? [],
@@ -2618,19 +2677,29 @@ function withPlaces(
   const taken = (one: GeneratedWorkout): number =>
     takenFromShort(theirWeek, goals.plan, one, exerciseOf) +
     pastTheSession(goals.plan, one, exerciseOf);
-  const finished = (one: GeneratedWorkout) => {
-    const chosen = (plan: GeneratedWorkout) => ({
+  const finished = (one: GeneratedWorkout, still: () => PhysiqueStill) => {
+    const chosen = (plan: GeneratedWorkout, still: () => PhysiqueStill) => ({
       plan,
       withAsks: () => asLaid.get(plan)?.() ?? plan,
+      still,
     });
     const most = taken(one);
-    if (most === 0) return chosen(one);
+    if (most === 0) return chosen(one, still);
     const without = build([], { picks: false, moves: false });
-    return chosen(taken(without) < most ? without : one);
+    return taken(without) < most ? chosen(without, () => stillPlain('short')) : chosen(one, still);
   };
   const gate = gateOf(input);
   if (Object.keys(constraints.carry ?? {}).length === 0 || (gate.closed && asked.length === 0)) {
-    return finished(plan);
+    // The need is read on days of the plan alone: a full session taken on another day has none too.
+    return finished(plan, () =>
+      stillPlain(
+        gate.closed
+          ? 'easy'
+          : catchUpKind(profile, history, now, input.resets ?? null)
+            ? 'outside'
+            : 'covered',
+      ),
+    );
   }
   const day = input.day ?? now;
   const preferredIds = preferredIdsOf(profile);
@@ -2667,31 +2736,31 @@ function withPlaces(
     });
     return found;
   };
-  const given = givePlaces(
-    {
-      ...reading,
-      plan,
-      goals: goals.plan,
-      build: (places, within) => build(places, { within, picks }),
-      exerciseOf,
-      emphasis,
-      isolatedLately: (muscle) => isolated.has(muscle),
-      isolates: (muscle) =>
-        allExercises().some(
-          (exercise) => !exercise.compound && exercise.primaryMuscles.includes(muscle),
-        ),
-      held: gate.held,
-      closed: gate.closed,
-      chosen: (entry) => preferredIds.has(entry.exerciseId) || entry.standsFor !== undefined,
-      ownCount: (entry) => itsOwnCount(entry, history),
-      keptFew: (entry) => atOwnCount(entry.exerciseId, history, true),
-      kept: (entry) => (constraints.keep ?? []).some((one) => one.entry.id === entry.id),
-      begun: constraints.begun ?? false,
-      tooSoon,
-    },
-    asked,
-  );
-  return finished(given);
+  const refused: { why: Refusal; place: PlaceGiven }[] = [];
+  const context: PlaceContext = {
+    ...reading,
+    plan,
+    goals: goals.plan,
+    build: (places, within) => build(places, { within, picks }),
+    exerciseOf,
+    emphasis,
+    isolatedLately: (muscle) => isolated.has(muscle),
+    isolates: (muscle) =>
+      allExercises().some(
+        (exercise) => !exercise.compound && exercise.primaryMuscles.includes(muscle),
+      ),
+    held: gate.held,
+    closed: gate.closed,
+    chosen: (entry) => preferredIds.has(entry.exerciseId) || entry.standsFor !== undefined,
+    ownCount: (entry) => itsOwnCount(entry, history),
+    keptFew: (entry) => atOwnCount(entry.exerciseId, history, true),
+    kept: (entry) => (constraints.keep ?? []).some((one) => one.entry.id === entry.id),
+    begun: constraints.begun ?? false,
+    tooSoon,
+    refused: (why, place) => void refused.push({ why, place }),
+  };
+  const given = givePlaces(context, asked);
+  return finished(given, () => whyStill(context, refused));
 }
 
 /** The day's session as the goals alone plan it, and the lift each of its slots was filled with. */
@@ -2702,11 +2771,12 @@ interface GoalsPlan {
 
 /**
  * The day's session as the lifter's goals alone would plan it: the days before it as they would have
- * had them (`asTheGoalsHadIt`), and the week's need less what the physique asks of it.
+ * had them (`asTheGoalsHadIt`), and the week's need less what the physique asks of it. For what they are
+ * `told`, the days before as they were trained.
  */
-function goalsPlan(input: GenerationInput): GoalsPlan {
-  const history = input.history.map(asTheGoalsHadIt);
-  const over = askedOverGoals(input.profile);
+function goalsPlan(input: GenerationInput, told = false): GoalsPlan {
+  const history = told ? input.history : input.history.map(asTheGoalsHadIt);
+  const over = askedOfNeed(input);
   const week = localWeekKey(input.day ?? input.now);
   const doneIn = (records: readonly WorkoutRecord[]) =>
     volumeOf(records.filter((record) => localWeekKey(record.startedAt) === week));
@@ -2726,7 +2796,7 @@ function goalsPlan(input: GenerationInput): GoalsPlan {
   }
   const lifts = new Map<number, string>();
   const { places, shift, inPlace, ...constraints } = input.constraints ?? {};
-  const keep = keptByTheGoals(constraints.keep ?? [], shift, places);
+  const keep = keptByTheGoals(constraints.keep ?? [], shift, places, told);
   const plan = buildWorkout(
     {
       ...input,
@@ -2736,6 +2806,7 @@ function goalsPlan(input: GenerationInput): GoalsPlan {
         ...constraints,
         keep,
         carry,
+        carryAsked: undefined,
         ...mostInPlace(inPlace, shift, (_, goals) => goals),
       },
     },
@@ -2784,6 +2855,24 @@ function askedOverGoals(profile: UserProfile): (muscle: MuscleId) => number {
   return (muscle) => asked[muscle] - own[muscle];
 }
 
+/**
+ * What of the need a day carries the physique asks over the goals. Read as the goal now chosen asks it,
+ * one chosen under way took a set off the upper chest that the need, read for Balanced, never had.
+ */
+function askedOfNeed({
+  profile,
+  constraints,
+}: Pick<GenerationInput, 'profile' | 'constraints'>): (muscle: MuscleId) => number {
+  const asked = constraints?.carryAsked;
+  return asked ? (muscle) => asked[muscle] ?? 0 : askedOverGoals(profile);
+}
+
+/** Whether the physique was chosen under way: the need the day carries was read for one that asks another. */
+function chosenSince(input: Pick<GenerationInput, 'profile' | 'constraints'>): boolean {
+  const [read, now] = [askedOfNeed(input), askedOverGoals(input.profile)];
+  return MUSCLE_IDS.some((muscle) => read(muscle) !== now(muscle));
+}
+
 /** What a day's plan reads of what each muscle can spare for the Physique Goal (`spares`). */
 export function spareReading(
   input: Pick<GenerationInput, 'profile' | 'history' | 'now' | 'day' | 'constraints'>,
@@ -2806,7 +2895,7 @@ export function spareReading(
  */
 function goalsReading(input: GenerationInput): SpareReading {
   const reading = spareReading(input);
-  const over = askedOverGoals(input.profile);
+  const over = askedOfNeed(input);
   return {
     ...reading,
     carry: Object.fromEntries(
@@ -2983,15 +3072,16 @@ function buildWorkout(input: GenerationInput, layout: Layout = {}): GeneratedWor
   const exposure = computeExposure(history, now, day);
   const priorities = computeMusclePriorities(profile, volume, exposure);
   // What the Physique Goal asks of each muscle's week over what the lifter's goals ask.
-  const over = askedOverGoals(profile);
+  const over = askedOfNeed(input);
   // What the time fit takes first and where a drop set goes are the goals' to say, on a day with a
   // physique from the days as they would have had them. Read from the days as trained, the biceps a
   // physique had taken a set from kept theirs today, and the chest's went for the time.
-  const goalsRank =
-    goals?.plan.musclePriorities ??
-    (Object.keys(physiqueEmphasis(profile)).length > 0
-      ? computeMusclePriorities(withoutPhysique(profile), volume, exposure)
-      : priorities);
+  const physiqueOf = emphasisKey(physiqueEmphasis(profile));
+  const ownPriorities =
+    physiqueOf === ''
+      ? undefined
+      : computeMusclePriorities(withoutPhysique(profile), volume, exposure);
+  const goalsRank = goals?.plan.musclePriorities ?? ownPriorities ?? priorities;
   const weightOf = new Map(goalsRank.map((priority) => [priority.muscle, priority.weight]));
   const loads = muscleLoads(history, profile, day);
   const focus = constraints.focusMuscle ?? null;
@@ -4977,8 +5067,9 @@ function buildWorkout(input: GenerationInput, layout: Layout = {}): GeneratedWor
   }
 
   const anchorExercise = anchor ? exerciseOf(anchor.exerciseId) : undefined;
-  // The week's priorities among the muscles today's session trains (the owner, 2026-11-01).
-  const prioritiesLine = priorityLine(priorities, blocks);
+  // The week's priorities among the muscles today's session trains (the owner, 2026-11-01), as the
+  // goals alone rank them: what the physique changed of the day is named with it (`generateWorkout`).
+  const prioritiesLine = priorityLine(ownPriorities ?? priorities, blocks);
   const reasons: string[] = [
     ...(spec && (catchUp !== null || spec.kind === 'second') ? catchUpLines(spec, blocks) : []),
     `Goal ${goalLabel(profile.goals.primary)}${profile.goals.secondary !== 'none' ? ` with ${goalLabel(profile.goals.secondary)}` : ''}: ${template.title.toLowerCase()} session, ${styleLine(profile)}.`,
@@ -5172,6 +5263,8 @@ function buildWorkout(input: GenerationInput, layout: Layout = {}): GeneratedWor
       ...(pace.factor !== 1 ? { pace: pace.factor } : {}),
     },
     musclePriorities: priorities,
+    physiqueOf,
+    ...(ownPriorities ? { ownPriorities } : {}),
     blocks,
     warmup: {
       generalMinutes: generalWarmup,

@@ -65,8 +65,12 @@ async function lifter(now: () => string = () => TEST_NOW) {
     );
   return { store, profile, hook };
 }
-/** Every session of the week, for a lifter with no log to say otherwise. */
-const usual = { made: 4, of: 4 };
+/** Every session of the week at its full length, for a lifter with no log to say otherwise. */
+const usual = {
+  made: 4,
+  of: 4,
+  days: (['mon', 'tue', 'thu', 'fri'] as const).map((day) => ({ day, minutes: 60 })),
+};
 const later = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 describe('the plan’s own sets for the card', () => {

@@ -39,6 +39,7 @@ USELONGER = "src/features/today/useLongerOffer.ts"
 TODAY = "src/features/today/TodayScreen.tsx"
 USECOACH = "src/features/coach/useCoach.ts"
 PLAN = "src/features/plan/PlanScreen.tsx"
+LISTED = "src/features/plan/weekListed.ts"
 
 T_LENGTHS = "src/engine/planning/expectedLengths.test.ts"
 T_REAL = "src/engine/planning/weekModel.realLengths.test.ts"
@@ -116,9 +117,9 @@ MUTATIONS = [
     ("LW7 ... the coach's", USECOACH,
      "      localDayKey(session.createdAt) === localDayKey(now) ? session.duration : 'default',\n",
      "      'default',\n", [T_WEEK_SCREEN], None),
-    ("LW8 ... the Plan screen's", PLAN,
-     "        ? planWeek(profile, location, state.readHistory, nowIso, state.learnedResets, todayLength, {\n",
-     "        ? planWeek(profile, location, state.readHistory, nowIso, state.learnedResets, 'default', {\n",
+    ("LW8 ... the Plan screen's", LISTED,
+     "planWeek(profile, location, readHistory, nowIso, learnedResets, length, {",
+     "planWeek(profile, location, readHistory, nowIso, learnedResets, 'default', {",
      [T_WEEK_SCREEN], None),
 
     # The need carried into a day of the plan's plan.
@@ -474,8 +475,7 @@ MUTATIONS = [
      "    tooSoon: true,\n    longer: false,\n    goalsTime: true,\n    scheduleWatch: true,\n",
      [T_SWITCHES], None),
     ("U1 Today shows the suggestion", CARD,
-     "      {longer ? (\n        <p className={styles.dayNote} data-testid=\"longer-offer\">\n",
-     "      {longer && false ? (\n        <p className={styles.dayNote} data-testid=\"longer-offer\">\n",
+     "  const longerOffer = longer ? (\n", "  const longerOffer = longer && false ? (\n",
      [T_SCREEN], None),
     ("U2 its words: most of the gap, or the gap", USELONGER,
      "    text: `${offer.minutes} min would close ${offer.closesAll ? '' : 'most of '}this week’s ${musclesInWords(offer.muscles)} gap`,\n",

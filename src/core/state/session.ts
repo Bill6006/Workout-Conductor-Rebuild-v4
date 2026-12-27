@@ -325,6 +325,9 @@ const ConstraintsSchema = z.looseObject({
   // Maintenance 34, the need carried forward: a session saved before has none; one that fails to
   // read is dropped, and the plan carries nothing.
   carry: z.partialRecord(z.enum(MUSCLE_IDS), z.number().min(0)).optional().catch(undefined),
+  // The Physique Goal's part of it, where another was chosen under way: one that fails to read is
+  // dropped, and the need is read as the goal now chosen asks it.
+  carryAsked: z.partialRecord(z.enum(MUSCLE_IDS), z.number().min(0)).optional().catch(undefined),
   // Maintenance 31 (items 12 and 32): a session saved before has none; one that fails to read is
   // dropped, and the day plans as usual.
   catchUp: CatchUpSpecSchema.nullable().optional().catch(undefined),

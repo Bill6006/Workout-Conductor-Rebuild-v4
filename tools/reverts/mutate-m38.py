@@ -32,6 +32,7 @@ STORE = "src/core/state/appStore.ts"
 SESSION = "src/core/state/session.ts"
 COACH = "src/engine/coach/coachConductor.ts"
 PLANSCREEN = "src/features/plan/PlanScreen.tsx"
+LISTED = "src/features/plan/weekListed.ts"
 USECOACH = "src/features/coach/useCoach.ts"
 BUILDER = "src/core/state/workoutRecordBuilder.ts"
 RECORDSCHEMA = "src/core/validation/workoutRecord.ts"
@@ -340,7 +341,7 @@ MUTATIONS = [
      "    focus,\n    swaps,\n  });\n", "    focus,\n  });\n", [T_ORDERCARD], None),
     ("C7 ... read again for another focus", COACH,
      "|${input.focus ?? ''}`;", "`;", [T_ORDERCARD], None),
-    ("C2 Plan's week in the order", PLANSCREEN, "            order,\n", "", [T_SCREENS], None),
+    ("C2 Plan's week in the order", LISTED, "length, { order, carry })", "length, { carry })", [T_SCREENS], None),
     ("C3 Plan says it", PLANSCREEN, "        {orderLine ? (\n", "        {false ? (\n", [T_SCREENS], None),
     ("C4 the coach's week in the order", USECOACH,
      "            order: session.constraints.splitOrder ?? null,\n", "            order: null,\n",

@@ -111,6 +111,13 @@
   font-size: 0.8rem;
 }
 
+/* What the Physique Goal is expected to change of it. */
+.planPhysique {
+  grid-column: 2;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+}
+
 .saveRow {
   display: flex;
   gap: 8px;
@@ -375,6 +382,13 @@
     line-height: 1.38;
   }
 
+  .planPhysique {
+    grid-column: 2 / -1;
+    color: var(--k-ink);
+    font-size: 0.875rem;
+    line-height: 1.38;
+  }
+
   .planRow[data-today='true'] .planTitle,
   .planRow[data-today='true'] .planFocus {
     grid-column-end: 3;
@@ -435,6 +449,11 @@
   .priorityName {
     font-size: 1rem;
     font-weight: 600;
+  }
+
+  .priority > .status {
+    margin: 0;
+    padding-top: 12px;
   }
 
   .priorityValue {

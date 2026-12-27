@@ -38,6 +38,7 @@ WSCHEMA = "src/engine/workout/workoutSchema.ts"
 CATCH = "src/engine/planning/catchUp.ts"
 WEEKLY = "src/engine/planning/weeklyPlan.ts"
 PLANSCREEN = "src/features/plan/PlanScreen.tsx"
+LISTED = "src/features/plan/weekListed.ts"
 USECOACH = "src/features/coach/useCoach.ts"
 SIGNALS = "src/engine/alternatives/signals.ts"
 ALTS = "src/engine/alternatives/entryAlternatives.ts"
@@ -274,8 +275,8 @@ MUTATIONS = [
      None),
     ("A2 ... and no later day", WEEKLY,
      "...(offset === 0 && options.carry ?", "...(options.carry ?", [T_WEEKLY], None),
-    ("A3 ... on the Plan screen", PLANSCREEN,
-     "            order,\n            carry,\n", "            order,\n", [T_WEEKCARRY], None),
+    ("A3 ... on the Plan screen", LISTED,
+     "length, { order, carry })", "length, { order })", [T_WEEKCARRY], None),
     ("A4 ... and for the coach", USECOACH,
      "            carry: session.constraints.carry ?? null,\n", "", [T_WEEKCARRY], None),
 

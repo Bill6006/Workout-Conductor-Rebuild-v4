@@ -499,7 +499,36 @@ export interface GeneratedWorkout {
    * chosen as if it had not. Absent where it changed nothing.
    */
   physiqueShift?: PhysiqueShift;
+  /**
+   * What the lifter is told it changed (`physiqueChange`): the day beside the one their goals alone give
+   * the log as it was trained, which is the day a switch to Balanced gives. `physiqueShift` is beside the
+   * one they would have given had there never been a physique, and once it had changed an earlier day of
+   * the week the two differ. No lifts where the day differs in another way; absent where it is the same.
+   */
+  physiqueToday?: PhysiqueShift;
+  /**
+   * The Physique Goal the day was planned for, as what it asks (`emphasisKey`), empty for none: a plan put
+   * back after another was chosen holds nothing of the new one's. Absent from before it was kept.
+   */
+  physiqueOf?: string;
+  /**
+   * Why the Physique Goal has nothing more for its muscles in the day, as the plan's own checks found it
+   * (`whyStill`). Absent where it has, and where there is no physique to build toward.
+   */
+  physiqueStill?: PhysiqueStill;
+  /**
+   * The muscles as the lifter's goals alone rank them, on a day with a Physique Goal: what the day's
+   * labels read, but for the muscles the physique gave sets (`labelsToday`). `musclePriorities` is the
+   * week's ranking, with what the physique asks of it.
+   */
+  ownPriorities?: MusclePriority[];
 }
+
+/** Why the Physique Goal added nothing to a day's plan: a reason of `STILL`, and the muscles it is of. */
+export type PhysiqueStill = {
+  why: string;
+  muscles?: MuscleId[];
+};
 
 /**
  * What the Physique Goal changed of a day's plan, beside the plan the goals alone give the day. Types

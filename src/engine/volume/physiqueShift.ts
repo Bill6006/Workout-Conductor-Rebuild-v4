@@ -59,6 +59,25 @@ export function shiftBetween(
   return { lifts, ...(minutes === 0 ? {} : { minutes }) };
 }
 
+/** Whether two plans of a day with the same sets of each lift run them the same: in order, pairs and drops. */
+function sameLayout(one: GeneratedWorkout, other: GeneratedWorkout): boolean {
+  const layout = ({ blocks }: GeneratedWorkout) =>
+    JSON.stringify(
+      blocks.map(({ kind, entries }) => [
+        kind,
+        entries.map(({ exerciseId, dropSet }) => [exerciseId, dropSet]),
+      ]),
+    );
+  return layout(one) === layout(other);
+}
+
+/**
+ * What the lifter is told a day differs in from the one their goals alone give it: a day of the same sets
+ * in another order, or paired another way, holds no set more or less, and is not that day.
+ */
+export const toldBetween = (goals: GeneratedWorkout, plan: GeneratedWorkout) =>
+  shiftBetween(goals, plan) ?? (sameLayout(goals, plan) ? undefined : { lifts: {} });
+
 /** The shift with so many sets of a lift's part of it gone: back where they were, or taken off again. */
 function lessOf(shift: PhysiqueShift, id: string, sets: number): PhysiqueShift | undefined {
   const lift = shift.lifts[id];
@@ -112,6 +131,46 @@ export function shiftLeftOut<Day extends Shifted>(before: Shifted, after: Day): 
   return next;
 }
 
+/**
+ * What the lifter is told the physique changed (`physiqueToday`), as a change they made in place leaves
+ * it: a set it gave that they took off is none of its, nor is one it took that they put back, or one of a
+ * lift they left out. The days after read the workout as it is trained instead (`asTheGoalsHadIt`).
+ */
+type Told = Pick<GeneratedWorkout, 'blocks' | 'physiqueToday'>;
+export function toldSettled<Day extends Told>(before: Told, after: Day): Day {
+  const told = after.physiqueToday;
+  // Built again, the day has its own.
+  if (!told || told !== before.physiqueToday) return after;
+  const setsIn = (day: Told) => {
+    const sets = new Map<string, number>();
+    for (const entry of allEntries(day.blocks)) {
+      const lift = liftOf(entry, told.lifts);
+      const working = entry.sets.filter((set) => set.kind === 'working').length;
+      sets.set(lift, (sets.get(lift) ?? 0) + working);
+    }
+    return (lift: string) => sets.get(lift) ?? 0;
+  };
+  const [had, has] = [setsIn(before), setsIn(after)];
+  const lifts = Object.fromEntries(
+    Object.entries(told.lifts).flatMap(([id, lift]) => {
+      const more = has(id) - had(id);
+      const gone = more < 0 && has(id) === 0;
+      const left =
+        lift.sets < 0
+          ? Math.min(0, lift.sets - Math.min(0, more))
+          : gone
+            ? 0
+            : Math.max(0, lift.sets - Math.max(0, more));
+      return left === 0 ? [] : [[id, { ...lift, sets: left }]];
+    }),
+  );
+  if (JSON.stringify(lifts) === JSON.stringify(told.lifts)) return after;
+  const next = { ...after };
+  if (Object.keys(lifts).length > 0) next.physiqueToday = { ...told, lifts };
+  else delete next.physiqueToday;
+  return next;
+}
+
 /** The lift of the plan an entry is for: the one the lifter swapped it for on the day, where one is. */
 export const liftOf = (
   entry: Pick<WorkoutEntry, 'exerciseId' | 'replacedFrom'>,
@@ -126,12 +185,15 @@ export const liftOf = (
  * gave one taken off it, done or not, the last of the lift first, and those it took put back. One that
  * was the physique's alone is none of theirs, and its slot is theirs to fill. What a lift has past its
  * own sets is the week's need's, and marked so: unmarked, a raise pinned held it through a shorter day,
- * and the incline press lost one for it. A count the lifter set by hand is theirs under any goal.
+ * and the incline press lost one for it. A count the lifter set by hand is theirs under any goal, but
+ * where they are told what the physique changed (`told`): a fly it had brought in, a set taken off it by
+ * hand, still stood where the curl would.
  */
 export function keptByTheGoals<T extends { entry: WorkoutEntry }>(
   keep: readonly T[],
   shift: PhysiqueShift | undefined,
   places: readonly PlaceGiven[] = [],
+  told = false,
 ): T[] {
   if (!shift) return [...keep];
   const left = new Map(Object.entries(shift.lifts).map(([id, { sets }]) => [id, sets]));
@@ -147,7 +209,7 @@ export function keptByTheGoals<T extends { entry: WorkoutEntry }>(
     const byHand = one.entry.manual?.sets === true;
     // One that came in for a place goes whole, the set a harder day gave it too: with one set left it
     // kept the pushdown out of its own place.
-    if (!byHand && cameIn.has(one.entry.slot ?? -1)) continue;
+    if ((told || !byHand) && cameIn.has(one.entry.slot ?? -1)) continue;
     const id = liftOf(one.entry, shift.lifts);
     const owed = byHand ? 0 : (left.get(id) ?? 0);
     const entry: WorkoutEntry = { ...one.entry, sets: [...one.entry.sets] };

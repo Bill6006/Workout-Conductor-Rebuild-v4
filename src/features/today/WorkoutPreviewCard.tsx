@@ -30,6 +30,8 @@ import {
   priorityLine,
   withPriorityLine,
 } from '../../engine/workout/todaysPriorities';
+import { labelsToday, setsGivenToday } from '../../engine/workout/physiqueDay';
+import type { PhysiqueEmphasis } from '../../engine/volume/physique';
 import { keyedLines } from '../../core/screen/keyedLines';
 import styles from './TodayScreen.module.css';
 
@@ -74,6 +76,10 @@ interface WorkoutPreviewCardProps {
    * question, with the length to take and Not now.
    */
   longer?: { text: string; take: string; onTake: () => void; onDecline: () => void } | null;
+  /** What the Physique Goal asks of each muscle: the chips say what it gave them today. */
+  emphasis?: PhysiqueEmphasis;
+  /** The goal on the day, under the chips: what it is for, what it changed, and where it is next. */
+  physique?: ReactNode;
   /**
    * Knurl's page (docs/reports/knurl-look.md) runs the coach and the check-in between the length
    * and the session, and the profile after it, with Start in reach at the bottom all the way.
@@ -84,6 +90,7 @@ interface WorkoutPreviewCardProps {
 }
 
 const NONE_LOGGED: ReadonlySet<string> = new Set();
+const NO_EMPHASIS: PhysiqueEmphasis = {};
 
 const CHANGE_TAGS: Record<EntryChange['kind'], string> = {
   added: 'New',
@@ -233,6 +240,8 @@ export function WorkoutPreviewCard({
   dayNote = null,
   longer = null,
   restToday = false,
+  emphasis = NO_EMPHASIS,
+  physique = null,
   beforeSession,
   afterSession,
 }: WorkoutPreviewCardProps) {
@@ -243,11 +252,14 @@ export function WorkoutPreviewCard({
   // line alike: a copy or a session saved before, or a set skipped since, never shows another
   // (the owner, 2026-11-01; the review). The lines on what leads are read from the plan too: a
   // session saved before never names a lift swapped out (the owner, 2026-11-02).
+  // The Physique Goal's muscles are among them for what it gave them today (`labelsToday`).
   const log = { logged, done };
-  const priorities = prioritiesToday(workout.musclePriorities, workout.blocks, log);
+  const labels = labelsToday(workout, emphasis);
+  const given = setsGivenToday(workout, emphasis);
+  const priorities = prioritiesToday(labels, workout.blocks, log);
   const reasons = withPriorityLine(
     withOrderLines(workout.explanation.reasons, workout.blocks),
-    priorityLine(workout.musclePriorities, workout.blocks, log),
+    priorityLine(labels, workout.blocks, log),
   );
   const estimateLabel =
     duration.overByMinutes > 1
@@ -407,6 +419,7 @@ export function WorkoutPreviewCard({
       {priorities.slice(0, 4).map((priority) => (
         <span key={priority.muscle} className={styles.focusChip} title={priority.reason}>
           {muscleName(priority.muscle)}
+          {given.has(priority.muscle) ? ` +${given.get(priority.muscle)}` : null}
         </span>
       ))}
     </div>
@@ -559,6 +572,7 @@ export function WorkoutPreviewCard({
         <section className={styles.part} data-open="true">
           <h2 className={styles.partTitle}>The session</h2>
           {focus}
+          {physique}
           {warmup}
         </section>
         {list}
@@ -591,6 +605,7 @@ export function WorkoutPreviewCard({
       {endByToggle}
       {changed}
       {focus}
+      {physique}
       {warmup}
       {list}
       {why}

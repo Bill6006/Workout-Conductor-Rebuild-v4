@@ -120,6 +120,13 @@ export function physiqueEmphasis(profile: Pick<UserProfile, 'physique'>): Physiq
   return Object.fromEntries(picks.map((muscle) => [muscle, share]));
 }
 
+/** An emphasis as text, to tell whether two choices ask the same: "lats 0.3, side-delts 0.3". */
+export const emphasisKey = (emphasis: PhysiqueEmphasis): string =>
+  MUSCLE_IDS.flatMap((muscle) => {
+    const share = emphasis[muscle] ?? 0;
+    return share > 0 ? [`${muscle} ${share}`] : [];
+  }).join(', ');
+
 /** The muscles the Physique Goal emphasises, the most emphasised first, then in the catalog's order. */
 export function physiqueMuscles(profile: Pick<UserProfile, 'physique'>): MuscleId[] {
   const emphasis = physiqueEmphasis(profile);

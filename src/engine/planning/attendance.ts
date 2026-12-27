@@ -81,38 +81,55 @@ export function attendedWeeks(
     .slice(0, ATTENDANCE.WEEKS);
 }
 
+/** How much a week counts: half as much every so many weeks back. */
+const weightOf = (week: AttendedWeek): number => 0.5 ** ((week.ago - 1) / ATTENDANCE.HALVES);
+
 /**
  * How likely each of the next `count` sessions of a week is to be trained, the first of them first:
  * the share of the weeks read with at least that many sessions after the weekday `after` (Monday 0;
  * none, for a whole week). Newer weeks count more, and the schedule itself counts as a week of every
- * session made, so one missed moves little; with too few weeks to read, every session counts whole.
+ * session it has (`scheduled`), so one missed moves little; with too few weeks to read, every session
+ * counts whole.
  */
 export function sessionsLikely(
   weeks: readonly AttendedWeek[],
   count: number,
   after: number | null = null,
+  scheduled = count,
 ): number[] {
   const read = weeks.map((week) => ({
-    weight: 0.5 ** ((week.ago - 1) / ATTENDANCE.HALVES),
+    weight: weightOf(week),
     made: week.days.filter((day) => after === null || day > after).length,
   }));
   const all = read.reduce((sum, week) => sum + week.weight, ATTENDANCE.KEPT);
   return Array.from({ length: count }, (_, index) => {
     if (weeks.length < ATTENDANCE.LEAST) return 1;
-    const missed = read.reduce((sum, week) => sum + (week.made > index ? 0 : week.weight), 0);
+    const missed = read.reduce(
+      (sum, week) => sum + (week.made > index ? 0 : week.weight),
+      index < scheduled ? 0 : ATTENDANCE.KEPT,
+    );
     return 1 - missed / all;
   });
 }
 
-/** The sessions a whole week usually holds, to the half, of those it plans. */
+/**
+ * The sessions a whole week usually holds, to the half, and those it plans: fewer of them for a lifter
+ * who misses some, more for one who trains a day besides (`ownDays`).
+ */
 export interface UsualWeek {
   made: number;
   of: number;
 }
 
-/** What a whole week of `count` sessions usually comes to: all of them while the weeks say so. */
-export function usualWeek(weeks: readonly AttendedWeek[], count: number): UsualWeek {
-  const likely = sessionsLikely(weeks, count).reduce((sum, chance) => sum + chance, 0);
+/**
+ * What a whole week of `count` sessions usually comes to, all of them while the weeks say so, with
+ * `more` days trained most weeks beside them: as often as the weeks hold that many.
+ */
+export function usualWeek(weeks: readonly AttendedWeek[], count: number, more = 0): UsualWeek {
+  const likely = sessionsLikely(weeks, count + more, null, count).reduce(
+    (sum, chance) => sum + chance,
+    0,
+  );
   return { made: Math.round(likely * 2) / 2, of: count };
 }
 
@@ -195,6 +212,47 @@ export function daysPlanned(
   return profile.schedule.availableDays.map(
     (ticked) => own.find(({ instead }) => instead === ticked)?.day ?? ticked,
   );
+}
+
+/** The days a whole week of the lifter's usually holds (`usualDays`), and how many of them. */
+export interface UsualDays extends UsualWeek {
+  /** The days planned and those trained besides, the one trained most often first. */
+  days: readonly Weekday[];
+  /** Those of them trained beside the plan's own: a catch-up's days. */
+  besides: ReadonlySet<Weekday>;
+}
+
+/**
+ * The days a week ahead is read on, for what it comes to (docs/research/physique-clarity.md): the
+ * ones planned (`daysPlanned`) with those trained most weeks besides (`ownDays`), the days trained
+ * most often first and the earlier of two trained as often. Where a week holds fewer sessions than
+ * days, the first of them are its: a lifter who always misses Monday trains the later ones, each at
+ * its own length. The schedule counts as a week of its own days, as it does for the sessions
+ * (`sessionsLikely`).
+ */
+export function usualDays(
+  profile: Pick<UserProfile, 'schedule'>,
+  history: readonly WorkoutRecord[],
+  now: string,
+  resets: Pick<LearnedResets, 'attendance'> | null = null,
+): UsualDays {
+  const weeks = attendedWeeks(history, profile, now, resets);
+  const planned = daysPlanned(profile, history, now, resets);
+  const besides = ownDays(weeks, profile).flatMap(({ day, instead }) =>
+    instead === null ? [day] : [],
+  );
+  const trained = (weekday: Weekday): number =>
+    weeks.reduce(
+      (sum, week) => sum + (week.days.includes(WEEKDAYS.indexOf(weekday)) ? weightOf(week) : 0),
+      planned.includes(weekday) ? ATTENDANCE.KEPT : 0,
+    );
+  return {
+    ...usualWeek(weeks, sessionsAWeek(profile), besides.length),
+    days: WEEKDAYS.filter((day) => planned.includes(day) || besides.includes(day)).sort(
+      (a, b) => trained(b) - trained(a),
+    ),
+    besides: new Set(besides),
+  };
 }
 
 const EXTRAS: ReadonlySet<string | null> = new Set(Object.values(CATCH_UP_TEMPLATE_IDS));

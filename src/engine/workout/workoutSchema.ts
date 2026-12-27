@@ -235,6 +235,15 @@ const DurationChoiceSchema = z.union([
   z.literal('default'),
 ]);
 
+const MusclePrioritySchema = z.looseObject({
+  muscle: z.enum(MUSCLE_IDS),
+  weight: z.number(),
+  reason: z.string(),
+  weeklySetsDone: z.number(),
+  weeklyTarget: z.number(),
+  daysSinceTrained: z.number().nullable(),
+});
+
 export const GeneratedWorkoutSchema = z.looseObject({
   id: z.string().min(1),
   templateId: z.string().min(1),
@@ -250,16 +259,7 @@ export const GeneratedWorkoutSchema = z.looseObject({
     overByMinutes: z.number(),
     pace: z.number().positive().optional().catch(undefined),
   }),
-  musclePriorities: z.array(
-    z.looseObject({
-      muscle: z.enum(MUSCLE_IDS),
-      weight: z.number(),
-      reason: z.string(),
-      weeklySetsDone: z.number(),
-      weeklyTarget: z.number(),
-      daysSinceTrained: z.number().nullable(),
-    }),
-  ),
+  musclePriorities: z.array(MusclePrioritySchema),
   blocks: z.array(WorkoutBlockSchema),
   warmup: z.looseObject({
     generalMinutes: z.number(),
@@ -320,6 +320,19 @@ export const GeneratedWorkoutSchema = z.looseObject({
     .catch(undefined),
   // What the Physique Goal changed of the plan: optional, and dropped rather than refused.
   physiqueShift: PhysiqueShiftSchema.optional().catch(undefined),
+  // What the lifter is told it changed, the goal the plan was made for, why it added nothing, and the
+  // muscles as the goals alone rank them: words and labels, each optional and dropped rather than
+  // refused. The reason is any text, so one a newer copy of the app writes is read, and told plainly.
+  physiqueToday: PhysiqueShiftSchema.optional().catch(undefined),
+  physiqueOf: z.string().optional().catch(undefined),
+  physiqueStill: z
+    .looseObject({
+      why: z.string(),
+      muscles: z.array(z.enum(MUSCLE_IDS)).optional().catch(undefined),
+    })
+    .optional()
+    .catch(undefined),
+  ownPriorities: z.array(MusclePrioritySchema).optional().catch(undefined),
 });
 
 /** The parsed shape is structurally the engine's GeneratedWorkout. */

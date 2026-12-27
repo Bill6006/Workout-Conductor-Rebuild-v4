@@ -27,6 +27,7 @@ import {
   sessionsLikely,
   standsIn,
   unlistedDays,
+  usualDays,
   usualWeek,
 } from './attendance';
 import { catchUpKind } from './catchUp';
@@ -175,6 +176,57 @@ describe('how likely the sessions to come are', () => {
     // As many as the week plans: days ticked past the sessions meant are a choice of days.
     expect(sessionsAWeek(withDays(TICKED, 3))).toBe(3);
     expect(sessionsAWeek(withDays(['mon', 'thu'], 4))).toBe(2);
+  });
+});
+
+describe('the days a whole week is read on', () => {
+  const read = (days: readonly Weekday[], profile = four) => {
+    const usual = usualDays(profile, weeksOf([1, 2, 3, 4, 5, 6], days), MONDAY);
+    return { ...usual, besides: [...usual.besides] };
+  };
+
+  it('are the ones planned while the log says so, and each trained most often first', () => {
+    expect(read(TICKED)).toEqual({ made: 4, of: 4, days: TICKED, besides: [] });
+    // Monday never made: the last of the four, so the three the week holds are the others.
+    const { made, of, days } = read(['tue', 'thu', 'fri']);
+    expect({ made, of, days }).toEqual({ made: 3, of: 4, days: ['tue', 'thu', 'fri', 'mon'] });
+    // Nothing to read yet: the plan's own.
+    expect(usualDays(four, [], MONDAY)).toMatchObject({ made: 4, of: 4, days: TICKED });
+  });
+
+  it('hold a day trained besides, and one that stands in for a day of the plan', () => {
+    const besides = read([...TICKED, 'sat']);
+    expect(besides).toMatchObject({ made: 5, of: 4, besides: ['sat'] });
+    expect([...besides.days].sort()).toEqual([...TICKED, 'sat'].sort());
+    // Saturday in Friday's place is one of the four, and Friday none of them.
+    const instead = read(['mon', 'tue', 'thu', 'sat']);
+    expect(instead).toMatchObject({ made: 4, of: 4, besides: [] });
+    expect([...instead.days].sort()).toEqual(['mon', 'sat', 'thu', 'tue']);
+  });
+
+  it('put a day of the plan before one besides trained as often', () => {
+    const saturday = withDays(['mon', 'tue', 'thu', 'sat']);
+    const { days, besides } = read(['mon', 'tue', 'wed', 'thu', 'sat'], saturday);
+    expect({ days, besides }).toEqual({
+      days: ['mon', 'tue', 'thu', 'sat', 'wed'],
+      besides: ['wed'],
+    });
+  });
+
+  it('take the schedule for a week with no session besides, however often one was trained', () => {
+    const weeks = attendedWeeks(weeksOf([1, 2, 3, 4, 5, 6], [...TICKED, 'sat']), four, MONDAY);
+    const likely = sessionsLikely(weeks, 5, null, 4);
+    expect(likely.slice(0, 4)).toEqual([1, 1, 1, 1]);
+    expect(likely[4]).toBeGreaterThan(0.5);
+    expect(likely[4]).toBeLessThan(1);
+  });
+
+  it('count a day besides as often as it is trained, and the schedule as a week without it', () => {
+    const weeks = [1, 2, 3, 4, 5, 6];
+    const some = weeks.flatMap((ago) => weekOf(ago, ago % 2 === 0 ? [...TICKED, 'sat'] : TICKED));
+    const { made } = usualDays(four, some, MONDAY);
+    expect(made).toBeGreaterThanOrEqual(4);
+    expect(made).toBeLessThan(5);
   });
 });
 

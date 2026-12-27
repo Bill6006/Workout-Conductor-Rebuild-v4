@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { MUSCLE_IDS, type MuscleId } from '../../../catalog/muscles/muscles';
 import { createDefaultProfile, type UserProfile } from '../../../core/validation/profile';
-import type { WeeklySets } from '../../../engine/planning/weeksAhead';
+import type { UsualTraining, WeeklySets } from '../../../engine/planning/weeksAhead';
 import { weeklyTargets } from '../../../engine/volume/weeklyVolume';
 import { createDraft, type ProfileDraft } from '../draft';
 import {
@@ -41,6 +41,15 @@ const WORKING: PlannedSets = {
   deload: false,
   usual: null,
 };
+
+const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+/** Every planned session of a week, each of so many minutes. */
+const everyOne = (sessions: number, minutes: number): UsualTraining => ({
+  made: sessions,
+  of: sessions,
+  days: DAYS.slice(0, sessions).map((day) => ({ day, minutes })),
+});
+const SCHEDULE = createDefaultProfile(NOW).schedule;
 
 /** A week's sets: these muscles' own, and nothing for the rest. */
 const weekOf = (sets: Partial<Record<MuscleId, number>>): WeeklySets =>
@@ -140,7 +149,7 @@ describe('the Physique goal control', () => {
     expect(screen.queryByTestId('physique-plan-short')).toBeNull();
   });
 
-  it('sets what the lifter’s own plan gives beside each target, to the nearest set', () => {
+  it('sets what the lifter’s own plan gives beside each target, to the nearest half set', () => {
     setup(
       { physique: { goal: 'v-taper' } },
       {
@@ -160,17 +169,21 @@ describe('the Physique goal control', () => {
           triceps: 16,
         }),
         done: true,
+        usual: everyOne(4, 60),
       },
     );
-    // The arms past their target give; the muscles short of theirs take.
+    // The arms past their target give; the muscles short of theirs take. To the whole set, two sets
+    // more in three weeks read as none ("Lats 11, 11"), under a session said to have two more.
     expect(table()).toEqual([
-      ['Side delts', '6', '8', '13'],
-      ['Lats', '13', '14', '13'],
-      ['Upper chest', '5', '7', '12'],
-      ['Biceps', '18', '14', '11'],
+      ['Side delts', '6', '8.5', '13'],
+      ['Lats', '12.5', '13.5', '13'],
+      ['Upper chest', '5.5', '6.5', '12'],
+      ['Biceps', '17.5', '14', '11'],
       ['Triceps', '16', '11', '11'],
     ]);
-    expect(screen.getByTestId('physique-plan-read')).toHaveTextContent(physiquePlanRead(null));
+    expect(screen.getByTestId('physique-plan-read')).toHaveTextContent(
+      physiquePlanRead(null, SCHEDULE),
+    );
     // The second review: "arms a little", and the arms had four sets fewer, with no word of why.
     const short = screen.getByTestId('physique-plan-short');
     expect(short.textContent).toBe(
@@ -179,14 +192,15 @@ describe('the Physique goal control', () => {
   });
 
   it('says why a muscle has fewer sets only where one does, its target met or not', () => {
-    const show = (lats: number, biceps: number) => {
+    const show = (lats: number, biceps: number, bicepsWithout = 16) => {
       const { unmount } = setup(
         { physique: { goal: 'custom', emphasis: ['lats', 'biceps'] } },
         {
           ...WORKING,
           withIt: weekOf({ lats, biceps }),
-          without: weekOf({ lats: 12, biceps: 16 }),
+          without: weekOf({ lats: 12, biceps: bicepsWithout }),
           done: true,
+          usual: everyOne(4, 60),
         },
       );
       const text = screen.queryByTestId('physique-plan-short')?.textContent;
@@ -197,6 +211,10 @@ describe('the Physique goal control', () => {
     expect(show(13, 14)).toBe(PHYSIQUE_PLAN_GIVES);
     expect(show(13, 16)).toBeUndefined();
     expect(show(12, 16)).toBe(`${PHYSIQUE_PLAN_SAME} More or longer sessions make room for more.`);
+    // One short of its own target gives nothing: its half set fewer is the weeks falling otherwise.
+    expect(show(13, 10, 10.5)).toBe(
+      `${PHYSIQUE_PLAN_SHORT} More or longer sessions make room for more.`,
+    );
   });
 
   it('says why the plan is short once both its columns are read, and not from one of them', () => {
@@ -220,27 +238,40 @@ describe('the Physique goal control', () => {
   });
 
   it('says what would make room for more: only what the lifter has left to add', () => {
-    const room = (weeklyFrequency: number, typicalDurationMinutes: number) =>
-      physiqueRoomLine({ weeklyFrequency, typicalDurationMinutes });
+    const room = (sessions: number, minutes: number) =>
+      physiqueRoomLine(everyOne(sessions, minutes));
     expect(room(4, 60)).toBe('More or longer sessions make room for more.');
     expect(room(5, 90)).toBe('More sessions make room for more.');
     expect(room(6, 30)).toBe('Longer sessions make room for more.');
     // At six a week from 45 minutes on the targets are about met: nothing to add.
     expect(room(6, 45)).toBeNull();
     expect(room(7, 90)).toBeNull();
+    // Read at what the lifter trains: six planned at an hour, and four of them made at 45 minutes.
+    expect(physiqueRoomLine({ ...everyOne(4, 45), of: 6 })).toBe(
+      'More or longer sessions make room for more.',
+    );
+    // A catch-up's own length is no session to make longer.
+    expect(physiqueRoomLine({ made: 5, of: 4, days: [{ day: 'sat', minutes: null }] })).toBe(
+      'More sessions make room for more.',
+    );
 
-    const { schedule } = createDefaultProfile(NOW);
     setup(
       {
         physique: { goal: 'custom', emphasis: ['lats'] },
-        schedule: { ...schedule, weeklyFrequency: 6, typicalDurationMinutes: 60 },
+        schedule: { ...SCHEDULE, weeklyFrequency: 6, typicalDurationMinutes: 60 },
       },
-      { ...WORKING, withIt: weekOf({ lats: 11 }), without: weekOf({ lats: 10 }), done: true },
+      {
+        ...WORKING,
+        withIt: weekOf({ lats: 11 }),
+        without: weekOf({ lats: 10 }),
+        done: true,
+        usual: everyOne(6, 60),
+      },
     );
     expect(screen.getByTestId('physique-plan-short').textContent).toBe(PHYSIQUE_PLAN_SHORT);
   });
 
-  it('says at how many sessions a week they are read, for a lifter who makes fewer than planned', () => {
+  it('says which sessions they are read at, and their lengths, where those are not the plan’s', () => {
     const physique = { goal: 'custom' as const, emphasis: ['lats' as const] };
     const week = weekOf({ lats: 11 });
     const read = (usual: PlannedSets['usual']) => {
@@ -252,11 +283,42 @@ describe('the Physique goal control', () => {
       unmount();
       return text;
     };
-    expect(read({ made: 4, of: 4 })).toBe(
-      'Your plan is the average of the next three weeks if you train every planned session. A lift counts half for a muscle that only assists.',
+    const weeks = 'Your plan is the average of the next three weeks';
+    const assists = 'A lift counts half for a muscle that only assists.';
+    expect(read(everyOne(4, 60))).toBe(
+      `${weeks} if you train every planned session at its full length. ${assists}`,
     );
-    expect(read({ made: 3.5, of: 4 })).toBe(
-      'Your plan is the average of the next three weeks at the sessions you usually make, about 3.5 of 4 a week. A lift counts half for a muscle that only assists.',
+    expect(read({ ...everyOne(4, 60), made: 3.5 })).toBe(
+      `${weeks} as you usually train: about 3.5 of 4 sessions a week, 60 min each. ${assists}`,
+    );
+    // Every session, some of them shorter than planned: read at their full length, the weeks of a
+    // lifter who cuts them came to up to four sets a muscle fewer than the card said.
+    expect(
+      read({
+        made: 3,
+        of: 3,
+        days: [
+          { day: 'mon', minutes: 60 },
+          { day: 'wed', minutes: 45 },
+          { day: 'fri', minutes: 45 },
+        ],
+      }),
+    ).toBe(
+      `${weeks} as you usually train: all 3 sessions a week, Mon at 60 min, Wed and Fri at 45 min. ${assists}`,
+    );
+    expect(
+      read({
+        made: 4,
+        of: 3,
+        days: [
+          { day: 'mon', minutes: 60 },
+          { day: 'wed', minutes: 60 },
+          { day: 'fri', minutes: 60 },
+          { day: 'sat', minutes: null },
+        ],
+      }),
+    ).toBe(
+      `${weeks} as you usually train: about 4 sessions a week, 3 of them planned, Mon, Wed and Fri at 60 min, Sat an extra workout. ${assists}`,
     );
   });
 
@@ -268,13 +330,13 @@ describe('the Physique goal control', () => {
     expect(read()).not.toHaveTextContent(PHYSIQUE_PLAN_DELOAD);
     unmount();
     setup({ physique }, { ...WORKING, withIt: week, without: week, done: true, deload: true });
-    expect(read()).toHaveTextContent(`${physiquePlanRead(null)} ${PHYSIQUE_PLAN_DELOAD}`);
+    expect(read()).toHaveTextContent(`${physiquePlanRead(null, SCHEDULE)} ${PHYSIQUE_PLAN_DELOAD}`);
   });
 
   it('says nothing of a target missed where the plan meets every one', () => {
     setup(
       { physique: { goal: 'custom', emphasis: ['lats'] } },
-      { ...WORKING, withIt: weekOf({ lats: 12.6 }), without: weekOf({ lats: 12 }), done: true },
+      { ...WORKING, withIt: weekOf({ lats: 12.8 }), without: weekOf({ lats: 12 }), done: true },
     );
     expect(table()).toEqual([['Lats', '12', '13', '13']]);
     expect(screen.queryByTestId('physique-plan-short')).toBeNull();
@@ -506,7 +568,7 @@ describe('the words of the setting', () => {
 
   it('reads each muscle’s target from the rule the plan reads', () => {
     const taper = profile({ goal: 'v-taper' });
-    const planned = { withIt: weekOf({ lats: 11.49 }), without: weekOf({ lats: 10.5 }) };
+    const planned = { withIt: weekOf({ lats: 11.33 }), without: weekOf({ lats: 10.67 }) };
     const rows = physiqueRows(taper, planned);
     expect(rows.map((row) => row.muscle)).toEqual([
       'side-delts',
@@ -516,7 +578,13 @@ describe('the words of the setting', () => {
       'triceps',
     ]);
     for (const row of rows) expect(row.target).toBe(weeklyTargets(taper)[row.muscle]);
-    expect(rows[1]).toEqual({ muscle: 'lats', name: 'Lats', without: 11, plan: 11, target: 13 });
+    expect(rows[1]).toEqual({
+      muscle: 'lats',
+      name: 'Lats',
+      without: 10.5,
+      plan: 11.5,
+      target: 13,
+    });
     expect(rows[0]).toMatchObject({ without: 0, plan: 0 });
     expect(physiqueRows(taper, { withIt: null, without: null })[1]).toMatchObject({
       without: null,

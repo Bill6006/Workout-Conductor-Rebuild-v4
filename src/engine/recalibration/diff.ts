@@ -232,17 +232,34 @@ function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
-/** Ordered phrases such as "2 exercises removed, 1 superset added". */
-export function describeCounts(counts: ChangeCounts): string[] {
+/** The sets the lifts that stay have over what they had, as `setsTrimmed` counts those they lost. */
+function setsAdded(previous: GeneratedWorkout, next: GeneratedWorkout): number {
+  const before = new Map(allEntries(previous.blocks).map((entry) => [entry.id, entry]));
+  return allEntries(next.blocks).reduce((sum, entry) => {
+    const old = before.get(entry.id);
+    if (!old || old.exerciseId !== entry.exerciseId) return sum;
+    return sum + Math.max(0, workingCount(entry) - workingCount(old));
+  }, 0);
+}
+
+/**
+ * Ordered phrases such as "2 exercises removed, 1 superset added". The sets added are said where they
+ * are given, for a change that moves sets: one off a lift and on another is a set moved.
+ */
+export function describeCounts(counts: ChangeCounts, added = 0): string[] {
   const parts: string[] = [];
   if (counts.removed) parts.push(`${plural(counts.removed, 'exercise')} removed`);
   if (counts.added) parts.push(`${plural(counts.added, 'exercise')} added`);
   if (counts.replaced) parts.push(`${plural(counts.replaced, 'exercise')} replaced`);
   if (counts.supersetsAdded) parts.push(`${plural(counts.supersetsAdded, 'superset')} added`);
   if (counts.supersetsRemoved) parts.push(`${plural(counts.supersetsRemoved, 'superset')} removed`);
-  if (counts.setsTrimmed) parts.push(`${plural(counts.setsTrimmed, 'set')} trimmed`);
+  const moved = Math.min(counts.setsTrimmed, added);
+  if (moved) parts.push(`${plural(moved, 'set')} moved`);
+  if (counts.setsTrimmed > moved)
+    parts.push(`${plural(counts.setsTrimmed - moved, 'set')} trimmed`);
+  if (added > moved) parts.push(`${plural(added - moved, 'set')} added`);
   const otherAdjusted = counts.adjusted - (counts.setsTrimmed > 0 ? 0 : 0);
-  if (otherAdjusted && !counts.setsTrimmed)
+  if (otherAdjusted && !counts.setsTrimmed && !added)
     parts.push(`${plural(otherAdjusted, 'exercise')} adjusted`);
   return parts;
 }
@@ -254,6 +271,8 @@ export interface SummaryInput {
   headline?: string;
   /** The headline when nothing changed, in place of "no changes needed" after the prefix. */
   unchanged?: string;
+  /** The change moves sets between lifts, as a Physique Goal's does: the headline says those added too. */
+  movesSets?: boolean;
   previous: GeneratedWorkout;
   next: GeneratedWorkout;
   changes: readonly EntryChange[];
@@ -271,7 +290,7 @@ export function composeSummary(input: SummaryInput): ChangeSummary {
   const details = [...new Set([...said, ...notes])];
   if (input.headline) return { headline: input.headline, details, counts };
   const prefix = input.prefix ?? 'Recalibrated';
-  const parts = describeCounts(counts);
+  const parts = describeCounts(counts, input.movesSets ? setsAdded(input.previous, input.next) : 0);
   return {
     headline:
       parts.length > 0

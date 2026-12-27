@@ -43,6 +43,7 @@ LEARNED = "src/engine/learned/learned.ts"
 LEARNED_UI = "src/features/settings/LearnedValues.tsx"
 COMPLETION = "src/features/workout/WorkoutCompletion.tsx"
 PLAN_SCREEN = "src/features/plan/PlanScreen.tsx"
+LISTED = "src/features/plan/weekListed.ts"
 USE_COACH = "src/features/coach/useCoach.ts"
 PREVIEW = "src/features/today/WorkoutPreviewCard.tsx"
 LOCAL_DATE = "src/core/time/localDate.ts"
@@ -255,9 +256,9 @@ MUTATIONS = [
     ("4aa the week ahead reads what was reset", WEEK,
      "      resets,\n", "", [T_PACE], None),
     # 4aa2 and 4aa3 re-anchored in Maintenance 34: the week ahead takes today's length too.
-    ("4aa2 the Plan tab plans the week with it", PLAN_SCREEN,
-     "planWeek(profile, location, state.readHistory, nowIso, state.learnedResets, todayLength, {",
-     "planWeek(profile, location, state.readHistory, nowIso, undefined, todayLength, {", [T_WEEK_RESETS], None),
+    ("4aa2 the Plan tab plans the week with it", LISTED,
+     "planWeek(profile, location, readHistory, nowIso, learnedResets, length, {",
+     "planWeek(profile, location, readHistory, nowIso, undefined, length, {", [T_WEEK_RESETS], None),
     ("4aa3 the coach plans the week with it", USE_COACH,
      "      now,\n      parts.learnedResets ?? null,\n      localDayKey(session.createdAt)",
      "      now,\n      undefined,\n      localDayKey(session.createdAt)", [T_WEEK_RESETS], None),

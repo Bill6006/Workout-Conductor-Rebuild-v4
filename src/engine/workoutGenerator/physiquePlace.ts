@@ -37,7 +37,7 @@ import {
  * fit is a square root, an indirect set at half: Pelland et al. 2026, PMID 41343037), so a set is
  * worth more to a muscle short of its week than to one past it. The places are tried in the order
  * that curve puts them against the lifter's own targets, and one is given only where every one of
- * these holds of the plan built with it (`stands`):
+ * these holds of the plan built with it (`refusalOf`):
  *
  * - the muscle it is for gains at least half the sets the lift that gave had, of those the week still
  *   asks for;
@@ -80,12 +80,22 @@ export interface PlaceContext extends SpareReading {
   begun: boolean;
   /** What the plan works too soon, today and in the days after it were it trained as planned. */
   tooSoon: (plan: GeneratedWorkout) => ReadonlySet<string>;
+  /** Told of each place built and not given, and what stopped it (`whyStill`): it decides nothing. */
+  refused?: (why: Refusal, place: PlaceGiven) => void;
 }
+
+/**
+ * What stops a place that was built, in the order it is asked: no lift for the muscle comes in or takes
+ * the sets; it costs more minutes than the day has; another muscle goes short, or without a lift of its
+ * own; the muscle would have more than one session gives; something is worked too soon.
+ */
+export const REFUSALS = ['lift', 'time', 'short', 'full', 'soon'] as const;
+export type Refusal = (typeof REFUSALS)[number];
 
 const EPSILON = 1e-9;
 const working = (entry: WorkoutEntry) => entry.sets.filter((set) => set.kind === 'working').length;
 /** A lift's sets apart from any the week's need or a move gave it. */
-const own = (entry: WorkoutEntry) => working(entry) - (entry.carried ?? 0);
+export const own = (entry: WorkoutEntry) => working(entry) - (entry.carried ?? 0);
 
 /**
  * What a muscle's week comes to on the dose-response curve, against the lifter's target for it: the
@@ -98,7 +108,7 @@ const plannedLift = (plan: GeneratedWorkout, slot: number) =>
   allEntries(plan.blocks).find((entry) => entry.slot === slot && !isStopped(entry));
 
 /** Whether a lift may give its place at all: an isolation lift of the plan's own picking. */
-const mayGive = (context: PlaceContext, entry: WorkoutEntry): boolean =>
+export const mayGive = (context: PlaceContext, entry: WorkoutEntry): boolean =>
   entry.slot !== undefined &&
   restCategory(entry.role) === 'isolation' &&
   !context.exerciseOf(entry.exerciseId).compound &&
@@ -116,7 +126,7 @@ const mayGive = (context: PlaceContext, entry: WorkoutEntry): boolean =>
 const leastFor = (sets: number): number => sets * RULES.physiquePlaceShare.value;
 
 /** The sets a muscle the physique names is still owed with a plan; 0 for any that takes none. */
-const owedWith = (context: PlaceContext, muscle: MuscleId, today: number): number =>
+export const owedWith = (context: PlaceContext, muscle: MuscleId, today: number): number =>
   (context.emphasis[muscle] ?? 0) > 0 && !context.held(muscle)
     ? Math.max(0, (context.carry[muscle] ?? 0) - today)
     : 0;
@@ -240,34 +250,34 @@ const inTime = (before: GeneratedWorkout, after: GeneratedWorkout): boolean =>
   Math.max(before.duration.estimatedMinutes, before.duration.targetMinutes);
 
 /**
- * Whether the plan built with a place given is the day's plan with that change alone, and better. One
- * the plan had before is asked again: made easier, with a set off every lift, a day left the triceps
- * at nine and a half sets of ten with the pushdown's place still given.
+ * What stops the plan built with a place given: null where it is the day's plan with that change alone,
+ * and better. One the plan had before is asked again: made easier, with a set off every lift, a day left
+ * the triceps at nine and a half sets of ten with the pushdown's place still given.
  */
-function stands(
+function refusalOf(
   context: PlaceContext,
   before: GeneratedWorkout,
   after: GeneratedWorkout,
   place: PlaceGiven,
-): boolean {
+): Refusal | null {
   const { exerciseOf } = context;
   const giver = plannedLift(before, place.slot);
-  if (!giver) return false;
+  if (!giver) return 'lift';
   // Every other lift stays, and every one but an isolation lift with its own sets.
   const lifts = new Map(allEntries(after.blocks).map((entry) => [entry.exerciseId, entry]));
   for (const entry of allEntries(before.blocks)) {
     if (entry === giver) continue;
     const now = lifts.get(entry.exerciseId);
-    if (!now) return false;
-    if (restCategory(entry.role) !== 'isolation' && working(now) < own(entry)) return false;
+    if (!now) return 'time';
+    if (restCategory(entry.role) !== 'isolation' && working(now) < own(entry)) return 'time';
   }
   // In no more minutes, at the lifter's length, and with nothing new to warn of.
-  if (!inTime(before, after)) return false;
-  if (after.compromises.some((line) => !before.compromises.includes(line))) return false;
+  if (!inTime(before, after)) return 'time';
+  if (after.compromises.some((line) => !before.compromises.includes(line))) return 'time';
   const was = setsIn(before.blocks, exerciseOf);
   const is = setsIn(after.blocks, exerciseOf);
   const gave = exerciseOf(giver.exerciseId);
-  if (!takesOnlySpare(context, before, after, exerciseOf)) return false;
+  if (!takesOnlySpare(context, before, after, exerciseOf)) return 'short';
   // The muscles it worked directly keep an isolation lift of their own in the week: arms grow from
   // presses and pulls, and more from their own lifts too (31268995, 32149887).
   const isolated = (muscle: MuscleId) =>
@@ -276,12 +286,12 @@ function stands(
       const exercise = exerciseOf(entry.exerciseId);
       return !exercise.compound && exercise.primaryMuscles.includes(muscle);
     });
-  if (!gave.primaryMuscles.every(isolated)) return false;
-  // Enough of them for what is given up (`leastFor`).
+  if (!gave.primaryMuscles.every(isolated)) return 'short';
+  // Enough of them for what is given up (`leastFor`): fewer where the day had no time for the rest.
   if (is(place.for) - was(place.for) < Math.max(1, leastFor(working(giver))) - EPSILON) {
-    return false;
+    return 'time';
   }
-  return pastTheSession(before, after, exerciseOf) === 0;
+  return pastTheSession(before, after, exerciseOf) === 0 ? null : 'full';
 }
 
 /**
@@ -372,11 +382,19 @@ export function givePlaces(
       const next = context.build([...places, place], within);
       if (!holds(next, place)) {
         if (comes) closed.add(place.for);
+        context.refused?.('lift', place);
         continue;
       }
-      if (!stands(context, plan, next, place)) continue;
+      const why = refusalOf(context, plan, next, place);
+      if (why) {
+        context.refused?.(why, place);
+        continue;
+      }
       soon ??= context.tooSoon(plan);
-      if ([...context.tooSoon(next)].some((item) => !soon?.has(item))) continue;
+      if ([...context.tooSoon(next)].some((item) => !soon?.has(item))) {
+        context.refused?.('soon', place);
+        continue;
+      }
       plan = next;
       places = [...places, place];
       return true;

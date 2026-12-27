@@ -15,6 +15,14 @@ export async function ensureProfile(page: Page): Promise<void> {
   }
 }
 
+/** Five in the afternoon of the coming Tuesday on this device: a training day of the defaults. */
+export function comingTuesday(): Date {
+  const date = new Date();
+  date.setHours(17, 0, 0, 0);
+  date.setDate(date.getDate() + ((2 - date.getDay() + 7) % 7 || 7));
+  return date;
+}
+
 /**
  * Makes the planned workout open with the given exercise, two working sets of it, whatever
  * today's template is, so the test does not depend on the day it runs.

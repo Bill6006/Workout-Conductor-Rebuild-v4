@@ -2,7 +2,8 @@
 
 The Physique Goal (`physique-goal.md`) sets a weekly target for each muscle it names. This page is about
 the sets the plan then really gives: what they are taken from, what they may never be taken from, and
-what the card says of them. It replaces that page's rules on the day's session and its measured tables.
+what the card says of them. It replaces that page's rules on the day's session and its measured tables. What
+Today and Plan say of a day, and the weeks the card's numbers are read at, are in `physique-clarity.md`.
 
 ## The question
 
@@ -83,7 +84,7 @@ sets count one and indirect sets a half, on both sides of a trade.
   in there, or the day's own lift for it takes the sets. The curve orders the choices: most growth first,
   against the lifter's own targets.
 
-**4. A place is given only where the finished day still holds** (`stands`). The day is built with the
+**4. A place is given only where the finished day still holds** (`refusalOf`). The day is built with the
 change and read again: every other lift is there; the main lifts keep their sets; it takes no longer than
 the day without it, or than the lifter's own length where that is more; no muscle is worked too soon today
 or in the three days after; the muscle gains at least half the sets given up, counting only those the week
@@ -95,7 +96,8 @@ goals' own plan of the changed day would be around the same lifts. A place the w
 back to the lift that gave it. Where the lifter has begun, pinned or swapped in the lift a place was given to,
 it stays with as many of the sets as leave every muscle its week, and never takes a muscle past the 11 sets
 of one session. A count the lifter set by hand is theirs and stays, whatever the goal. A workout under way
-gets no new place, and the physique picks no other lift for it.
+gets no new place, and the physique picks no other lift for it. One chosen once the workout is under way adds
+nothing to what the week asks of the day (`physique-clarity.md`, 7).
 
 A lift left out or swapped, or a set added or taken off by hand, changes that one lift and no other. But for a
 set added, the day is then read beside the goals' own day after the same change. Only where a muscle would go
@@ -228,7 +230,8 @@ upper day every week. The quads and glutes paid 3.3 sets for it. They now keep t
 ## What the card shows
 
 Each muscle's target beside what this lifter's own plan gives: the average of the next three weeks, planned
-as the app plans them, with every ticked day trained. A deload week the lifter has planned is read as one,
+as the app plans them, on the days and at the lengths the lifter usually trains (since 2026-12-26,
+`physique-clarity.md`; before, every ticked day at its full length). A deload week the lifter has planned is read as one,
 and the card says that it is among the three. Where the plan is under the target the card says what is in
 the way; where it has no spare set at all, it says that instead. It also says what would make room for more,
 where the lifter has any left to add: more sessions up to six a week, longer ones up to 90 minutes. At six
@@ -240,7 +243,8 @@ nothing is added there.
 - **The targets are further than most weeks reach.** At four days of 60 minutes the V-taper closes about four
   fifths of the gap on the lats, and a quarter to a third of it on the side delts and the upper chest.
   Longer or extra sessions close more.
-- **The projection takes every planned day as trained.** Missed days lower it.
+- **The projection misses as many sessions as the lifter usually does.** Which ones it cannot know, so weeks
+  missed at random come to less (`physique-clarity.md`).
 - **A lifter who skips at random** can still end a muscle up to a set a week under its target for the
   physique: the sets were spare on the day, and the session after was missed.
 - **A set moved to the lift in front** can go back to the lift that gave it when the workout is planned again

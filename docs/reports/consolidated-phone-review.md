@@ -372,16 +372,29 @@ it, every other day off.
 ### 1N. The Physique Goal
 
 1. **Settings**, **Physique goal** (right after Goals): pick **V-taper / athletic**. A table comes under
-   it, **Sets a week**, with **Without it**, **Your plan** and **Target** for its five muscles. The plan's
-   numbers come in within seconds, and depend a little on the weekday. The side delts have two or three
-   sets more in **Your plan** than **Without it**; the lats and the upper chest the same or up to two more.
-   The triceps have about four fewer than without it and the biceps the same or up to two fewer, both still
-   14 or more, their target.
-2. **Today** and **Plan**: the first workout and the week's sessions are the ones **Balanced muscular**
-   gives. The goals choose them, and a first day has nothing spare to move.
-3. **Settings**, **Physique goal**, **Custom emphasis**: tap six muscles. "6 picked, the most it
+   it, **Sets a week**, with **Without it**, **Your plan** and **Target** for its five muscles, to the half
+   set. The plan's numbers come in within seconds, and depend a little on the weekday. The side delts have two
+   to four sets more in **Your plan** than **Without it**, the upper chest one to three, and the lats the same or
+   a little more. The triceps have about three fewer than without it and the biceps about one, both still 14 or
+   more, their target.
+2. Under the table: **Today** and **Next**, the same as in the next step.
+3. **Today**: three rows with the muscle labels. **Goal** says what it is for, "V-taper: side delts, lats and 3
+   more". **Today** says "No change: chest, front delts and forearms still need these sets this week." **Next**
+   names the session it is likely to change, and how: "Likely Thu, Pull + arms: +1 set for lats, ...", with
+   your day and its own words.
+4. **Plan**: the same words are under each session it is likely to change. Under the week's targets: "V-taper
+   raises the weekly targets of side delts, lats, upper chest and 2 more. What it changes is under each session
+   above."
+5. **Settings**, **Physique goal**, **Bigger lower body**, then **Today**: again no change, with the reason, and
+   the labels are the four they were with the V-taper: Biceps, Triceps, Chest, Front delts. **Next** is now a
+   lower body day. With **Bigger upper body** some weekdays give the chest a set today: then the row says "+1 set
+   for chest." and its label reads "Chest +1".
+6. **Settings**, **Physique goal**, **Custom emphasis**: tap six muscles. "6 picked, the most it
    takes. Take one off to add another.", and a seventh does not go in. The table follows your picks.
-4. Back to **Balanced muscular**: "No muscle is asked for more: the week goes where your goals put it."
+7. Back to **Balanced muscular**: "No muscle is asked for more: the week goes where your goals put it." The three
+   rows are gone from **Today**.
+8. **Start Workout** and log one set. **Settings**, **Physique goal**, **V-taper / athletic**: the row says "No change:
+   this workout is already under way."
 
 ### 1O. The sore-joint swap
 
@@ -551,6 +564,10 @@ Look only. Change no setting, place, weight or schedule, and never touch the tok
    **Your plan** is what the next three weeks give each muscle, beside what they would give **Without it**.
    Where a row is short of its **Target**, the lines under the table say why. Only look: changing nothing
    here changes nothing.
+2. The line under the table says how it was read. If you train other days or shorter than planned, it says "as you
+   usually train:", with how many of your sessions a week and how long. Does it sound like you?
+3. **Today**: the rows **Goal**, **Today** and **Next**. Read them on a few days. On a day with no change, the reason
+   fits the day, and the labels show no number.
 
 ### 2J. What the app has learned from your own log
 
@@ -655,12 +672,15 @@ Before you train (the app chooses the day's workout, and Maintenance 31):
 
 ### 3H. A day the Physique Goal has a say in
 
-1. On **Today**, **Why this workout** says what it moved and why it could: "A set moved from Cable Triceps
+1. On **Today**, the row **Today** says what it changed, "+2 sets for side delts, −3 for triceps.", and the label has
+   the count, "Side delts +2". The lifts below have those sets.
+2. **Why this workout** says what it moved and why it could: "A set moved from Cable Triceps
    Pushdown to Lateral Raise: your physique goal asks the week for more side delts, and it already has the
    triceps covered.", or one lift "in place of" another. The lift named has that set. On **Progress**, the
    muscle called covered has its sets for the last seven days, today's among them.
-2. Shorten or ease such a day, or leave a lift out of it: the physique's sets go home first. No other lift
-   loses more than it would have without a physique, and the rest of the day keeps its order.
+3. Shorten or ease such a day, or leave a lift out of it: the physique's sets go home first. No other lift
+   loses more than it would have without a physique, and the rest of the day keeps its order. The row **Today** follows.
+4. The day **Next** named: the session is the one it said, most weeks with the change it said.
 
 ### 3I. When you change the same thing again and again
 
@@ -680,6 +700,7 @@ Do these only if you would anyway: each needs three of a lift's last four sessio
 
 | Gate | Closed by |
 |---|---|
+| What a Physique Goal changes, said plainly | 1N, 2I, 3H |
 | What the app learns of its lifter | 1Q, 2J, 3I |
 | The Knurl look, its accents and the way back to Classic | 1P, 2H |
 | The sets of a lift that comes in part way (the sore-joint swap) | 1O |

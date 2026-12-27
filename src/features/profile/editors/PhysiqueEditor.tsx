@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { ChipSelect } from '../../../components/Form/ChipSelect';
 import { ChoiceGroup } from '../../../components/Form/ChoiceGroup';
 import { Field } from '../../../components/Form/Field';
@@ -37,7 +38,7 @@ function PhysiqueSets({ profile, planned }: { profile: UserProfile; planned: Pla
   const rows = physiqueRows(profile, planned);
   const cell = (sets: number | null) => sets ?? (planned.done ? '–' : '…');
   const read = planned.withIt !== null && planned.without !== null;
-  const short = physiquePlanLine(rows, profile.schedule);
+  const short = physiquePlanLine(rows, planned.usual);
   return (
     <>
       <table className={styles.physiqueSets} data-testid="physique-targets">
@@ -63,7 +64,7 @@ function PhysiqueSets({ profile, planned }: { profile: UserProfile; planned: Pla
       </table>
       <p className={styles.summary} data-testid="physique-plan-read" aria-live="polite">
         {read
-          ? physiquePlanRead(planned.usual)
+          ? physiquePlanRead(planned.usual, profile.schedule)
           : planned.done
             ? PHYSIQUE_PLAN_NONE
             : PHYSIQUE_PLAN_WORKING}
@@ -82,10 +83,19 @@ function PhysiqueSets({ profile, planned }: { profile: UserProfile; planned: Pla
  * What the chosen physique brings each muscle, what it changes and never changes, and the research,
  * folded away until asked for.
  */
-function PhysiqueWhy({ profile, planned }: { profile: UserProfile; planned: PlannedSets }) {
+function PhysiqueWhy({
+  profile,
+  planned,
+  day,
+}: {
+  profile: UserProfile;
+  planned: PlannedSets;
+  day: ReactNode;
+}) {
   const goal = physiqueGoalOf(profile);
   return (
     <div className={styles.physiqueWhy} data-testid="physique-why">
+      {day}
       {physiqueMuscles(profile).length > 0 ? (
         <PhysiqueSets profile={profile} planned={planned} />
       ) : (
@@ -122,7 +132,12 @@ export function PhysiqueEditor({
   draft,
   onChange,
   planned,
-}: EditorProps & { planned: PlannedSets }) {
+  day = null,
+}: EditorProps & {
+  planned: PlannedSets;
+  /** What it changes of today's workout and the week ahead, over what it brings the week. */
+  day?: ReactNode;
+}) {
   const { profile } = draft;
   const goal = physiqueGoalOf(profile);
   const picks = customPicks(profile.physique?.emphasis);
@@ -178,7 +193,7 @@ export function PhysiqueEditor({
           </p>
         </Field>
       ) : null}
-      <PhysiqueWhy profile={profile} planned={planned} />
+      <PhysiqueWhy profile={profile} planned={planned} day={day} />
     </div>
   );
 }

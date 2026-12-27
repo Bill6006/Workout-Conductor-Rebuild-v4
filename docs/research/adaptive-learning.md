@@ -41,7 +41,8 @@ who seldom makes the last one had its muscles short of their week, and no day be
 - The week's need reads each session still to come at that chance. What a doubtful day would have
   brought is asked for today, within the rules that already bound a day (a lift's sets, the length of
   the session, a muscle still resting).
-- The Physique Goal's numbers are read at the sessions a week the lifter usually makes, and say so.
+- The Physique Goal's numbers are read at the sessions a week the lifter usually makes, and say so. Since
+  2026-12-26 they are read on the days and at the lengths they are usually trained too (`physique-clarity.md`).
 - A day not ticked that the lifter trains in three of the latest four weeks, while a ticked day is
   missed in as many, takes that day's place: the weeks are planned on the days really trained, as many
   as are ticked. The Plan tab says so ("Planned on Wed in place of Tue, as you train most weeks."), the

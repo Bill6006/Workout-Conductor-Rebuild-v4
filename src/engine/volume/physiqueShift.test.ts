@@ -8,6 +8,8 @@ import {
   shiftBetween,
   shiftLeftOut,
   shiftSettled,
+  toldBetween,
+  toldSettled,
 } from './physiqueShift';
 
 /**
@@ -139,6 +141,22 @@ describe('what the physique changed of a plan', () => {
     expect(shiftBetween(goals, plan([]))?.lifts).toEqual({
       'incline-dumbbell-press': { sets: 3, reps: 8, rir: 1 },
     });
+  });
+
+  it('tells a day of the same sets in another order, or paired another way, from the same day', () => {
+    const lifts: Lift[] = [
+      ['lateral-raise', 3],
+      ['cable-triceps-pushdown', 3],
+    ];
+    const one = plan(lifts) as unknown as GeneratedWorkout;
+    const read = (other: unknown) => toldBetween(one, other as GeneratedWorkout);
+    expect(read(plan(lifts))).toBeUndefined();
+    expect(read(plan([...lifts].reverse()))).toEqual({ lifts: {} });
+    const [first, ...rest] = one.blocks;
+    expect(read({ ...one, blocks: [{ ...first!, kind: 'superset' }, ...rest] })).toEqual({
+      lifts: {},
+    });
+    expect(read(plan([['lateral-raise', 3]]))?.lifts).toHaveProperty('cable-triceps-pushdown');
   });
 
   it('names no minutes where both take as long', () => {
@@ -379,6 +397,73 @@ describe('a lift the lifter leaves out of a day', () => {
     const day = { ...plan([['ez-bar-curl', 2]]), physiqueShift: shift };
     day.blocks[0]!.entries[0]!.replacedFrom = 'hammer-curl';
     expect(shiftLeftOut(built, day)).toBe(day);
+  });
+});
+
+describe('what the lifter is told of, as a change they made in place leaves it', () => {
+  const TOLD = {
+    lifts: { 'lateral-raise': { sets: -3 }, 'cable-triceps-pushdown': { sets: 3, reps: 10 } },
+    minutes: 2,
+  };
+  type Day = Pick<GeneratedWorkout, 'blocks' | 'physiqueToday'>;
+  const day = (lifts: Lift[], told: typeof TOLD | null = TOLD): Day => ({
+    blocks: plan(lifts).blocks,
+    ...(told ? { physiqueToday: told } : {}),
+  });
+  const after = (lifts: Lift[], was = day([['lateral-raise', 3]])) =>
+    toldSettled(was, { ...was, blocks: plan(lifts).blocks });
+
+  it('has a set they took off as none of the physique’s, the first ones to go', () => {
+    expect(after([['lateral-raise', 2]]).physiqueToday).toEqual({
+      ...TOLD,
+      lifts: { ...TOLD.lifts, 'lateral-raise': { sets: -2 } },
+    });
+    // One they added is theirs: the physique gave no more for it.
+    expect(after([['lateral-raise', 4]]).physiqueToday).toBe(TOLD);
+  });
+
+  it('has a set it took as gone no more once they put it back', () => {
+    const was = day([
+      ['lateral-raise', 3],
+      ['cable-triceps-pushdown', 1],
+    ]);
+    const back = after(
+      [
+        ['lateral-raise', 3],
+        ['cable-triceps-pushdown', 2],
+      ],
+      was,
+    );
+    expect(back.physiqueToday?.lifts['cable-triceps-pushdown']).toEqual({ sets: 2, reps: 10 });
+    // Left out by them, it is not what the physique took: nothing is owed for it.
+    expect(after([['lateral-raise', 3]], was).physiqueToday?.lifts).toEqual({
+      'lateral-raise': { sets: -3 },
+    });
+  });
+
+  it('keeps what went for a lift they left out, and nothing once all of it is home', () => {
+    expect(after([['barbell-row', 4]]).physiqueToday?.lifts).toEqual({
+      'cable-triceps-pushdown': { sets: 3, reps: 10 },
+    });
+    const home = after([['cable-triceps-pushdown', 3]]);
+    expect(home).not.toHaveProperty('physiqueToday');
+    expect(home.blocks).toHaveLength(1);
+  });
+
+  it('is as it was where the change is of other lifts, a swap, or a day built again', () => {
+    const was = day([
+      ['lateral-raise', 3],
+      ['barbell-row', 4],
+    ]);
+    const row = { ...was, blocks: plan([['lateral-raise', 3]]).blocks };
+    expect(toldSettled(was, row)).toBe(row);
+    const swapped = { ...was, blocks: plan([['cable-lateral-raise', 3]]).blocks };
+    swapped.blocks[0]!.entries[0]!.replacedFrom = 'lateral-raise';
+    expect(toldSettled(was, swapped)).toBe(swapped);
+    const again = { ...was, blocks: [], physiqueToday: { ...TOLD } };
+    expect(toldSettled(was, again)).toBe(again);
+    const none = day([['barbell-row', 4]], null);
+    expect(toldSettled(none, none)).toBe(none);
   });
 });
 

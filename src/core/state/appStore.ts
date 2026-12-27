@@ -174,7 +174,8 @@ import {
   type CatchUpSpec,
 } from '../../engine/planning/catchUp';
 import { owedToday, weekModel } from '../../engine/planning/weekModel';
-import type { WeeksAheadInput } from '../../engine/planning/weeksAhead';
+import type { DayPlanned, WeeksAheadInput } from '../../engine/planning/weeksAhead';
+import { sessionOffsets } from '../../engine/planning/weeklyPlan';
 import { splitOrder } from '../../engine/planning/splitOrder';
 import { choiceMinutes } from '../../engine/planning/expectedLengths';
 import { longerOffer, nextLonger, type LongerOffer } from '../../engine/planning/longerOffer';
@@ -188,7 +189,7 @@ import {
 } from '../../engine/planning/timeAnswers';
 import { dayRecovery, hoursSince, recoveryWindows } from '../../engine/recovery/recovery';
 import { interpretFatigue } from '../../engine/recovery/fatigue';
-import { physiqueEmphasis } from '../../engine/volume/physique';
+import { emphasisKey, physiqueEmphasis } from '../../engine/volume/physique';
 import {
   TIME_OFFERS_ID,
   emptyTimeOffers,
@@ -230,6 +231,7 @@ import { ALL_EQUIPMENT_IDS, normalizeEquipment } from '../../catalog/equipment/e
 import { readLifeMirrorDay } from '../cloud/lifeMirror';
 import { lifeMirrorPrefill, type LifeMirrorPrefill } from '../../engine/readiness/lifeMirror';
 import { explanationOnce } from '../../engine/workoutGenerator/fittingLog';
+import { stillPlain } from '../../engine/workoutGenerator/physiqueStill';
 import { normalizeName } from '../backup/legacyImport';
 import {
   COACH_DECLINES_ID,
@@ -820,9 +822,8 @@ export function alignLegacyStyle(profile: UserProfile): UserProfile {
   return trainingStyle === profile.trainingStyle ? profile : { ...profile, trainingStyle };
 }
 
-/** The emphasis a profile's Physique Goal comes to, as one comparable value. */
-const emphasisKey = (profile: UserProfile) =>
-  JSON.stringify(MUSCLE_IDS.map((muscle) => physiqueEmphasis(profile)[muscle] ?? 0));
+/** What a profile's Physique Goal asks, to tell whether a save moved it. */
+const physiqueAsked = (profile: UserProfile) => emphasisKey(physiqueEmphasis(profile));
 
 /**
  * Which recalibration a profile save calls for; notes and units never trigger one. A save that
@@ -834,7 +835,7 @@ export function profileTrigger(
   next: UserProfile,
 ): ProfileSaveTrigger | null {
   const trigger = plainTrigger(previous, next);
-  return trigger && emphasisKey(previous) !== emphasisKey(next)
+  return trigger && physiqueAsked(previous) !== physiqueAsked(next)
     ? { ...trigger, physique: true }
     : trigger;
 }
@@ -1849,6 +1850,26 @@ export class AppStore {
   }
 
   /**
+   * Today's workout as the week ahead goes on from it (`sessionsAhead`): as it stands, taken as
+   * trained. None on a day off the plan, whose extra workout may well not be done, on one whose
+   * workout is in the log, and on one the lifter rests with an illness.
+   */
+  todayPlanned(): DayPlanned | null {
+    const { session, profile, readHistory, learnedResets } = this.state;
+    const now = this.now();
+    if (!session || !profile || this.fromEarlierDay(session)) return null;
+    if (sessionOffsets(profile, readHistory, now, learnedResets)[0] !== 0) return null;
+    if (session.status === 'preview' && illnessOf(session.constraints.readiness) === 'body') {
+      return null;
+    }
+    return {
+      workout: session.workout,
+      order: session.constraints.splitOrder ?? null,
+      length: session.duration,
+    };
+  }
+
+  /**
    * The split's order for the week ahead (Maintenance 38, `splitOrder`): read from the plans the
    * store builds, with the coach focus and the lasting swaps, today at its own length (the review:
    * read at the Default, it stood at 15 minutes, where the rotation's week was better). A deload
@@ -2002,7 +2023,9 @@ export class AppStore {
     constraints: WorkoutSession['constraints'],
   ): WorkoutSession['constraints'] {
     if (session.status !== 'preview' || this.fromEarlierDay(session) || constraints.dayChoices) {
-      return constraints;
+      // Undone under way, the goal chosen since still asked nothing of the need.
+      const { carryAsked } = session.constraints;
+      return carryAsked ? { ...constraints, carryAsked } : constraints;
     }
     const next = { ...constraints };
     delete next.carry;
@@ -3754,10 +3777,15 @@ export class AppStore {
       ),
       personalPace(this.state.readHistory, this.state.learnedResets.pace ?? null),
     );
+    const physiqueOf = this.state.profile ? physiqueAsked(this.state.profile) : '';
     const workout = {
       ...fresh,
       id: `wk-${localDayKey(now)}-saved-${saved.id}`,
       generatedAt: now,
+      // The Physique Goal of today leaves it as it is, whatever the one of its own day did.
+      physiqueOf,
+      physiqueToday: undefined,
+      physiqueStill: physiqueOf ? stillPlain('saved') : undefined,
       recalibration: { version: 1, lastTrigger: null },
       // Its lines about kept swaps say what is true now, not when it was saved; a line of the split's
       // order it was saved with says nothing of the day it is loaded on (Maintenance 38, the review).

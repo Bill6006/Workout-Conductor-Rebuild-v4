@@ -32,6 +32,9 @@ import { useLifeMirrorPrefill } from './useLifeMirrorPrefill';
 import { WorkoutPreviewCard } from './WorkoutPreviewCard';
 import { dayNoteOf } from './dayNote';
 import { longerWords, useLongerOffer } from './useLongerOffer';
+import { PhysiqueDay } from '../profile/PhysiqueDay';
+import { usePhysiqueAhead } from '../profile/usePhysiqueAhead';
+import { physiqueEmphasis } from '../../engine/volume/physique';
 import { doneKeys } from '../../core/state/session';
 import { postponeRefusal, postponeRefusalText } from '../../engine/workout/sequence';
 import styles from './TodayScreen.module.css';
@@ -72,6 +75,8 @@ export function TodayScreen() {
   const knurl = useLook() === 'knurl';
   // "Longer would help" beside the length control (Maintenance 34).
   const longer = useLongerOffer();
+  // Where the Physique Goal is expected to change the week ahead (docs/research/physique-clarity.md).
+  const physiqueWeek = usePhysiqueAhead();
   const history = useAppSelector((state) => state.history);
   const coachRoutes = useAppSelector((state) => state.coachRoutes);
   const hasBarcode = useAppSelector((state) =>
@@ -321,6 +326,8 @@ export function TodayScreen() {
         }}
         onShowBarcode={hasBarcode ? () => store.openBarcodeSheet() : undefined}
         restToday={resting}
+        emphasis={physiqueEmphasis(profile)}
+        physique={<PhysiqueDay profile={profile} week={physiqueWeek} />}
         longer={
           longer && session.status === 'preview'
             ? {

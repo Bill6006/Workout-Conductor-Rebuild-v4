@@ -279,7 +279,8 @@ far, the smallest change was made there, and it is said below.
    changed the physique puts back the plan from before it and reads the need on the profile as it
    stands: it takes back the plan, never the save. Undo after any other change puts the need back
    with the plan, as before. A plan begun, a copy loaded, a deload week and a day off the plan keep
-   what they have.
+   what they have. _Since 2026-12-26 a plan begun keeps what the physique it was begun for asked of that need
+   as well, so the need is read right when another is chosen under way (`physique-clarity.md`)._
 6. **A set moved in a full session** (`physiqueMove.ts`). _Since 2026-12-24 only from muscles that keep
    their own weekly target, and a whole lift's place can go too (`physique-delivery.md`)._ The need goes only into the minutes a
    session has spare, so in a session that fills its length a muscle the lifter chose to build took

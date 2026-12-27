@@ -27,7 +27,9 @@ import { preferredIdsOf } from '../conflicts/context';
 import { CATCH_UP, offPlanFloor, type CatchUpSpec } from '../planning/catchUp';
 import { choiceMinutes, expectedLength, isShortDay } from '../planning/expectedLengths';
 import { copyOrder } from '../planning/orderKept';
+import { labelsToday, physiqueChange, stillReason } from '../workout/physiqueDay';
 import { priorityLine, withPriorityLine } from '../workout/todaysPriorities';
+import { physiqueEmphasis } from '../volume/physique';
 import { parsePushLine, pushDay, pushRir } from '../planning/pushLift';
 import {
   estimateWorkout,
@@ -102,7 +104,7 @@ import { settleGiven } from '../workoutGenerator/physiqueMove';
 import { fewerPlacedOn, setsPlacedOn, withPhysiqueLines } from '../workoutGenerator/physiquePlace';
 import { setsIn, spares } from '../workoutGenerator/physiqueSpare';
 import { giveAsked, takesAsked } from '../workoutGenerator/setGiven';
-import { liftSets, shiftLeftOut, shiftSettled } from '../volume/physiqueShift';
+import { liftSets, shiftLeftOut, shiftSettled, toldSettled } from '../volume/physiqueShift';
 import { DELOAD_LOAD_SCALE, DELOAD_RIR_DELTA } from '../planning/deload';
 import {
   closeAtLogged,
@@ -176,7 +178,7 @@ import {
   type WorkoutBlock,
   type WorkoutEntry,
 } from '../workout/types';
-import { composeSummary, diffWorkouts } from './diff';
+import { composeSummary, diffWorkouts, type SummaryInput } from './diff';
 import { TRIGGER_REGISTRY, jointLabel } from './triggers';
 import type {
   CompletedWork,
@@ -329,7 +331,7 @@ export function recalibrate(request: RecalibrationRequest): RecalibrationResult 
         const held = heldCarry(picked, plain, constraints);
         // A set moved for the Physique Goal, as the change leaves the two lifts (`movesSettled`).
         const settled = shiftSettled(picked, movesSettled(held, plain));
-        return easeLaid(settled, plain, constraints);
+        return easeLaid(toldSettled(picked, settled), plain, constraints);
       },
     };
     const outcome = physiqueAgain(plain, execute(plain, scope, layer), scope);
@@ -350,10 +352,12 @@ export function recalibrate(request: RecalibrationRequest): RecalibrationResult 
     // or second workout is the catch-up again (the fifteenth review of round M).
     validateWorkout(next, { ...request, constraints }, context);
     const changes = diffWorkouts(shown, next);
+    const { trigger } = request;
     const summary = composeSummary({
       prefix: outcome.prefix,
       headline: outcome.headline,
       unchanged: outcome.unchanged,
+      ...(trigger.type === 'profile' && trigger.physique ? physiqueSaved(request, next) : {}),
       previous: shown,
       next,
       changes,
@@ -471,6 +475,7 @@ function cloneConstraints(constraints: SessionConstraints): SessionConstraints {
     ...(constraints.leftOut ? { leftOut: constraints.leftOut.map((lift) => ({ ...lift })) } : {}),
     // The week's need the plan was made with goes with it through every change (Maintenance 34).
     ...(constraints.carry ? { carry: { ...constraints.carry } } : {}),
+    ...(constraints.carryAsked ? { carryAsked: { ...constraints.carryAsked } } : {}),
     // So does the split's order (Maintenance 38), until a change holds the day at another template.
     ...(constraints.splitOrder ? { splitOrder: copyOrder(constraints.splitOrder) } : {}),
     // The day's own choices a saved workout loaded keeps aside go with it through every change (the
@@ -545,6 +550,9 @@ function cloneWorkout(workout: GeneratedWorkout): GeneratedWorkout {
     ...workout,
     duration: { ...workout.duration },
     musclePriorities: workout.musclePriorities.map((priority) => ({ ...priority })),
+    ...(workout.ownPriorities
+      ? { ownPriorities: workout.ownPriorities.map((priority) => ({ ...priority })) }
+      : {}),
     blocks: workout.blocks.map((block) => ({
       ...block,
       entries: block.entries.map((entry) => ({
@@ -638,7 +646,7 @@ function physiqueAgain(
   outcome: Outcome,
   scope: RecalibrationScope,
 ): Outcome {
-  const workout = shiftLeftOut(request.workout, outcome.workout);
+  const workout = toldSettled(request.workout, shiftLeftOut(request.workout, outcome.workout));
   const { trigger } = request;
   const was = setsIn(request.workout.blocks, requireExercise);
   const is = setsIn(workout.blocks, requireExercise);
@@ -685,6 +693,41 @@ function inTheirOrder(rows: WorkoutBlock[], day: readonly WorkoutBlock[]): Worko
 function placesStanding(workout: GeneratedWorkout): PlaceGiven[] {
   const standing = new Set(allEntries(workout.blocks).map(({ slot }) => slot));
   return (workout.places ?? []).filter((place) => standing.has(place.to ?? place.slot));
+}
+
+/**
+ * What saving another Physique Goal says of today's workout: before what changed of it, or where
+ * nothing did, why. The day is planned again, and what changes is not always the goal's: one the goal
+ * before had changed goes back to the goals' own plan, and a set or a swap of the lifter's is planned
+ * again with the rest. Said as "Today's workout" alone, both stood over "No change" for the new goal.
+ */
+function physiqueSaved(
+  { workout: before, completed, profile }: RecalibrationRequest,
+  workout: GeneratedWorkout,
+): Pick<SummaryInput, 'prefix' | 'unchanged' | 'movesSets'> {
+  const saved = 'Physique goal saved.';
+  const changed = physiqueChange(workout, physiqueEmphasis(profile)) !== null;
+  const reason = stillReason(workout.physiqueStill);
+  const same = !changed
+    ? ''
+    : hasStarted(completed)
+      ? ': it is already under way'
+      : ': this goal asks the same of it';
+  // The day the goals alone give: with a goal, as its plan says, and with none, where nothing of the one
+  // before stands in it.
+  const own = !changed && !(workout.physiqueStill ? workout.physiqueToday : workout.physiqueShift);
+  const had = before.physiqueToday !== undefined && !before.physiqueStill;
+  const planned = own && had ? 'Today is back to your goals’ own plan' : 'Today’s workout';
+  const again = own && !had && workout.physiqueStill;
+  return {
+    prefix: again
+      ? `${saved} It changes nothing today, but the day was planned again`
+      : `${saved} ${planned}`,
+    movesSets: true,
+    unchanged: reason
+      ? `${saved} No change today: ${reason}`
+      : `${saved} Today’s workout stays the same${same}.`,
+  };
 }
 
 /** The lifts of a day the Physique Goal changed, but for one the lifter has made their own since. */
@@ -909,6 +952,10 @@ function rebuild(
   // A layout made again opens the slots the lifter's changes closed: they were the plan's (the
   // eighteenth review of round M).
   if (scope === 'full') delete constraints.closedSlots;
+  // Another Physique Goal chosen under way: the need the plan carries was read for the one before.
+  if (started && 'physique' in request.trigger && request.trigger.physique) {
+    constraints.carryAsked ??= askedInPlan(request.workout);
+  }
   const generation: GenerationConstraints = {
     keep,
     keepBlocks: request.workout.blocks,
@@ -1014,11 +1061,26 @@ const dayOfPlan = (
  */
 function carryOf(
   constraints: SessionConstraints,
-): Pick<GenerationConstraints, 'carry' | 'carryHold'> {
+): Pick<GenerationConstraints, 'carry' | 'carryAsked' | 'carryHold'> {
   return {
     ...(constraints.carry ? { carry: { ...constraints.carry } } : {}),
+    ...(constraints.carryAsked ? { carryAsked: { ...constraints.carryAsked } } : {}),
     ...((constraints.lighter?.length ?? 0) > 0 ? { carryHold: [...constraints.lighter!] } : {}),
   };
+}
+
+/** What the Physique Goal a plan was made for asks of each muscle's week over the goals alone. */
+function askedInPlan({
+  musclePriorities,
+  ownPriorities = musclePriorities,
+}: GeneratedWorkout): Partial<Record<MuscleId, number>> {
+  const own = new Map(ownPriorities.map((one) => [one.muscle, one.weeklyTarget]));
+  return Object.fromEntries(
+    musclePriorities.flatMap(({ muscle, weeklyTarget }) => {
+      const over = weeklyTarget - (own.get(muscle) ?? weeklyTarget);
+      return over > 0 ? [[muscle, over]] : [];
+    }),
+  );
 }
 
 /**
@@ -5133,7 +5195,7 @@ function refresh(
     time,
     reasons: withPriorityLine(
       offPlan ? withCatchUpLines(reasons, spec, workout.blocks) : reasons,
-      priorityLine(workout.musclePriorities, workout.blocks),
+      priorityLine(labelsToday(workout, physiqueEmphasis(request.profile)), workout.blocks),
     ),
     summary,
   };

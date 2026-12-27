@@ -87,8 +87,9 @@ describe('Settings’ Physique goal row', () => {
         expect(store.getSnapshot().session!.workout.recalibration.version).toBeGreaterThan(before),
       { timeout: 4000 },
     );
+    expect(await screen.findByTestId('physique-today')).toBeVisible();
     const session = store.getSnapshot().session!;
-    expect(session.lastSummary?.headline).toMatch(/^Rebuilt for your updated profile/);
+    expect(session.lastSummary?.headline).toMatch(/^Physique goal saved\. /);
     expect(
       session.workout.musclePriorities.find((priority) => priority.muscle === 'lats')!.weeklyTarget,
     ).toBe(13);
@@ -106,6 +107,23 @@ describe('Settings’ Physique goal row', () => {
     expect(screen.getByTestId('physique-keeps')).toHaveTextContent(
       'It never overrides how you recover or progress.',
     );
+  });
+
+  it('says nothing of today for another goal until the choice is saved', async () => {
+    const store = await settings('#/settings', { goal: 'v-taper' });
+    const user = userEvent.setup();
+    await user.click(await screen.findByTestId('row-physique'));
+    expect(await screen.findByTestId('physique-today')).toBeVisible();
+    await user.click(
+      within(screen.getByRole('radiogroup', { name: 'Physique goal' })).getByRole('radio', {
+        name: /^Bigger lower body/,
+      }),
+    );
+    // The plan is still the one made for the V-taper.
+    expect(store.getSnapshot().profile?.physique).toEqual({ goal: 'v-taper' });
+    expect(screen.queryByTestId('physique-today')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('physique-today', {}, { timeout: 4_000 })).toBeVisible();
+    expect(store.getSnapshot().profile?.physique).toEqual({ goal: 'lower-body' });
   });
 
   it('works the plan’s own sets out while it is open, and not once it is closed', async () => {

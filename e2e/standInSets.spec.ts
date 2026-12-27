@@ -1,19 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
 import { leadWithTheWeeks, logger, storedLifts, type StoredEntry } from './hardStart';
-import { ensureProfile, expectNoHorizontalOverflow, sayJoint, skipWarmupIfShown } from './helpers';
+import {
+  comingTuesday,
+  ensureProfile,
+  expectNoHorizontalOverflow,
+  sayJoint,
+  skipWarmupIfShown,
+} from './helpers';
 
 /**
  * A lift that hurts partway (docs/reports/stand-in-sets.md) in a real browser: what comes in for it
  * has the sets it had left, and keeps to them when the day is planned again. Synthetic data only.
  */
-
-/** Five in the afternoon of the coming Tuesday on this device: a training day of the defaults. */
-function comingTuesday(): Date {
-  const date = new Date();
-  date.setHours(17, 0, 0, 0);
-  date.setDate(date.getDate() + ((2 - date.getDay() + 7) % 7 || 7));
-  return date;
-}
 
 const working = (entry: StoredEntry | undefined) =>
   (entry?.sets ?? []).filter((set) => set.kind === 'working').length;

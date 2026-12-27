@@ -211,8 +211,8 @@ MUTATIONS = [
      None),
     ("A2 ... and no later day", WEEKLY,
      "...(offset === 0 && options.carry ?", "...(options.carry ?", [T_WEEKLY], None),
-    ("A3 ... on the Plan screen", PLANSCREEN,
-     "            order,\n            carry,\n", "            order,\n", [T_WEEKCARRY], None),
+    ("A3 ... on the Plan screen", LISTED,
+     "length, { order, carry })", "length, { order })", [T_WEEKCARRY], None),
     ("A4 ... and for the coach", USECOACH,
      "            carry: session.constraints.carry ?? null,\n", "", [T_WEEKCARRY], None),
 

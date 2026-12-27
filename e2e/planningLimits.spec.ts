@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { judgeableStart, logSet, storedLifts } from './hardStart';
-import { ensureProfile } from './helpers';
+import { comingTuesday, ensureProfile } from './helpers';
 
 /**
  * The planning limits (docs/reports/planning-limits.md) in a real browser: after a hard start the
@@ -9,14 +9,6 @@ import { ensureProfile } from './helpers';
  */
 
 const DAY = 86_400_000;
-
-/** Five in the afternoon of the coming Tuesday on this device: a training day of the defaults. */
-function comingTuesday(): Date {
-  const date = new Date();
-  date.setHours(17, 0, 0, 0);
-  date.setDate(date.getDate() + ((2 - date.getDay() + 7) % 7 || 7));
-  return date;
-}
 
 const working = (sets: Record<string, unknown>[]) =>
   sets.filter((set) => set.kind === 'working').length;

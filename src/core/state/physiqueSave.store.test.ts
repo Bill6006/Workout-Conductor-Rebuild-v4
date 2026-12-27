@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { MUSCLE_IDS, type MuscleId } from '../../catalog/muscles/muscles';
 import type { LastingSwap } from '../../engine/planning/lastingSwaps';
 import { todaysNeedOf, weekModel } from '../../engine/planning/weekModel';
+import { physiqueEmphasis } from '../../engine/volume/physique';
+import { labelsToday, physiqueDayLine } from '../../engine/workout/physiqueDay';
 import { allEntries, type SplitOrder } from '../../engine/workout/types';
 import { isPhysiqueMoveLine } from '../../engine/workoutGenerator/physiqueMove';
 import { at } from '../../test/clockDays';
@@ -9,6 +11,7 @@ import { record } from '../../test/records';
 import { lifter as weeksLifter, plannedWeeks } from '../../test/physiqueWeeks';
 import { TEST_NOW, createTestStore } from '../../test/testStore';
 import { createMemoryStorage } from '../storage/localSettings';
+import { addLocalDays } from '../time/localDate';
 import { createDefaultLocations } from '../validation/location';
 import { createDefaultProfile, type UserProfile, type Weekday } from '../validation/profile';
 import { profileTrigger } from './appStore';
@@ -58,9 +61,9 @@ async function lifter(profile: UserProfile = base, options: { factory?: IDBFacto
   return handle;
 }
 /** A lifter on the defaults on the Tuesday of a fifth week, an upper day, all before it trained. */
-async function fourWeeksIn() {
+async function fourWeeksIn(back = 3) {
   const { days } = plannedWeeks(defaults, 5);
-  const today = days[days.length - 3]!;
+  const today = days[days.length - back]!;
   const handle = createTestStore({ now: () => today.now, minOverlayMs: 0 });
   await handle.store.hydrate();
   await handle.store.completeOnboarding(
@@ -124,7 +127,10 @@ describe('a save of the Physique Goal', () => {
     await handle.store.saveProfile({ ...profileOf(handle), physique: { goal: 'v-taper' } });
 
     expect(profileOf(handle).physique).toEqual({ goal: 'v-taper' });
-    expect(session(handle).lastSummary?.headline).toMatch(/^Rebuilt for your updated profile/);
+    // The week asks more of its muscles, and today is as it was: said, and why.
+    expect(session(handle).lastSummary?.headline).toMatch(
+      /^Physique goal saved\. No change today: .+\.$/,
+    );
     expect(session(handle).workout.recalibration.version).toBeGreaterThan(version);
     expect(targetOf(handle, 'lats')).toBe(13);
     expect(targetOf(handle, 'side-delts')).toBe(13);
@@ -133,6 +139,207 @@ describe('a save of the Physique Goal', () => {
     // The plan is still the preview of today, under the profile as saved.
     expect(session(handle).status).toBe('preview');
     expect(session(handle).baseKey).toContain(profileOf(handle).updatedAt);
+  });
+
+  const GOALS: NonNullable<UserProfile['physique']>[] = [
+    { goal: 'v-taper' },
+    { goal: 'upper-body' },
+    { goal: 'lower-body' },
+    { goal: 'custom', emphasis: ['rear-delts', 'calves'] },
+  ];
+  it.each(GOALS)(
+    'says at the switch to $goal why a day stays as it was, and never of one it changed',
+    async (physique) => {
+      const said: string[] = [];
+      // Each day of the fifth week, and the legs' among them.
+      for (const back of [4, 3, 2, 1]) {
+        const handle = await fourWeeksIn(back);
+        const before = planOf(handle);
+        await handle.store.saveProfile({ ...profileOf(handle), physique });
+        const { workout, lastSummary } = session(handle);
+        const line = physiqueDayLine(workout, physiqueEmphasis(profileOf(handle)));
+        const same = JSON.stringify(planOf(handle)) === JSON.stringify(before);
+        expect(line.startsWith('No change: '), line).toBe(same);
+        expect(lastSummary?.headline).toMatch(
+          same
+            ? /^Physique goal saved\. No change today: /
+            : /^Physique goal saved\. Today’s workout: /,
+        );
+        if (same) {
+          expect(lastSummary?.headline).toBe(
+            `Physique goal saved. ${line.replace('No change:', 'No change today:')}`,
+          );
+        }
+        said.push(line);
+      }
+      expect(said.some((line) => line.startsWith('No change: '))).toBe(true);
+    },
+  );
+
+  it('says so where the goal before it had changed the day the same', async () => {
+    const handle = await fourWeeksIn();
+    await handle.store.saveProfile({ ...profileOf(handle), physique: { goal: 'v-taper' } });
+    const lifts = planOf(handle);
+    // The two muscles the V-taper asks the most for, on their own.
+    await handle.store.saveProfile({
+      ...profileOf(handle),
+      physique: { goal: 'custom', emphasis: ['side-delts', 'lats'] },
+    });
+    expect(planOf(handle)).toEqual(lifts);
+    expect(session(handle).lastSummary?.headline).toBe(
+      'Physique goal saved. Today’s workout stays the same: this goal asks the same of it.',
+    );
+    // And back on none, where the day had none of either: nothing to explain.
+    const legs = await fourWeeksIn(4);
+    await legs.store.saveProfile({ ...profileOf(legs), physique: { goal: 'v-taper' } });
+    await legs.store.saveProfile({ ...profileOf(legs), physique: { goal: 'balanced' } });
+    expect(session(legs).lastSummary?.headline).toBe(
+      'Physique goal saved. Today’s workout stays the same.',
+    );
+  });
+
+  it('says a day goes back to the goals’ own plan where the one before had changed it', async () => {
+    const handle = await fourWeeksIn();
+    const own = planOf(handle);
+    await handle.store.saveProfile({ ...profileOf(handle), physique: { goal: 'v-taper' } });
+    expect(session(handle).lastSummary?.headline).toMatch(
+      /^Physique goal saved\. Today’s workout: .+\.$/,
+    );
+    await handle.store.saveProfile({ ...profileOf(handle), physique: { goal: 'lower-body' } });
+    expect(planOf(handle)).toEqual(own);
+    expect(session(handle).lastSummary?.headline).toMatch(
+      /^Physique goal saved\. Today is back to your goals’ own plan: .+\.$/,
+    );
+    expect(physiqueDayLine(session(handle).workout, physiqueEmphasis(profileOf(handle)))).toMatch(
+      /^No change: /,
+    );
+  });
+
+  it('claims none of what a workout was begun with for a goal chosen since', async () => {
+    const handle = await fourWeeksIn();
+    const { store } = handle;
+    const line = () =>
+      physiqueDayLine(session(handle).workout, physiqueEmphasis(profileOf(handle)));
+    const none = 'No change: this workout is already under way.';
+    await store.saveProfile({ ...profileOf(handle), physique: { goal: 'v-taper' } });
+    store.startWorkout();
+    for (const entry of allEntries(session(handle).workout.blocks)) {
+      for (const set of entry.sets) {
+        await store.logSet(entry.id, set.index, {
+          weight: set.targetWeight ?? 20,
+          reps: set.targetReps[0],
+          rir: 2,
+        });
+      }
+    }
+    const given = line();
+    expect(given).toMatch(/^\+\d sets? for side delts/);
+    const lifts = planOf(handle);
+    // Through Balanced too, which has no line of its own.
+    for (const physique of [
+      { goal: 'lower-body' },
+      { goal: 'balanced' },
+      { goal: 'custom', emphasis: ['calves'] },
+    ] satisfies UserProfile['physique'][]) {
+      await store.saveProfile({ ...profileOf(handle), physique });
+      expect(planOf(handle)).toEqual(lifts);
+      const own = physique.goal === 'balanced';
+      expect(session(handle).lastSummary?.headline).toBe(
+        `Physique goal saved. ${own ? 'Today’s workout stays the same.' : none.replace('change', 'change today')}`,
+      );
+      if (!own) expect(line()).toBe(none);
+    }
+    // Back on the V-taper, they are its own again.
+    await store.saveProfile({ ...profileOf(handle), physique: { goal: 'v-taper' } });
+    expect(line()).toBe(given);
+  });
+
+  it('says today what the goal changed, and after its Undo that the day is from before it', async () => {
+    const handle = await fourWeeksIn();
+    const line = () =>
+      physiqueDayLine(session(handle).workout, physiqueEmphasis(profileOf(handle)));
+    await handle.store.saveProfile({ ...profileOf(handle), physique: { goal: 'v-taper' } });
+    expect(session(handle).workout.physiqueShift).toBeDefined();
+    expect(line()).toMatch(/^\+\d sets? for /);
+
+    // Another goal, and its Undo: the day is the V-taper's again, and none of it is this one's.
+    await handle.store.saveProfile({ ...profileOf(handle), physique: { goal: 'lower-body' } });
+    await handle.store.undoRecalibration();
+    expect(profileOf(handle).physique).toEqual({ goal: 'lower-body' });
+    expect(session(handle).workout.physiqueShift).toBeDefined();
+    expect(line()).toBe('No change: it was planned before you chose this goal.');
+    const { workout } = session(handle);
+    expect(labelsToday(workout, physiqueEmphasis(profileOf(handle)))).toEqual(
+      workout.ownPriorities,
+    );
+  });
+
+  it('leaves a saved workout as it was saved, and says so', async () => {
+    const handle = await fourWeeksIn();
+    await handle.store.saveProfile({ ...profileOf(handle), physique: { goal: 'v-taper' } });
+    const lifts = planOf(handle);
+    const saved = await handle.store.saveCurrentWorkout('Mine');
+    expect(handle.store.loadSavedWorkout(saved.id)).toBe('loaded');
+    expect(planOf(handle)).toEqual(lifts);
+    const { workout } = session(handle);
+    expect(physiqueDayLine(workout, physiqueEmphasis(profileOf(handle)))).toBe(
+      'No change: a saved workout stays as you saved it.',
+    );
+    // What the goal of its own day changed of it stays with it, for the split's choice to read.
+    expect(workout.physiqueShift).toBeDefined();
+
+    // Nor does a goal chosen since change what was saved under another.
+    await handle.store.saveProfile({ ...profileOf(handle), physique: { goal: 'lower-body' } });
+    handle.store.loadSavedWorkout(saved.id);
+    expect(physiqueDayLine(session(handle).workout, physiqueEmphasis(profileOf(handle)))).toBe(
+      'No change: a saved workout stays as you saved it.',
+    );
+
+    // With no goal to build toward, nothing is said of one.
+    await handle.store.saveProfile({ ...profileOf(handle), physique: undefined });
+    handle.store.loadSavedWorkout(saved.id);
+    expect(session(handle).workout.physiqueStill).toBeUndefined();
+  });
+
+  it('gives the week ahead today’s workout as it stands, on a day of the plan alone', async () => {
+    const handle = await fourWeeksIn();
+    const { store } = handle;
+    const { workout, duration, constraints } = session(handle);
+    expect(store.todayPlanned()).toEqual({
+      workout,
+      order: constraints.splitOrder ?? null,
+      length: duration,
+    });
+    await store.recalibrate({ type: 'duration', choice: 45 });
+    expect(store.todayPlanned()?.length).toBe(45);
+    // Rested with a fever, today is trained by nobody.
+    await store.recalibrate({
+      type: 'readiness',
+      readiness: {
+        energy: 3,
+        soreness: 1,
+        sleep: 3,
+        motivation: 3,
+        jointDiscomfort: [],
+        timePressure: false,
+        illness: 'body',
+      },
+    });
+    expect(store.todayPlanned()).toBeNull();
+    // The day before is off the plan: its workout is an extra one.
+    const { days } = plannedWeeks(defaults, 1);
+    let now = addLocalDays(days[1]!.now, 1);
+    const off = createTestStore({ now: () => now, minOverlayMs: 0 });
+    await off.store.hydrate();
+    await off.store.completeOnboarding(
+      defaults,
+      createDefaultLocations({ gymAccess: true }, days[0]!.now),
+    );
+    expect(off.store.getSnapshot().session).not.toBeNull();
+    expect(off.store.todayPlanned()).toBeNull();
+    // Left open past midnight, the screen still has the day before's workout: Thursday has its own.
+    now = days[2]!.now;
+    expect(off.store.todayPlanned()).toBeNull();
   });
 
   it('leaves nothing behind: back on Balanced, today is the plan the goals alone gave', async () => {
@@ -210,6 +417,7 @@ describe('a save of the Physique Goal', () => {
     });
     expect(targetOf(handle, 'biceps')).toBe(16);
     expect(session(handle).constraints.carry).toEqual(before);
+    expect(session(handle).lastSummary?.headline).not.toContain('Physique goal');
   });
 
   it('carries no need onto a day off the plan', async () => {
@@ -219,6 +427,9 @@ describe('a save of the Physique Goal', () => {
     expect(session(handle).constraints.catchUp?.kind).toBe('catch-up');
     await handle.store.saveProfile({ ...profileOf(handle), physique: { goal: 'v-taper' } });
     expect(session(handle).constraints.catchUp?.kind).toBe('catch-up');
+    expect(physiqueDayLine(session(handle).workout, physiqueEmphasis(profileOf(handle)))).toBe(
+      'No change: an extra workout fills what your week still lacks.',
+    );
     expect(session(handle).constraints.carry).toBeUndefined();
   });
 

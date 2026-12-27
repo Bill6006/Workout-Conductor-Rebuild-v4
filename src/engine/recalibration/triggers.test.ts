@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createDefaultLocations } from '../../core/validation/location';
 import { createDefaultProfile } from '../../core/validation/profile';
 import { generateWorkout } from '../workoutGenerator/generate';
+import { allEntries } from '../workout/types';
 import { composeSummary, countChanges, describeCounts, diffWorkouts } from './diff';
 import { TRIGGER_REGISTRY, describeTrigger, triggerTitle } from './triggers';
 import type { TriggerType } from './types';
@@ -86,6 +87,60 @@ describe('change summary', () => {
     expect(describeCounts({ ...counts, added: 1, supersetsAdded: 1 })).toContain(
       '1 superset added',
     );
+  });
+
+  it('says a set moved, and one added, for a change that moves sets alone', () => {
+    const plan = generateWorkout({
+      profile,
+      location: gym,
+      history: [],
+      now: NOW,
+      duration: 'default',
+    });
+    /** The headline with working sets taken from the plan's last lift, and others put on its first. */
+    const said = (fewer: number, more: number, movesSets?: boolean) => {
+      const next = structuredClone(plan);
+      const entries = allEntries(next.blocks);
+      const [taker, giver] = [entries[0]!, entries.at(-1)!];
+      const working = giver.sets.filter((set) => set.kind === 'working');
+      const gone = new Set(working.slice(working.length - fewer));
+      giver.sets = giver.sets.filter((set) => !gone.has(set));
+      const last = taker.sets.filter((set) => set.kind === 'working').at(-1)!;
+      for (let set = 0; set < more; set += 1) taker.sets.push({ ...last });
+      return composeSummary({
+        prefix: 'Physique goal saved. Today’s workout',
+        previous: plan,
+        next,
+        changes: diffWorkouts(plan, next),
+        ...(movesSets ? { movesSets } : {}),
+      }).headline;
+    };
+    expect(said(1, 1, true)).toBe('Physique goal saved. Today’s workout: 1 set moved.');
+    expect(said(2, 1, true)).toBe(
+      'Physique goal saved. Today’s workout: 1 set moved, 1 set trimmed.',
+    );
+    expect(said(1, 3, true)).toBe(
+      'Physique goal saved. Today’s workout: 1 set moved, 2 sets added.',
+    );
+    expect(said(0, 2, true)).toBe('Physique goal saved. Today’s workout: 2 sets added.');
+    expect(said(2, 0, true)).toBe('Physique goal saved. Today’s workout: 2 sets trimmed.');
+    // A lift in for another has a count of its own.
+    const swapped = structuredClone(plan);
+    const [first] = allEntries(swapped.blocks);
+    first!.exerciseId = 'machine-chest-press';
+    first!.sets.push({ ...first!.sets.at(-1)! });
+    expect(
+      composeSummary({
+        prefix: 'Physique goal saved. Today’s workout',
+        previous: plan,
+        next: swapped,
+        changes: diffWorkouts(plan, swapped),
+        movesSets: true,
+      }).headline,
+    ).toBe('Physique goal saved. Today’s workout: 1 exercise replaced.');
+    // Every other change says what it did before.
+    expect(said(1, 1)).toBe('Physique goal saved. Today’s workout: 1 set trimmed.');
+    expect(said(0, 2)).toBe('Physique goal saved. Today’s workout: 1 exercise adjusted.');
   });
 
   it('reports no changes when nothing differs', () => {

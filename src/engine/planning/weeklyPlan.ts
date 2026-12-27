@@ -112,10 +112,28 @@ export interface PlannedOptions {
 }
 
 /**
- * The sessions of the week ahead as the plan would build them (today where it is ticked, or a day of
- * the lifter's own, `standsIn`; then the days planned, `sessionsOn`, up to the sessions a week), each
- * built on the ones before it.
+ * The days of the week ahead that hold a session, as days from today: today where it is ticked, or a
+ * day of the lifter's own (`standsIn`), and nothing is trained on it yet; then the days planned
+ * (`sessionsOn`), up to the sessions a week.
  */
+export function sessionOffsets(
+  profile: UserProfile,
+  history: readonly WorkoutRecord[],
+  now: string,
+  resets: LearnedResets | null = null,
+): number[] {
+  const due = sessionsOn(profile, history, now, resets);
+  const today =
+    profile.schedule.availableDays.includes(localWeekday(now)) ||
+    standsIn(profile, history, now, resets);
+  // The device's day: a workout counts on the day it began (Maintenance 28, item 1).
+  const trainedToday = history.some((record) => localDayKey(record.startedAt) === localDayKey(now));
+  return Array.from({ length: 7 }, (_, offset) => offset)
+    .filter((offset) => (offset === 0 ? today && !trainedToday : due(offset)))
+    .slice(0, profile.schedule.weeklyFrequency);
+}
+
+/** The sessions of the week ahead (`sessionOffsets`) as the plan would build them, each on the ones before. */
 export function plannedWorkouts(
   profile: UserProfile,
   location: LocationProfile | undefined,
@@ -126,23 +144,12 @@ export function plannedWorkouts(
   todayLength: DurationChoice = 'default',
   options: PlannedOptions = {},
 ): PlannedWorkout[] {
-  const due = sessionsOn(profile, history, now, resets);
-  const today =
-    profile.schedule.availableDays.includes(localWeekday(now)) ||
-    standsIn(profile, history, now, resets);
-  // The device's day: a workout counts on the day it began (Maintenance 28, item 1).
-  const trainedToday = history.some((record) => localDayKey(record.startedAt) === localDayKey(now));
   const planned: PlannedWorkout[] = [];
   let simulated: WorkoutRecord[] = [...history];
   let focus = options.focus ?? null;
-  for (
-    let offset = 0;
-    offset < 7 && planned.length < profile.schedule.weeklyFrequency;
-    offset += 1
-  ) {
+  for (const offset of sessionOffsets(profile, history, now, resets)) {
     const date = addLocalDays(now, offset);
     const weekday = localWeekday(date);
-    if (offset === 0 ? trainedToday || !today : !due(offset)) continue;
     // At the length the lifter trains that weekday (Maintenance 34, the approved proposal: "the week
     // ahead, and the coach's 'a later session will cover it' check, use your expected length for
     // each day instead of Default"); today's at its own.

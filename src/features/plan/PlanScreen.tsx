@@ -11,7 +11,7 @@ import { durationLabel } from '../../engine/duration/duration';
 import { attendedWeeks, ownDays, ownDaysText } from '../../engine/planning/attendance';
 import { formatWindow, inDeloadWindow, recommendDeload } from '../../engine/planning/deload';
 import { swapIsPast } from '../../engine/planning/lastingSwaps';
-import { describeFocus, planWeek, recoveryBalance } from '../../engine/planning/weeklyPlan';
+import { describeFocus, recoveryBalance } from '../../engine/planning/weeklyPlan';
 import { splitOrderLine } from '../../engine/planning/splitOrder';
 import { interpretFatigue } from '../../engine/recovery/fatigue';
 import { dayRecovery } from '../../engine/recovery/recovery';
@@ -24,12 +24,17 @@ import { HOME_LOCATION_ID, type LocationProfile } from '../../core/validation/lo
 import { routeHref, sectionHref } from '../../app/navigation';
 import { useHashSection } from '../../app/useHashRoute';
 import { LOCATION_KIND_OPTIONS, labelFor } from '../profile/labels';
+import { physiqueByDay, physiqueTargetsLine } from '../profile/physiqueText';
+import { usePhysiqueAhead } from '../profile/usePhysiqueAhead';
+import { physiqueMuscles } from '../../engine/volume/physique';
 import { daysText } from '../settings/summaries';
 import { LocationEditorSheet } from './LocationEditorSheet';
+import { keptToday, weekListed } from './weekListed';
 import styles from './PlanScreen.module.css';
 
 type SheetState = { open: false } | { open: true; location: LocationProfile | null };
 
+const NO_CHANGES: ReadonlyMap<string, string> = new Map();
 const BAND_TEXT = { under: 'under', in: 'in band', over: 'over' } as const;
 const RECOVERY_TEXT = { recovering: 'Recovering', ready: 'Ready', fresh: 'Fresh' } as const;
 
@@ -62,32 +67,21 @@ export function PlanScreen() {
   const nowIso = nowEpoch
     ? new Date(nowEpoch).toISOString()
     : (profile?.updatedAt ?? '2026-01-01T00:00:00.000Z');
-  const location = state.locations.find((item) => item.id === profile?.currentLocationId);
-  // Today's plan at the length it has now (Maintenance 34): the lifter's choice stands over the
-  // forecast.
-  const todayLength =
-    state.session && localDayKey(state.session.createdAt) === localDayKey(nowIso)
-      ? state.session.duration
-      : 'default';
-  // What is kept with today's plan, for the week as the plan builds it: the split's order
-  // (Maintenance 38), and the sets its week's need asks of today (Maintenance 34).
-  const kept =
-    state.session && localDayKey(state.session.createdAt) === localDayKey(nowIso)
-      ? state.session.constraints
-      : null;
-  const order = kept?.splitOrder ?? null;
-  const carry = kept?.carry ?? null;
+  const { locations, readHistory, learnedResets } = state;
+  const { length, order, carry } = keptToday(state, nowIso);
   const week = useMemo(
     () =>
-      profile
-        ? planWeek(profile, location, state.readHistory, nowIso, state.learnedResets, todayLength, {
-            order,
-            carry,
-          })
-        : [],
-    [profile, location, state.readHistory, nowIso, state.learnedResets, todayLength, order, carry],
+      weekListed(
+        { profile, locations, readHistory, learnedResets },
+        { length, order, carry },
+        nowIso,
+      ),
+    [profile, locations, readHistory, learnedResets, length, order, carry, nowIso],
   );
   const orderLine = order ? splitOrderLine(order, week) : null;
+  // What the Physique Goal is expected to change of the sessions listed (docs/research/physique-clarity.md).
+  const physiqueWeek = usePhysiqueAhead();
+  const physique = profile ? physiqueByDay(profile, week, physiqueWeek) : NO_CHANGES;
   // A day the lifter trains most weeks without having ticked it stands in the list for the ticked one
   // it took over: the line says so, beside where the days are changed.
   const movedDays = useMemo(
@@ -185,6 +179,11 @@ export function PlanScreen() {
                 {knurl ? <DayNumber date={session.date} /> : null}
                 <span className={styles.planTitle}>{session.title}</span>
                 <span className={styles.planFocus}>{describeFocus(session.focus)}</span>
+                {physique.has(session.date) ? (
+                  <span className={styles.planPhysique} data-testid="plan-physique">
+                    {physique.get(session.date)}
+                  </span>
+                ) : null}
               </li>
             ))}
           </ol>
@@ -212,6 +211,11 @@ export function PlanScreen() {
                 ))}
               </ul>
             </>
+          ) : null}
+          {profile && physiqueMuscles(profile).length > 0 ? (
+            <p className={styles.status} data-testid="plan-physique-targets">
+              {physiqueTargetsLine(profile, physique.size > 0)}
+            </p>
           ) : null}
           <a
             className={styles.inlineLink}

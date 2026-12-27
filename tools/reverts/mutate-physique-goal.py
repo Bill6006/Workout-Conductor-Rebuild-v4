@@ -303,7 +303,7 @@ MUTATIONS = [
     # R8 and R11 went with the record's own arithmetic in the planning limits: the moves are settled on
     # the plan, and the ease laid after them, so a record is the plan as it stands.
     ("R9 a set coming back under an ease is eased again whole", RECAL,
-     "        const settled = shiftSettled(picked, movesSettled(held, plain));\n        return easeLaid(settled, plain, constraints);",
+     "        const settled = shiftSettled(picked, movesSettled(held, plain));\n        return easeLaid(toldSettled(picked, settled), plain, constraints);",
      "        return movesSettled(easeLaid(held, plain, constraints), plain);", [T_GUARD], None),
     ("S7 a kept lift that gave a set counts it as its own", RECAL,
      "    const working = entry.sets.filter((set) => set.kind === 'working').length + gives - holds;",
@@ -345,8 +345,8 @@ MUTATIONS = [
      [T_STORE], None),
     # The review (F1): setup run again was named for the technique and kept the old need.
     ("K2 the need read again for a physique save, whatever it is named for", STORE,
-     "  return trigger && emphasisKey(previous) !== emphasisKey(next)",
-     "  return trigger && trigger.type === 'profile' && emphasisKey(previous) !== emphasisKey(next)",
+     "  return trigger && physiqueAsked(previous) !== physiqueAsked(next)",
+     "  return trigger && trigger.type === 'profile' && physiqueAsked(previous) !== physiqueAsked(next)",
      [T_STORE], None),
     ("K3 ... never onto a copy loaded", STORE,
      "    if (session.status !== 'preview' || this.fromEarlierDay(session) || constraints.dayChoices) {",
@@ -419,8 +419,8 @@ MUTATIONS = [
     ('U8 ... in a polite live region', EDITOR,
      '            aria-live="polite"\n', '', [T_EDITOR], None),
     ("U9 the row names three muscles and counts the rest", TEXT,
-     "  if (picked.length <= SUMMARY_NAMES) return `Custom: ${listed(picked)}`;",
-     "  return `Custom: ${listed(picked)}`;", [T_EDITOR], None),
+     "  if (names.length <= most) return listed(names);\n",
+     "  return listed(names);\n", [T_EDITOR], None),
     ("U12 the row says the physique chosen", SETTINGS,
      "                summary={physiqueSummary(draft.profile)}",
      "                summary=\"Balanced muscular\"", [T_ROW], None),

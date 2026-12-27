@@ -154,6 +154,19 @@ That is what lets a backup written by a newer app version pass through an older 
     changed the Physique Goal, so Undo reads the week's need on the profile as it stands. Absent
     after any other change; a value this copy cannot read is dropped alone, never the plan kept for
     Undo. An older copy keeps it and puts the need back with the plan, as after any save.
+- What the lifter is told of a physique (2026-12-26, `docs/research/physique-clarity.md`) added five optional
+  fields, each dropped alone when unreadable, and extended no stored enum. The first four are for words alone: no
+  plan, volume or progression reads them. An older copy keeps them all as they are.
+  - The plan's `physiqueToday`: what a switch to Balanced would change of the day, in the shape of `physiqueShift`
+    below. The day's change is read from it. A plan without it changed nothing.
+  - The plan's `physiqueStill`: why the physique changed nothing (`why`, and the `muscles` it is about). A reason of a
+    newer copy's is read and said as none.
+  - The plan's `physiqueOf`: the muscles the plan was made to give more, as one string, empty with no physique. A plan
+    of another choice than the profile's says it was planned before it. One without it is from before this version.
+  - The plan's `ownPriorities`: the ranking of the lifter's own goals, for the labels. Without it they read
+    `musclePriorities`, as before.
+  - The kept session's `constraints.carryAsked`: how much of `carry` the physique the workout was begun for asked, kept
+    once another is chosen under way. Without it the need is read for the physique of the profile, as before.
 - What a physique delivers (2026-12-24, `docs/research/physique-delivery.md`) added two optional fields,
   each dropped alone when unreadable, and extended no stored enum:
   - The plan's `places`: the slots whose lift gave its place to a muscle the physique names (`slot`, `from`,
