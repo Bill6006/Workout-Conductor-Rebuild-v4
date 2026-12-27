@@ -54,7 +54,7 @@ knurling stay where they are.
 On an Android 16 phone with Chrome 133, a virtual one of 384 x 754 pixels, by touches sent through Android itself:
 
 - 36 px slowly: one number, up and down, on each wheel. The page never moved.
-- 80 px in 80 ms: 45 to 90 lb. 160 px in 50 ms: 90 to 260, and back.
+- 80 px in 80 ms: 45 to 85 or 90 lb, from one try to the next. 160 px in 50 ms: 34 numbers on, 90 to 260, and back.
 - Log pressed as the weight ran past 200: "200 lb × 6 @ RIR 2".
 - 16.7 ms from frame to frame, with none to four late in a turn.
 
@@ -94,11 +94,16 @@ What an adversarial reading and the phone found, all fixed:
 
 ## Verification
 
-Before the push, on this code:
+On the code that is live, `cf7e361`:
 
 - Unit: 5,570 passed + 5 skipped by design (739 files), the day rules in two more zones, and the screens' tests again
-  in Knurl, 968 passed.
-- Browser: 554 passed + 41 skipped by design.
+  in Knurl, 968 passed; in CI and in the deploy. Here two of the week planner's tests ran out of time with eight at work
+  at once, and passed when their file ran by itself.
+- Browser: 554 passed + 41 skipped by design, here and in the deploy (Deploy Pages run 52066371867). In CI one of them,
+  a page reload in the test of the lifter's own pictures, passed on its second try.
+- Live: the marker reads `cf7e361`; against the live app 549 passed + 46 skipped by design, each test given 90 s.
+- Live, on the virtual phone, with the live app's own files and Android's own touches: the six steps for the live URL
+  below, each as written, and no error on the page.
 
 ## Review on the phone
 

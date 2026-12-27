@@ -75,7 +75,8 @@ in under a second and a weight is never far out of hand: in steps of 5 lb the mo
 **On a phone** (Android 16 with Chrome 133, 384 px wide, a virtual one, touched through Android's own input):
 
 - 36 px slowly is one number, up and down, on all three wheels.
-- 80 px in 80 ms took the weight from 45 to 90. 160 px in 50 ms took it from 90 to 260, and back again.
+- 80 px in 80 ms took the weight from 45 to 85 or 90, from one try to the next. 160 px in 50 ms took it 34 numbers on,
+  from 90 to 260, and back again.
 - The page did not move once. The frames came 16.7 ms apart, with none to four late ones in a turn.
 
 **A slow lift** of six to eight numbers a second may pass its number by up to 4.5 px and come back. Nothing faster
