@@ -19,12 +19,16 @@ functionality and workout data."
   with swiped weights on the build with the swipes, then the app's own update to the one without. Every stored record was
   the same after it, the workout went on, and it was saved with the sets of both.
 
-Checked before the push:
+On the code that is live, `29a2830`:
 
 - Unit: 5,523 passed + 5 skipped by design (737 files), the day rules in two more zones, and the screens' tests again
-  in Knurl, 936 passed.
-- Browser: 540 passed + 37 skipped by design, three of them on a second run: this computer was slow to hand out the
-  first page of the new build.
+  in Knurl, 936 passed; here, in CI and in the deploy.
+- Browser: 540 passed + 37 skipped by design, in CI and in the deploy (Deploy Pages run 52124869684).
+  Here three of them needed a second run: this computer was slow to hand out the first page of the new build.
+- Live: the marker reads `29a2830`; against the live app 535 passed + 42 skipped by design, each test given 90 s.
+- The live update itself: three sets logged with swiped weights on `cf7e361`, live, and the same browser opened again after
+  the deploy. The app offered the new version, and after Reload every stored record was the same, a swipe up over the
+  weight scrolled the page and left the weight, the arrows and typing worked, and the workout was saved with all its sets.
 
 ## The ask
 

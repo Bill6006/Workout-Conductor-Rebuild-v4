@@ -68,11 +68,12 @@ first:
   plan has spare, and no muscle gives below its own weekly target. The card shows the plan's own sets beside
   the targets. Deploy Pages run 51853283445; the live marker reads `268ad2c`. Live suite from the owner's machine:
   530 passed + 41 skipped by design, each test given 90 s.
-- **Live: `cf7e361`, Knurl's number wheels under a finger** (`docs/reports/knurl-dials.md`), on the owner's word
-  of 2026-12-26, "Make the Knurl weight, reps and RIR dials support vertical swipe gestures": a slow finger moves a
-  number at a time, a flick runs on, slows and stops on a number, and Log takes the one in the window. The arrows,
-  typing and the look at rest are as they were. Deploy Pages run 52066371867; the live marker reads `cf7e361`. Live suite
-  from the owner's machine: 549 passed + 46 skipped by design, each test given 90 s.
+- **Live: `29a2830`, the Knurl dials' own arrows again** (`docs/reports/knurl-dials.md`, Taken out), on the owner's
+  word of 2026-12-27, "Remove the newly added swipe, flick and momentum functionality from the Knurl dials, restoring
+  their original arrow controls". It takes out `cf7e361`, live for some hours before it (Deploy Pages run 52066371867).
+  The dials' code is the one of `1f8c7be`, byte for byte; what stays is the length slider's cure. Do not offer the
+  swipes again. Deploy Pages run 52124869684; the live marker reads `29a2830`. Live suite from the owner's machine: 535
+  passed + 42 skipped by design, each test given 90 s.
 - **Live: `1f8c7be`, what a Physique Goal changes, said plainly** (`docs/reports/physique-clarity.md`), on the
   owner's word of 2026-12-26, "Implement all three fixes": Today, Plan and the setting say what the goal changed
   today, or why nothing, and where it is likely to next; the muscle labels move only on a day it changed; and the
