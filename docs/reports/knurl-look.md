@@ -35,10 +35,10 @@ dropped alone. No stored enum extended. An older copy of the app passes both by.
 
 ### Where the app differs from the mock-up
 
-- **The number wheels did not roll under a finger** at first: a swipe that started on one scrolled the
-  page, so that a scroll never changed a weight. The owner asked for wheels that turn on 2026-12-26, and
-  since then they do (`docs/reports/knurl-dials.md`). The arrows and tapping the number to type it work
-  as before.
+- **The number wheels do not roll under a finger.** A swipe that starts on one scrolls the page, as
+  today, so a scroll never changes a weight. The arrows and tapping the number to type it work as
+  before. (Wheels that turn were live for some hours on 2026-12-27, and were taken out on the owner's
+  word: `docs/reports/knurl-dials.md`.)
 - **The rest** runs in the place of the numbers, with a smaller clock (72 px). Over, or while a set is
   corrected or notes or plates are open, it is one line, so nothing in use is under it.
 - **The exercise's sheet** is one page with a bar that jumps to its parts, not separate tabs, so
@@ -276,10 +276,10 @@ Synthetic lifters only.
   (`scripts/test-knurl.mjs`).
 - The browser suite runs in Knurl; its main flows run again in Classic (the `classic` project).
   `E2E_LOOK=classic npx playwright test` runs all of it in Classic.
-- `e2e/knurlLook.spec.ts`: the look and the accent, a workout the same in either look, a swipe up over
-  the length changing nothing, the docks on three phones, a finger's double taps, the rest in
-  sight wherever the page is scrolled, a superset's too, what a tap opens, text twice as large, the
-  contrast.
+- `e2e/knurlLook.spec.ts`: the look and the accent, a workout the same in either look, a swipe over the
+  wheels and the length changing nothing, the tap after a drag along the length, the docks on three
+  phones, a finger's double taps, the rest in sight wherever the page is scrolled, a superset's too, what
+  a tap opens, text twice as large, the contrast.
 - GitHub, on the build that shipped (`769bf53`, Deploy Pages run 51551412395): 4544 unit tests in 702
   files, the 177 local-day tests in two time zones, 855 screen tests again in Knurl, and 525 browser
   tests (31 more are skipped by design). The whole browser suite in Classic, on the owner's computer:

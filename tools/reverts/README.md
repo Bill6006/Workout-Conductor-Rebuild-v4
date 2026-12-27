@@ -30,12 +30,11 @@ still pass means the rule has no test that guards it.
 | `mutate-plate-drawing.py` | The plate drawing, as the owner's reference draws it | 22 |
 | `mutate-physique-goal.py` | The Physique Goal: its targets, its card, a set moved | 122 |
 | `mutate-physique-delivery.py` | What a Physique Goal delivers: the goals' plan first, a place given, the plan's own sets on the card | 364 |
-| `mutate-knurl-dials.py` | Knurl's number wheels under a finger; its E entries build the copy and run in a browser | 89 |
 | `mutate-physique-clarity.py` | What the lifter is told of a Physique Goal: a change or why none, the labels, the week ahead, the setting's numbers | 145 |
 | `mutate-adaptive-learning.py` | What the app learns of its lifter: attendance, recovery, ratings, stalled lifts, picks, own changes | 357 |
 | `mutate-planning-limits.py` | The planning limits: the week by the calendar, the leg week, the week's extra sets | 154 |
 | `mutate-stand-in-sets.py` | The sets of what comes in for a lift stopped part done | 41 |
-| `mutate-knurl-look.py` | The Knurl look, below | 225 |
+| `mutate-knurl-look.py` | The Knurl look, below | 229 |
 
 The tables are data: each row is `(name, file, old, new, tests, nth)`. From M30 on, a round's table
 is written from its `table_mNN.txt`: edit the `.txt`, then run `python3 table_mNN.py`. Never write a
@@ -67,7 +66,7 @@ python3 tools/reverts/mutate-m30.py --repo="$COPY" | tee m30-reverts.log
     only where the tests in UTC catch nothing).
   - `--all` (M26) adds the M23 to M25 tables.
   - `--resume=log1,log2` (M26) skips entries those logs already report.
-  - `--bail` (`mutate-physique-delivery.py`, `mutate-physique-clarity.py`, `mutate-adaptive-learning.py`, `mutate-knurl-dials.py`) stops an entry at its first failure.
+  - `--bail` (`mutate-physique-delivery.py`, `mutate-physique-clarity.py`, `mutate-adaptive-learning.py`) stops an entry at its first failure.
 - **Guard prefix lists.** An empty `$(…)` passes no prefix and runs the whole table: check it with
   `test -n` first.
 - **Start from a green baseline.** Run each entry's test files once, unmutated, in the copy. A test

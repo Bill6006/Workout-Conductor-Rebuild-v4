@@ -663,8 +663,8 @@ MUTATIONS = [
 
     # The re-check of items 43 and 41.
     ("R43-r1 a stalled check's skip reads its reps in all", LOGGER,
-     "  const skips = (reps: number, all: number) => (checking && failedEarly ? all : reps) === 0;",
-     "  const skips = (reps: number, _all: number) => reps === 0;", [T_LOGGER], None),
+     "    checking && failedEarly ? typedTotal() : typing === 'reps' ? typedValues().reps : values.reps;",
+     "    typing === 'reps' ? typedValues().reps : values.reps;", [T_LOGGER], None),
     ("R43-r1b Keep names what it commits", LOGGER,
      "              {keepLabel(mode, toCommit(asking.values), units, hold)}",
      "              {keepLabel(mode, asking.values, units, hold)}", [T_LOGGER], None),

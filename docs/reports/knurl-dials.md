@@ -1,7 +1,30 @@
 # Knurl's number wheels turn under a finger (2026-12-26)
 
-Status: YELLOW until the owner's phone review. What phones do, the rules and every measured number are in
-`docs/research/knurl-dials.md`. This page is the round's report.
+Status: **taken out again on 2026-12-27**, on the owner's word. Under "Taken out" is what the app has now; the rest of
+this page is the report of the round as it was, on `cf7e361`.
+
+## Taken out
+
+The owner, 2026-12-27: "Remove the newly added swipe, flick and momentum functionality from the Knurl dials, restoring
+their original arrow controls. Revert only this specific feature. Preserve all unrelated improvements, existing
+functionality and workout data."
+
+- **The dials are the ones from before.** Every file under `src/components/SetLogger` is byte for byte as it was at
+  `1f8c7be`, the version before the swipes: the arrows and typing. A swipe that starts on a wheel scrolls the page, and
+  changes no number.
+- **One cure stays:** right after a drag along Today's length slider the next tap was lost. That was older than the
+  swipes and has nothing to do with the dials (`LengthSlider.tsx`). Its tests and its four undo entries stay too, now in
+  `tools/reverts/table_knurl_look.txt` (S7 to S7d). It is the only difference left in the app's code.
+- **Workout data:** the swipes stored nothing of their own, so there is nothing to undo. Tried: three sets logged
+  with swiped weights on the build with the swipes, then the app's own update to the one without. Every stored record was
+  the same after it, the workout went on, and it was saved with the sets of both.
+
+Checked before the push:
+
+- Unit: 5,523 passed + 5 skipped by design (737 files), the day rules in two more zones, and the screens' tests again
+  in Knurl, 936 passed.
+- Browser: 540 passed + 37 skipped by design, three of them on a second run: this computer was slow to hand out the
+  first page of the new build.
 
 ## The ask
 
@@ -107,22 +130,5 @@ On the code that is live, `cf7e361`:
 
 ## Review on the phone
 
-The same steps, with the rest of the review, are in `docs/reports/consolidated-phone-review.md` (1R and 2K).
-
-In a Chrome Incognito tab at the live URL, **Use defaults and skip setup**, then **Start Workout**:
-
-1. Put a finger on the weight and draw it down slowly: the number above comes into the window, 5 lb at a time. Draw it
-   up: lower. Let go between two numbers: it goes to the nearer one.
-2. Flick the weight down, quickly: it runs on, slows, and stops on a number. Flick it up, hard, once or twice: it stops
-   at 45 with a small nudge. **Reps** and **In reserve** turn the same way, and In reserve ends at 0 and at 10.
-3. Flick the weight and put a finger on it while it runs: it stops there, and nothing else is pressed.
-4. Flick the weight and tap **Log set** at once, while it still runs: the set logged has the number that was in the
-   window as you tapped.
-5. After **Skip**, tap an arrow: one step. Tap a number: you can type it.
-6. **Today**: drag along **Workout length** and back to where it was, and tap **Plan** at once: it opens at the first tap.
-
-On the installed app, in your next workout:
-
-1. Set your weights by swiping. Say if a slow finger is ever off by one, and if a flick runs too far or not far
-   enough.
-2. Say if a number ever changed when you meant to scroll. A swipe that starts on a wheel turns it now.
+None of it is left to do. What the owner's phone can still show is in `docs/reports/consolidated-phone-review.md`, 1P: a
+swipe up that starts on a wheel moves the page and not the weight, and the tap after a drag along the length counts.

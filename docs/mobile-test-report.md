@@ -26,9 +26,8 @@ checked by hand in the same build.
 The logging surface is `src/components/SetLogger/SetLogger.tsx`, reused for logging and for
 in-place correction. Three large value dials (weight, reps, RIR) sit in a row. Each dial shows one
 big number with a single large chevron above (increase) and below (decrease), and the number
-itself opens the Android numeric keyboard when tapped. In Knurl a dial is a wheel, which a swipe
-turns as well (`docs/reports/knurl-dials.md`). One dominant button at the bottom logs the set.
-Values are prefilled from the last logged set of the same exercise, else from the target and
+itself opens the Android numeric keyboard when tapped. One dominant button at the bottom logs the
+set. Values are prefilled from the last logged set of the same exercise, else from the target and
 previous performance, so the common case needs no adjustment.
 
 | Action                                                | Taps         |

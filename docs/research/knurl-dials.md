@@ -1,5 +1,9 @@
 # How a number wheel turns under a finger
 
+**Not in the app any more.** Built on 2026-12-26, live for some hours, and taken out on 2026-12-27 on the owner's word
+(`docs/reports/knurl-dials.md`, Taken out). The code this page speaks of is in the history at `cf7e361`. What still holds
+in the app is "A tap that Chrome lost", for the length slider.
+
 Knurl draws the weight, the reps and the reps in reserve as steel wheels. This page is about how they turn
 under a finger, run on after a flick and stop: what phones do, the rules here, and what they measure. What was
 built and tested is in `docs/reports/knurl-dials.md`.

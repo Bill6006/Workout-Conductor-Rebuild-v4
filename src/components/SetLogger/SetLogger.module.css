@@ -365,44 +365,9 @@
   }
 
   .drum,
-  .reel,
   .shade {
     border-radius: 12px;
     grid-area: 2 / 1 / 5 / 2;
-  }
-
-  /* A finger on a wheel turns it (`turnable`); two still zoom the page, and on a page that is still
-     moving a finger goes on moving it. */
-  .wheel {
-    display: contents;
-  }
-
-  .wheel[data-turns]:not([data-passing]) :is(.drum, .nudge, .value) {
-    touch-action: pinch-zoom;
-  }
-
-  .wheel :is(.nudge, .value) {
-    user-select: none;
-  }
-
-  /* While it turns its numbers roll past on this strip, as those at rest are drawn, from under the
-     shade and back into it. The arrows, the pointers and the shade stay where they are. */
-  .reel {
-    position: relative;
-    z-index: 1;
-    display: none;
-    overflow: hidden;
-    contain: layout paint;
-    pointer-events: none;
-    place-items: center;
-  }
-
-  .wheel[data-turning] .reel {
-    display: grid;
-  }
-
-  .wheel[data-turning] :is(.number, .neighbour) {
-    visibility: hidden;
   }
 
   .drum {
@@ -494,10 +459,6 @@
     color: #fff;
   }
 
-  .wheel[data-turning] .nudge:active {
-    background: none;
-  }
-
   .arrow {
     position: relative;
     z-index: 3;
@@ -522,10 +483,6 @@
     position: relative;
     z-index: 1;
     min-height: 1em;
-  }
-
-  .neighbour,
-  .reel > * {
     color: #0e1012;
     font-size: min(1.0625rem, 17px, 17cqw);
     font-weight: 600;
@@ -544,19 +501,10 @@
     place-items: center;
   }
 
-  .reel > * {
-    grid-area: 1 / 1;
-    white-space: nowrap;
-  }
-
-  .number {
+  .number,
+  .dial[data-tone='warn'] .number {
     position: relative;
     z-index: 1;
-  }
-
-  .number,
-  .dial[data-tone='warn'] .number,
-  .reel > [data-near='true'] {
     color: #0e1012;
     font-size: min(2.75rem, 44px, calc((100cqw - 36px) / (0.62 * var(--digits, 3))));
     font-weight: 680;
@@ -570,7 +518,7 @@
     pointer-events: none;
   }
 
-  .dial[data-tone='warn'] :is(.number, .reel > [data-near='true']) {
+  .dial[data-tone='warn'] .number {
     color: var(--k-care-ink);
   }
 

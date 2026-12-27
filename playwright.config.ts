@@ -56,7 +56,7 @@ const allClassic = process.env.E2E_LOOK === 'classic';
 
 const pixel7 = { ...devices['Pixel 7'], deviceScaleFactor: 2 };
 const smokeSpecs =
-  /(smoke|onboarding|library|duration|recalibration|activeWorkout|startingLoads|coachRound|sessionPolish|cloud|cloudSetup|cloudRecovery|loggerFixes|loadingRound|plates|sessionContext|alerts|maxAndWeights|styles|timing|sessionReopen|barcode|storage|midWorkout|swaps|bodyweight|roundF|roundG|roundH|roundI|roundIPhone|roundK|roundL|roundM|holdAndPain|coachAndHints|coach|progress|media|howTo|dataSafety|a11y|zoom|screenshots|physiqueGoal|planningLimits|standInSets|knurlLook|knurlDials)\.spec\.ts/;
+  /(smoke|onboarding|library|duration|recalibration|activeWorkout|startingLoads|coachRound|sessionPolish|cloud|cloudSetup|cloudRecovery|loggerFixes|loadingRound|plates|sessionContext|alerts|maxAndWeights|styles|timing|sessionReopen|barcode|storage|midWorkout|swaps|bodyweight|roundF|roundG|roundH|roundI|roundIPhone|roundK|roundL|roundM|holdAndPain|coachAndHints|coach|progress|media|howTo|dataSafety|a11y|zoom|screenshots|physiqueGoal|planningLimits|standInSets|knurlLook)\.spec\.ts/;
 const classicSpecs = /(smoke|activeWorkout|recalibration|plates|a11y|zoom)\.spec\.ts/;
 const pwaSpecs = /pwa\.spec\.ts/;
 /**
